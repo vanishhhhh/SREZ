@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 // Sensitive account pages share a self-contained frame without external media.
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
-    <main className="verification-page">
+    <main id="main" className="verification-page" tabIndex={-1}>
       <Link to="/" className="wordmark" aria-label="SREZ — на главную">
         SREZ<span>®</span>
       </Link>
