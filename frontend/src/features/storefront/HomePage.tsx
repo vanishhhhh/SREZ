@@ -2,9 +2,13 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { categories } from '../../lib/types';
-import { Empty, LoadError, Media } from '../../components/ui';
+import { useAuth } from '../../auth/Auth';
+import { session } from '../../lib/client';
+import { Button, Empty, LoadError, Media, Notice } from '../../components/ui';
 import { ProductCollection, BrandSkeletons } from './shared';
-import { useWelcomeScenes, welcomeScenes } from './useWelcomeScenes';
+import { useWelcomeScenes } from './useWelcomeScenes';
+import { WelcomeNavigation } from './WelcomeNavigation';
+import { GuestWelcomePage } from './GuestWelcomePage';
 import fashionCover from './editorial/fashion-cover.webp';
 import fashionCoverMobile from './editorial/fashion-cover-mobile.webp';
 import './home.css';
@@ -19,6 +23,39 @@ function PaperMark({ compact = false }: { compact?: boolean }) {
   );
 }
 export function HomePage() {
+  const auth = useAuth();
+  if (auth.status === 'checking' || auth.status === 'unavailable')
+    return (
+      <section className="container home-session" aria-label="Проверка сессии SREZ">
+        <p className="welcome-kicker">SREZ / ТВОЙ ВЫБОР</p>
+        <h1>Знакомство начинается здесь.</h1>
+        {auth.status === 'checking' ? (
+          <div className="home-session__status" role="status">
+            <span className="spinner" aria-hidden="true" /> Восстанавливаем сессию…
+          </div>
+        ) : (
+          <>
+            <Notice error>
+              Не удалось проверить сессию. Можно повторить проверку или открыть публичный каталог.
+            </Notice>
+            <div className="welcome-actions">
+              <Button onClick={() => void session.restore()}>Повторить проверку</Button>
+              <Link className="button button--outline" to="/catalog">
+                Открыть каталог
+              </Link>
+            </div>
+          </>
+        )}
+      </section>
+    );
+  return auth.status === 'authenticated' ? (
+    <DiscoveryWelcomePage key={auth.user!.id} />
+  ) : (
+    <GuestWelcomePage />
+  );
+}
+
+function DiscoveryWelcomePage() {
   const { root, active, selectScene } = useWelcomeScenes();
   const brands = useLoad((signal) => api.brands(signal), []);
   const latest = useLoad(
@@ -27,24 +64,7 @@ export function HomePage() {
   );
   return (
     <div className="home welcome" ref={root}>
-      <nav className="welcome-nav" aria-label="Сцены знакомства с SREZ">
-        <span className="welcome-nav__caption" aria-hidden="true">
-          ВНЕ ШАБЛОНА
-        </span>
-        <div className="welcome-nav__links">
-          {welcomeScenes.map((scene, index) => (
-            <a
-              key={scene.id}
-              href={'#' + scene.id}
-              aria-current={active === scene.id ? 'location' : undefined}
-              onClick={(event) => selectScene(event, scene.id)}
-            >
-              <span aria-hidden="true">0{index + 1}</span>
-              {scene.label}
-            </a>
-          ))}
-        </div>
-      </nav>
+      <WelcomeNavigation active={active} selectScene={selectScene} />
       <section
         id="welcome-intro"
         className="welcome-scene welcome-intro"
@@ -70,7 +90,7 @@ export function HomePage() {
                 <Link className="button button--solid" to="/catalog">
                   Открыть каталог
                 </Link>
-                <Link className="text-link" to="/brands">
+                <Link className="button button--outline" to="/brands">
                   Смотреть бренды
                 </Link>
               </nav>
@@ -123,7 +143,7 @@ export function HomePage() {
               SREZ собирает независимый streetwear в одном месте. Знакомься с брендами, находи
               близкие тебе вещи и собирай свой образ.
             </p>
-            <Link className="text-link" to="/catalog">
+            <Link className="button button--outline" to="/catalog">
               Найти своё
             </Link>
           </div>
@@ -154,7 +174,7 @@ export function HomePage() {
                 <br />
                 чей взгляд близок твоему.
               </p>
-              <Link className="text-link" to="/brands">
+              <Link className="button button--outline" to="/brands">
                 Все бренды
               </Link>
             </div>
@@ -165,7 +185,9 @@ export function HomePage() {
             ) : brands.error ? (
               <LoadError message={brands.error} retry={brands.reload} />
             ) : brands.data?.length ? (
-              <div className="brand-tiles">
+              <div
+                className={'brand-tiles' + (brands.data.length === 1 ? ' brand-tiles--single' : '')}
+              >
                 {brands.data.slice(0, 4).map((brand) => {
                   const cover = brand.banner_url || brand.logo_url;
                   return (
@@ -225,7 +247,7 @@ export function HomePage() {
           <div id="latest" className="welcome-latest">
             <div className="section-heading">
               <h3>Новые поступления</h3>
-              <Link className="text-link" to="/catalog">
+              <Link className="button button--outline" to="/catalog">
                 Весь каталог
               </Link>
             </div>
@@ -250,12 +272,14 @@ export function HomePage() {
           </div>
           <div className="welcome-outro">
             <p>Осталось выбрать своё.</p>
-            <Link className="button button--solid" to="/catalog">
-              Перейти к вещам
-            </Link>
-            <Link className="text-link" to="/brands">
-              Знакомиться с брендами
-            </Link>
+            <div className="welcome-actions" aria-label="Продолжить знакомство">
+              <Link className="button button--solid" to="/catalog">
+                Перейти к вещам
+              </Link>
+              <Link className="button button--outline" to="/brands">
+                Знакомиться с брендами
+              </Link>
+            </div>
           </div>
         </div>
       </section>

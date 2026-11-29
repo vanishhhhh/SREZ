@@ -1,5 +1,6 @@
 import { verifyFixtureAccount } from './verification-fixture';
 import { uploadFixture } from './media-fixture';
+import { account, login } from './mvp-fixtures';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Brand, ProductDetail } from '../src/lib/types';
@@ -147,6 +148,7 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
       if (msg.type() === 'error' && !msg.text().includes('status of 401')) errors.push(msg.text());
     });
     await page.setViewportSize({ width: 1280, height: 800 });
+    await login(page, await account(request, 'welcome'));
     await page.goto('/');
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
     await expect(page.getByRole('heading', { level: 1, name: /СВОЯ/ })).toBeVisible();
