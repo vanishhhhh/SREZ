@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router-dom';
 import { useAuth } from '../auth/Auth';
 import { Avatar, Icon } from './ui';
@@ -7,25 +6,6 @@ import { PageBoundary } from './PageBoundary';
 import { useBuyer } from '../features/buyer/Buyer';
 import { HeaderWordmark } from './HeaderWordmark';
 import type { BrandHeader } from '../features/storefront/BrandHeader';
-
-const headerLinks = [
-  ['/catalog', 'Каталог'],
-  ['/brands', 'Бренды'],
-  ['/wishlists', 'Вишлисты'],
-  ['/orders', 'Мои заказы'],
-  ['/studio', 'Студия бренда'],
-];
-
-function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>) {
-  return (
-    !event.defaultPrevented &&
-    event.button === 0 &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey
-  );
-}
 
 export function Layout() {
   const auth = useAuth();
@@ -38,7 +18,6 @@ export function Layout() {
   const [menu, setMenu] = useState(false);
   const [brandHeader, setBrandHeader] = useState<BrandHeader | null>(null);
   const [year] = useState(() => new Date().getFullYear());
-  const header = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLElement>(null);
   const signInLabel =
@@ -47,51 +26,27 @@ export function Layout() {
       : auth.status === 'unavailable'
         ? 'Проверить вход'
         : 'Войти';
-  const closeMenu = useCallback(() => {
-    setMenu(false);
-    menuButton.current?.focus();
-  }, []);
   useEffect(() => {
-    const scope = header.current;
-    if (!menu || !scope) return;
+    if (!menu) return;
     navigation.current?.querySelector('a')?.focus();
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      closeMenu();
+      if (event.key !== 'Escape') return;
+      setMenu(false);
+      menuButton.current?.focus();
     }
-    scope.addEventListener('keydown', closeOnEscape);
-    return () => scope.removeEventListener('keydown', closeOnEscape);
-  }, [menu, closeMenu]);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [menu]);
   useEffect(() => {
     setMenu(false);
+    window.scrollTo({ top: 0 });
   }, [location.pathname]);
-
   return (
     <div className="site-layout" id="site-top" tabIndex={-1}>
-      <a
-        className="skip-link"
-        href="#main"
-        onClick={(event) => {
-          if (!isUnmodifiedClick(event)) return;
-          const main = document.getElementById('main');
-          if (!main) return;
-          event.preventDefault();
-          main.focus({ preventScroll: true });
-          main.scrollIntoView({ block: 'start', behavior: 'instant' });
-        }}
-      >
+      <a className="skip-link" href="#main">
         К содержимому
       </a>
-      <header
-        ref={header}
-        className="header"
-        onBlur={(event) => {
-          if (menu && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-            setMenu(false);
-          }
-        }}
-      >
+      <header className="header">
         <HeaderWordmark
           brand={brandHeader?.pathname === location.pathname ? brandHeader.brand : undefined}
         />
@@ -101,19 +56,11 @@ export function Layout() {
           className={menu ? 'main-nav main-nav--open' : 'main-nav'}
           aria-label="Основная навигация"
         >
-          {headerLinks.map(([path, label]) => (
-            <NavLink
-              key={path}
-              to={path}
-              onClick={(event) => {
-                if (menu && location.pathname === path && isUnmodifiedClick(event)) {
-                  closeMenu();
-                }
-              }}
-            >
-              {label}
-            </NavLink>
-          ))}
+          <NavLink to="/catalog">Каталог</NavLink>
+          <NavLink to="/brands">Бренды</NavLink>
+          <NavLink to="/wishlists">Вишлисты</NavLink>
+          <NavLink to="/orders">Мои заказы</NavLink>
+          <NavLink to="/studio">Студия бренда</NavLink>
         </nav>
         <div className="header__right">
           <Link
@@ -153,13 +100,13 @@ export function Layout() {
             aria-label={menu ? 'Закрыть меню' : 'Открыть меню'}
             aria-controls="main-navigation"
             aria-expanded={menu}
-            onClick={menu ? closeMenu : () => setMenu(true)}
+            onClick={() => setMenu((open) => !open)}
           >
             <Icon name={menu ? 'close' : 'menu'} />
           </button>
         </div>
       </header>
-      <main id="main" tabIndex={-1}>
+      <main id="main">
         <PageBoundary routeKey={location.pathname + location.search}>
           <Outlet context={{ setBrandHeader }} />
         </PageBoundary>

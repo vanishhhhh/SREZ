@@ -7,7 +7,7 @@
   line-height: 1.55;
   --paper: #f6f5f1;
   --ink: #171716;
-  --muted: #686860;
+  --muted: #74746d;
   --line: #d9d8d1;
   --white: #fff;
   --soft: #eeede7;
@@ -83,10 +83,6 @@ summary:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 5px;
 }
-#main:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
 button {
   color: inherit;
 }
@@ -149,8 +145,7 @@ select:disabled {
   color: #f6f5f1;
 }
 ::placeholder {
-  color: var(--muted);
-  opacity: 1;
+  color: #a09f97;
 }
 .container {
   max-width: 1536px;
@@ -819,7 +814,7 @@ select:disabled {
   font-size: 13px;
 }
 .catalog-filters .field__hint {
-  font-size: 0.75rem;
+  font-size: 9px;
 }
 .price-fields {
   display: flex;
@@ -834,7 +829,7 @@ select:disabled {
   color: var(--muted);
 }
 .filter-note {
-  font-size: 0.75rem;
+  font-size: 10px;
   color: var(--muted);
   margin: 17px 0 0;
   line-height: 1.8;
@@ -849,7 +844,7 @@ select:disabled {
   gap: 15px;
 }
 .catalog-toolbar > span {
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--muted);
 }
 .catalog-toolbar > div {
@@ -1980,8 +1975,6 @@ select:disabled {
   }
   .filter-toggle {
     display: block;
-    min-block-size: 44px;
-    min-inline-size: 44px;
   }
   .catalog-toolbar {
     margin-bottom: 24px;
@@ -2230,22 +2223,19 @@ select:disabled {
     gap: 10px;
   }
   .catalog-toolbar > span {
+    font-size: 10px;
     white-space: nowrap;
   }
   .catalog-toolbar > div {
     gap: 12px;
-    min-inline-size: 0;
   }
   .catalog-toolbar select {
     font-size: var(--font-size-action);
     max-width: 174px;
-    min-inline-size: 0;
     padding-right: 0;
   }
   .filter-toggle {
-    flex-shrink: 0;
     font-size: var(--font-size-action);
-    white-space: nowrap;
   }
   .catalog-filters {
     padding: 20px;
