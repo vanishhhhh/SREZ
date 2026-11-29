@@ -12,6 +12,8 @@ services:
   frontend:
     <<: *runtime
     build: ./frontend
+    environment:
+      SREZ_INDEXING_ENABLED: ${SREZ_INDEXING_ENABLED:-false}
     cpus: ${SREZ_FRONTEND_CPUS:?set frontend CPU budget}
     mem_limit: ${SREZ_FRONTEND_MEMORY:?set frontend memory budget}
     ports:

@@ -78,6 +78,8 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      SREZ_INDEXING_ENABLED: ${SREZ_INDEXING_ENABLED:-false}
     ports:
       - "127.0.0.1:5175:8080"
     depends_on:
