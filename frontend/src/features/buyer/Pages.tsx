@@ -63,7 +63,7 @@ export function FavoritesPage() {
           title="Здесь будет ваш выбор"
           action={
             <Link className="button button--solid" to="/catalog">
-              Найти своё <Icon name="arrow" />
+              Найти своё
             </Link>
           }
         >
@@ -143,7 +143,7 @@ export function CartPage() {
           title="Пока ни одной вещи"
           action={
             <Link className="button button--solid" to="/catalog">
-              Перейти в каталог <Icon name="arrow" />
+              Перейти в каталог
             </Link>
           }
         >
@@ -232,11 +232,11 @@ export function CartPage() {
                   }, 'Неоплаченный резерв создан')
                 }
               >
-                Зарезервировать на 15 минут <Icon name="arrow" />
+                Зарезервировать на 15 минут
               </Button>
             )}
             <Link className="text-link" to="/orders">
-              Проверить историю заказов <Icon name="diagonal" />
+              Проверить историю заказов
             </Link>
           </aside>
         </div>
@@ -340,9 +340,7 @@ export function OrdersPage() {
                   {orderStatus(order.status)}
                 </span>
                 <h2>
-                  <Link to={'/orders/' + order.id}>
-                    Заказ №{order.id} <Icon name="diagonal" />
-                  </Link>
+                  <Link to={'/orders/' + order.id}>Заказ №{order.id}</Link>
                 </h2>
                 <p>
                   {orderDate(order.created_at)} · {order.items.length} поз.
@@ -353,7 +351,7 @@ export function OrdersPage() {
                 <strong>{money(order.total_kopecks)}</strong>
                 <Reservation order={order} now={now} />
                 <Link className="text-link" to={'/orders/' + order.id}>
-                  Подробнее <Icon name="arrow" />
+                  Подробнее
                 </Link>
               </div>
             </article>
@@ -364,7 +362,7 @@ export function OrdersPage() {
           title="История ещё впереди"
           action={
             <Link className="button button--solid" to="/catalog">
-              Выбрать вещи <Icon name="arrow" />
+              Выбрать вещи
             </Link>
           }
         >

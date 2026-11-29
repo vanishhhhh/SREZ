@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthFrame } from '../components/AuthFrame';
 import { InputField, PasswordField } from '../components/forms';
-import { Button, Icon, Notice, useAction } from '../components/ui';
+import { Button, Notice, useAction } from '../components/ui';
 import { session } from '../lib/client';
 import { passwordValid } from '../lib/format';
 import { resetLinkToken, forgetResetLink } from '../lib/verification-link';
@@ -58,7 +58,6 @@ export function ForgotPasswordPage() {
         )}
         <Button type="submit" loading={action.busy} disabled={remaining > 0}>
           {remaining > 0 ? `Повторить через ${remaining} с` : 'Отправить ссылку'}
-          <Icon name="arrow" />
         </Button>
       </form>
       <p className="field__hint">
@@ -102,7 +101,6 @@ export function ResetPasswordPage() {
           </p>
           <Link className="button button--solid" to="/login">
             Войти с новым паролем
-            <Icon name="arrow" />
           </Link>
         </>
       ) : (
@@ -138,7 +136,6 @@ export function ResetPasswordPage() {
                 <Notice error>{action.error}</Notice>
                 <Button type="submit" loading={action.busy}>
                   Сохранить новый пароль
-                  <Icon name="arrow" />
                 </Button>
               </fieldset>
             </form>

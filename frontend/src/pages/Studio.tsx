@@ -119,9 +119,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
                   </p>
                   <div className="studio-brand__bottom">
                     <span>/{brand.slug || 'без адреса'}</span>
-                    <span>
-                      Открыть студию <Icon name="diagonal" size={18} />
-                    </span>
+                    <span>Открыть студию</span>
                   </div>
                 </Link>
               ))}
@@ -131,7 +129,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
               title="Здесь начинается твой бренд"
               action={
                 <Link className="button button--solid" to="/studio/brands/new">
-                  Создать первый бренд <Icon name="diagonal" />
+                  Создать первый бренд
                 </Link>
               }
             >
@@ -203,7 +201,7 @@ export function NewBrandPage() {
           </Field>
           <Notice error>{action.error}</Notice>
           <Button type="submit" loading={action.busy}>
-            Создать бренд <Icon name="arrow" />
+            Создать бренд
           </Button>
         </form>
       </section>
@@ -501,7 +499,7 @@ export function BrandStudioPage() {
       <div className="container page">
         <LoadError message={feed.error || 'Бренд недоступен.'} retry={feed.reload} />
         <Link className="text-link" to="/studio">
-          Все мои бренды <Icon name="arrow" />
+          Все мои бренды
         </Link>
       </div>
     );
@@ -564,7 +562,7 @@ export function BrandStudioPage() {
         )}
         {brand.status === 'active' && (
           <Link to={'/brands/' + brand.slug} className="tabs__public">
-            Публичная страница <Icon name="diagonal" size={14} />
+            Публичная страница
           </Link>
         )}
       </div>
@@ -576,7 +574,6 @@ export function BrandStudioPage() {
                 <span>Товар</span>
                 <span>Цена</span>
                 <span>Статус</span>
-                <span />
               </div>
               {products.map((product) => (
                 <Link
@@ -590,7 +587,6 @@ export function BrandStudioPage() {
                   </div>
                   <span>{money(product.price_kopecks)}</span>
                   <Status value={product.status} />
-                  <Icon name="diagonal" size={18} />
                 </Link>
               ))}
             </div>

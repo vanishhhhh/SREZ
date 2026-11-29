@@ -63,7 +63,7 @@ const sections = {
         'Управляй вариантами товаров: размерами, цветами, фотографиями и остатками.',
       ],
       [
-        'diagonal',
+        'user',
         'Развивай свой бренд',
         'Представляй коллекции и знакомь покупателей со своей продукцией.',
       ],
@@ -85,7 +85,7 @@ export function GuestSection({ section }: { section: keyof typeof sections }) {
             <p className="guest-section__description">{content.description}</p>
             <div className="guest-section__actions">
               <Link className="button button--solid" to="/register" state={state}>
-                {content.register} <Icon name="diagonal" />
+                {content.register}
               </Link>
               <Link className="text-link" to="/login" state={state}>
                 {content.login}
