@@ -137,7 +137,10 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
       await api.dispose();
     }
   });
-  test('home, real collections, categories, brands and 16:10 layout', async ({ page, request }) => {
+  test('welcome, real collections, categories, brands and 16:10 layout', async ({
+    page,
+    request,
+  }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (msg) => {
@@ -146,27 +149,27 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
-    await expect(page.getByRole('heading', { level: 1, name: 'SREZ' })).toBeVisible();
-    await expect(page.locator('.home-cover img')).toHaveAttribute('fetchpriority', 'high');
+    await expect(page.getByRole('heading', { level: 1, name: /СВОЯ/ })).toBeVisible();
+    await expect(page.locator('.welcome-intro img')).toHaveAttribute('fetchpriority', 'high');
     await expect
       .poll(() =>
-        page.locator('.home-cover img').evaluate((image: HTMLImageElement) => image.naturalWidth),
+        page
+          .locator('.welcome-intro img')
+          .evaluate((image: HTMLImageElement) => image.naturalWidth),
       )
       .toBeGreaterThan(0);
     const storefront = page.getByRole('navigation', { name: 'Разделы витрины' });
-    await expect(storefront.getByRole('link', { name: 'Каталог' })).toHaveAttribute(
-      'href',
-      '/catalog',
-    );
-    await expect(storefront.getByRole('link', { name: 'Бренды' })).toHaveAttribute(
-      'href',
-      '/brands',
-    );
+    await expect(
+      storefront.getByRole('link', { name: 'Открыть каталог', exact: true }),
+    ).toHaveAttribute('href', '/catalog');
+    await expect(
+      storefront.getByRole('link', { name: 'Смотреть бренды', exact: true }),
+    ).toHaveAttribute('href', '/brands');
     await expect(page.locator('#latest .product-tile')).toHaveCount(4);
-    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
-      'Новые поступления',
-      'Бренды',
-    ]);
+    await expect(page.locator('[data-welcome-scene]')).toHaveCount(4);
+    await expect(
+      page.getByRole('heading', { name: 'Новые поступления', exact: true }),
+    ).toBeVisible();
     const brandCards = page.getByRole('link').and(page.locator('.brand-tile'));
     await expect(brandCards.first()).toHaveAttribute('href', /^\/brands\//);
     const footer = page.getByRole('contentinfo');
