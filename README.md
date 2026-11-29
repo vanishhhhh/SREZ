@@ -106,6 +106,7 @@ docker compose -p srez-integration -f compose.integration.yaml start
 | SREZ_WISHLIST_KEY                       | отдельный стабильный ключ owner recovery публичных ссылок           |
 | SREZ_PUBLIC_ORIGIN                      | точный origin auth, integration http://localhost:5174               |
 | SREZ_AUTH_LOCAL_HTTP                    | true только для локального loopback HTTP                            |
+| SREZ_INDEXING_ENABLED                   | false по умолчанию, true разрешает индексацию публичной витрины    |
 | SREZ_S3_*                               | endpoint, private access/secret keys, bucket/region; только backend |
 | SREZ_SMTP_HOST / PORT                   | Docker mailpit:1025, native Windows 127.0.0.1:1025                  |
 | SREZ_MAIL_FROM                          | sender, локально SREZ <no-reply@srez.local>                         |
@@ -113,6 +114,14 @@ docker compose -p srez-integration -f compose.integration.yaml start
 | SREZ_SMTP_TLS                           | none только локально; starttls/tls для провайдера                   |
 | SREZ_SMTP_USERNAME / PASSWORD           | необязательные private credentials реального SMTP                   |
 | SREZ_EMAIL_IP_MINUTE_LIMIT / HOUR_LIMIT | defaults10/50; независимые persistent quotas verification/recovery  |
+
+Для смены режима установите `SREZ_INDEXING_ENABLED=false` или `true` в серверном `.env` и пересоздайте frontend после развёртывания новой версии.
+
+```bash
+docker compose -f compose.prod.yaml up -d --no-deps --force-recreate frontend
+```
+
+Проверьте `curl -I https://srez.remz.biz/` и `curl -I https://srez.remz.biz/account`. В выключенном режиме оба ответа содержат `X-Robots-Tag: noindex`. Во включённом режиме заголовок отсутствует на главной и сохраняется для профиля. Политика и границы перечислены в [архитектуре](docs/architecture.md).
 
 JWT, CSRF, wishlist и S3 ключи нельзя регенерировать при каждом запуске: это нарушит существующие сессии/доступ к данным. `.env`, `.secrets`, дампы, volumes и Mailpit mailbox должны оставаться приватными. В браузер не передаются server secrets; VITE_* для них не используется.
 
