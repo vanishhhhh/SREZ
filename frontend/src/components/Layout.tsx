@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router-dom';
 import { useAuth } from '../auth/Auth';
 import { Avatar, Icon } from './ui';
@@ -14,6 +15,17 @@ const headerLinks = [
   ['/orders', 'Мои заказы'],
   ['/studio', 'Студия бренда'],
 ];
+
+function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
+}
 
 export function Layout() {
   const auth = useAuth();
@@ -57,7 +69,18 @@ export function Layout() {
 
   return (
     <div className="site-layout" id="site-top" tabIndex={-1}>
-      <a className="skip-link" href="#main">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          if (!isUnmodifiedClick(event)) return;
+          const main = document.getElementById('main');
+          if (!main) return;
+          event.preventDefault();
+          main.focus({ preventScroll: true });
+          main.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }}
+      >
         К содержимому
       </a>
       <header
@@ -83,15 +106,7 @@ export function Layout() {
               key={path}
               to={path}
               onClick={(event) => {
-                if (
-                  menu &&
-                  location.pathname === path &&
-                  event.button === 0 &&
-                  !event.metaKey &&
-                  !event.ctrlKey &&
-                  !event.altKey &&
-                  !event.shiftKey
-                ) {
+                if (menu && location.pathname === path && isUnmodifiedClick(event)) {
                   closeMenu();
                 }
               }}
