@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import {
   createBrowserRouter,
@@ -31,9 +31,8 @@ import { BuyerProvider } from './features/buyer/Buyer';
 import { FavoritesPage, CartPage, OrdersPage, OrderPage } from './features/buyer/Pages';
 import { GuestSection } from './features/guest/GuestSection';
 
-function RouteEffects() {
+function Titles() {
   const { pathname } = useLocation();
-  const previousPath = useRef(pathname);
   useEffect(() => {
     const title = ['/forgot-password', '/reset-password'].includes(pathname)
       ? 'Восстановление доступа'
@@ -65,11 +64,6 @@ function RouteEffects() {
                                 ? 'Профиль'
                                 : 'Студия';
     document.title = title + ' — SREZ';
-
-    if (previousPath.current === pathname) return;
-    previousPath.current = pathname;
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    document.getElementById('main')?.focus({ preventScroll: true });
   }, [pathname]);
   return null;
 }
@@ -81,7 +75,7 @@ function AppProviders() {
         <BuyerProvider>
           <UnsavedChangesProvider>
             <WishlistProvider>
-              <RouteEffects />
+              <Titles />
               <Outlet />
             </WishlistProvider>
           </UnsavedChangesProvider>
