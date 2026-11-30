@@ -788,7 +788,10 @@ test('guest closing cards swap with pointer and keyboard in a stable layout', as
   );
   const initial = await face.boundingBox();
   const initialScroll = await page.evaluate(() => scrollY);
-  await account.click();
+  await storefront.focus();
+  await page.keyboard.press('Tab');
+  await expect(account).toBeFocused();
+  await page.keyboard.press('Space');
   await expect(account).toHaveAttribute('aria-pressed', 'true');
   await expect(closing.getByRole('heading', { name: 'Личный аккаунт' })).toBeVisible();
   await expect(closing.getByText('Коллекции и бренды доступны без входа.')).toBeHidden();
@@ -796,10 +799,7 @@ test('guest closing cards swap with pointer and keyboard in a stable layout', as
   expect(await face.boundingBox()).toEqual(initial);
   expect(await page.evaluate(() => scrollY)).toBe(initialScroll);
   await page.screenshot({ path: testInfo.outputPath('guest-card-account.png') });
-  await account.focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(storefront).toBeFocused();
-  await page.keyboard.press('Space');
+  await storefront.click();
   await expect(storefront).toHaveAttribute('aria-pressed', 'true');
   await expect(closing.getByRole('heading', { name: 'Открытая витрина' })).toBeVisible();
   await expect(closing.getByRole('heading', { name: 'Личный аккаунт' })).toHaveCount(0);
