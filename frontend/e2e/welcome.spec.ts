@@ -132,8 +132,8 @@ async function fixtures(
   );
   return writes;
 }
-const sceneNames = ['Начало', 'Характер', 'Бренды', 'Вещи'];
-const sceneIds = ['welcome-intro', 'welcome-character', 'welcome-brands', 'welcome-things'];
+const sceneNames = ['Начало', 'Бренды', 'Вещи'];
+const sceneIds = ['welcome-intro', 'welcome-brands', 'welcome-things'];
 async function aligned(page: Page, id: string) {
   await expect
     .poll(async () =>
@@ -145,17 +145,27 @@ async function aligned(page: Page, id: string) {
     )
     .toBe(true);
 }
-for (const width of [1440, 390, 320]) {
+for (const width of [1440, 1024, 768, 390, 320]) {
   test('welcome scenes, links and scroll at ' + width + 'px', async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: 960 });
+    await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
     const writes = await fixtures(page);
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
-    await expect(page.getByRole('heading', { level: 1, name: /СВОЯ/ })).toBeVisible();
-    await expect(page.locator('[data-welcome-scene]')).toHaveCount(4);
+    await expect(page.getByRole('heading', { level: 1, name: /Своя/ })).toBeVisible();
+    await expect(page.locator('[data-welcome-scene]')).toHaveCount(3);
     await expect(page.locator('#latest .product-tile')).toHaveCount(1);
     await expect(page.locator('.brand-tile')).toHaveCount(1);
-    await expect(page.locator('.welcome-intro img')).toHaveJSProperty('complete', true);
+    const hero = page.locator('.welcome-intro img');
+    await expect
+      .poll(() => hero.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        hero.evaluate((image: HTMLImageElement) =>
+          image.currentSrc.includes('fashion-cover-mobile'),
+        ),
+      )
+      .toBe(width <= 620);
     await page.screenshot({ path: testInfo.outputPath('welcome-intro-' + width + '.png') });
     const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
     for (let i = 1; i < sceneNames.length; i++) {
@@ -171,38 +181,29 @@ for (const width of [1440, 390, 320]) {
     await expect(
       page.getByRole('main').getByRole('link', { name: 'Создать аккаунт', exact: true }),
     ).toHaveCount(0);
-    const actions = page.locator('.welcome-outro .welcome-actions');
-    const boxes = await actions.locator('a').evaluateAll((elements) =>
-      elements.map((element) => {
-        const r = element.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      }),
-    );
-    expect(boxes.every((box) => box.height >= 52)).toBe(true);
-    if (width > 620) {
-      expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(1);
-      expect(boxes[1].x - boxes[0].x - boxes[0].width).toBeGreaterThanOrEqual(12);
-      expect(boxes[1].x - boxes[0].x - boxes[0].width).toBeLessThanOrEqual(20);
-    } else {
-      expect(boxes[1].y - boxes[0].y - boxes[0].height).toBe(12);
-      expect(boxes[0].x).toBe(boxes[1].x);
-    }
-    const before = await page.evaluate(() => scrollY);
-    await page.mouse.wheel(0, 250);
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
-    await expect(page).toHaveURL(/#welcome-things$/);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    await expect(page.getByRole('link', { name: 'Перейти к вещам', exact: true })).toHaveAttribute(
+    const actions = page.getByRole('navigation', { name: 'Разделы витрины' });
+    await expect(actions.getByRole('link', { name: 'Смотреть каталог' })).toHaveAttribute(
       'href',
       '/catalog',
     );
-    await expect(
-      page.getByRole('link', { name: 'Знакомиться с брендами', exact: true }),
-    ).toHaveAttribute('href', '/brands');
-    await actions.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath('closing-actions-' + width + '.png') });
+    await expect(actions.getByRole('link', { name: 'Смотреть бренды' })).toHaveAttribute(
+      'href',
+      '/brands',
+    );
+    const boxes = await actions
+      .locator('a')
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().toJSON()),
+      );
+    expect(boxes.every((box) => box.height >= 52)).toBe(true);
+    if (width > 620) {
+      expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(1);
+      expect(boxes[1].x - boxes[0].right).toBe(16);
+    } else {
+      expect(boxes[1].y - boxes[0].bottom).toBe(12);
+      expect(boxes[0].x).toBe(boxes[1].x);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page
       .locator('.category-links')
       .getByRole('link', { name: 'Футболки', exact: true })
@@ -213,20 +214,27 @@ for (const width of [1440, 390, 320]) {
   });
 }
 
-test('scene history, direct links, keyboard focus and regular/brand headers', async ({ page }) => {
+test('legacy fragments, scene history, keyboard focus and regular/brand headers', async ({
+  page,
+}) => {
   await fixtures(page);
   await page.goto('/#welcome-character');
-  await aligned(page, 'welcome-character');
+  await aligned(page, 'welcome-brands');
+  await expect(page).toHaveURL(/#welcome-character$/);
   const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
-  await nav.getByRole('link', { name: 'Бренды', exact: true }).focus();
+  await nav.getByRole('link', { name: 'Вещи', exact: true }).focus();
   await page.keyboard.press('Enter');
+  await aligned(page, 'welcome-things');
+  await expect(page.locator('#welcome-things')).toBeFocused();
+  await page.goBack();
   await aligned(page, 'welcome-brands');
   await expect(page.locator('#welcome-brands')).toBeFocused();
-  await page.goBack();
-  await aligned(page, 'welcome-character');
   await page.goForward();
-  await aligned(page, 'welcome-brands');
+  await aligned(page, 'welcome-things');
+  await expect(page.locator('#welcome-things')).toBeFocused();
   await page.reload();
+  await aligned(page, 'welcome-things');
+  await nav.getByRole('link', { name: 'Бренды', exact: true }).click();
   await aligned(page, 'welcome-brands');
   await page.locator('.brand-tile').click();
   await expect(page.locator('.header .brand-wordmark')).toBeVisible();
@@ -234,51 +242,21 @@ test('scene history, direct links, keyboard focus and regular/brand headers', as
   await page.goBack();
   await aligned(page, 'welcome-brands');
   await expect(page.locator('.header .wordmark')).toHaveText('SREZ®');
-  await nav.getByRole('link', { name: 'Характер', exact: true }).click();
-  await aligned(page, 'welcome-character');
-  await page.locator('.welcome-character__text').click();
-  await expect(page).toHaveURL(/#welcome-character$/);
 });
 
-test('reduced motion keeps every scene readable and navigation usable', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width: 360, height: 800 });
+test('native scrolling updates the active scene without adding history', async ({ page }) => {
   await fixtures(page);
-  await page.goto('/');
-  await expect(page.locator('.welcome-character__type')).toHaveCSS('animation-name', 'none');
-  await page
-    .getByRole('navigation', { name: 'Сцены знакомства с SREZ' })
-    .getByRole('link', { name: 'Характер', exact: true })
-    .click();
-  await aligned(page, 'welcome-character');
-  await expect(page.getByRole('heading', { level: 2, name: /НЕ ПО/ })).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Найти своё', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/catalog$/);
-});
-
-test('native scrolling updates the scene and its scroll-driven artwork', async ({ page }) => {
-  await fixtures(page);
-  await page.goto('/#welcome-character');
-  await aligned(page, 'welcome-character');
-  const artwork = page.locator('.welcome-mark__sheet--front').first();
-  const before = await artwork.evaluate((element) => getComputedStyle(element).transform);
-  const timeline = await page.evaluate(() => CSS.supports('animation-timeline', 'view()'));
-  await page.mouse.wheel(0, 250);
-  if (timeline)
-    await expect
-      .poll(() => artwork.evaluate((element) => getComputedStyle(element).transform))
-      .not.toBe(before);
-  await page.locator('#welcome-things').scrollIntoViewIfNeeded();
+  await page.goto('/#welcome-brands');
+  await aligned(page, 'welcome-brands');
+  await expect(page.locator('.brand-tile')).toBeVisible();
+  await page.mouse.wheel(0, 650);
   await expect(
     page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' }).getByRole('link', {
       name: 'Вещи',
       exact: true,
     }),
   ).toHaveAttribute('aria-current', 'location');
-  // Scrolling changes the active indicator, without appending history entries.
-  await expect(page).toHaveURL(/#welcome-character$/);
+  await expect(page).toHaveURL(/#welcome-brands$/);
 });
 
 test.describe('touch navigation', () => {
@@ -288,12 +266,15 @@ test.describe('touch navigation', () => {
     await page.goto('/');
     const link = page
       .getByRole('navigation', { name: 'Сцены знакомства с SREZ' })
-      .getByRole('link', { name: 'Характер', exact: true });
+      .getByRole('link', { name: 'Вещи', exact: true });
     await link.tap();
-    await aligned(page, 'welcome-character');
-    await page.locator('.welcome-character__text').tap();
-    await expect(page).toHaveURL(/#welcome-character$/);
-    await page.getByRole('link', { name: 'Найти своё', exact: true }).tap();
+    await aligned(page, 'welcome-things');
+    await page.getByRole('heading', { name: 'Новые поступления', exact: true }).tap();
+    await expect(page).toHaveURL(/#welcome-things$/);
+    await page
+      .locator('#welcome-things')
+      .getByRole('link', { name: 'Смотреть каталог', exact: true })
+      .tap();
     await expect(page).toHaveURL(/\/catalog$/);
   });
 });
@@ -321,7 +302,7 @@ test('independent loading, error/retry and empty data preserve the introduction'
   );
   await page.goto('/');
   try {
-    await expect(page.getByRole('heading', { level: 1, name: /СВОЯ/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Своя/ })).toBeVisible();
     await expect(page.getByRole('status', { name: 'Загружаем товары' })).toBeVisible();
     await page
       .getByRole('navigation', { name: 'Сцены знакомства с SREZ' })
@@ -333,13 +314,13 @@ test('independent loading, error/retry and empty data preserve the introduction'
     failBrands = false;
     await page.getByRole('button', { name: 'Попробовать снова', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Новый почерк скоро появится', exact: true }),
+      page.getByRole('heading', { name: 'Пока нет опубликованных брендов', exact: true }),
     ).toBeVisible();
   } finally {
     release();
   }
   await expect(
-    page.getByRole('heading', { name: 'Здесь начинается твой выбор', exact: true }),
+    page.getByRole('heading', { name: 'Пока нет опубликованных товаров', exact: true }),
   ).toBeVisible();
   expect(writes).toEqual([]);
 });
@@ -372,11 +353,11 @@ test('decorative action arrows are absent while gallery and back controls keep t
   ).toHaveCount(0);
 });
 
-for (const width of [1440, 390, 320]) {
+for (const width of [1440, 1024, 768, 390, 320]) {
   test(
     'guest preview, public discovery and auth return at ' + width + 'px',
     async ({ page }, testInfo) => {
-      await page.setViewportSize({ width, height: 960 });
+      await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
       const identity = { signedIn: false, userID: 1 };
       const calls: string[] = [];
       page.on('request', (request) => {
@@ -386,7 +367,9 @@ for (const width of [1440, 390, 320]) {
       await fixtures(page, identity);
       await page.goto('/');
       const main = page.getByRole('main');
-      await expect(main.getByRole('heading', { level: 1, name: /НАЙДИ/ })).toBeVisible();
+      await expect(
+        main.getByRole('heading', { level: 1, name: /Маркетплейс независимых брендов/ }),
+      ).toBeVisible();
       await expect(page.locator('[data-welcome-scene]')).toHaveCount(2);
       await expect(page.locator('.product-tile,.brand-tile')).toHaveCount(0);
       expect(
@@ -401,6 +384,21 @@ for (const width of [1440, 390, 320]) {
         ),
       ).toEqual([]);
       await page.evaluate(() => document.fonts.ready);
+      const hero = page.locator('.guest-intro img');
+      await expect
+        .poll(() => hero.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() =>
+          hero.evaluate((image: HTMLImageElement) =>
+            image.currentSrc.includes('guest-cover-mobile'),
+          ),
+        )
+        .toBe(width <= 620);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expect(main.getByRole('link', { name: 'Смотреть каталог', exact: true })).toHaveCount(
+        2,
+      );
       await page.screenshot({ path: testInfo.outputPath('guest-intro-' + width + '.png') });
       await main
         .getByRole('navigation')
@@ -408,7 +406,10 @@ for (const width of [1440, 390, 320]) {
         .click();
       await aligned(page, 'welcome-discover');
       await page.screenshot({ path: testInfo.outputPath('guest-discover-' + width + '.png') });
-      await main.getByRole('link', { name: 'Исследовать каталог без входа', exact: true }).click();
+      await page
+        .locator('#welcome-discover')
+        .getByRole('link', { name: 'Смотреть каталог', exact: true })
+        .click();
       await expect(page).toHaveURL(/\/catalog$/);
       await expect(page.getByRole('heading', { name: 'Каталог', exact: true })).toBeVisible();
       await page.locator('.product-tile').first().getByRole('link').first().click();
@@ -417,7 +418,9 @@ for (const width of [1440, 390, 320]) {
       await page.goto('/brands/kontur');
       await expect(page.locator('.header .brand-wordmark')).toBeVisible();
       await page.locator('.header .brand-wordmark').click();
-      await expect(main.getByRole('heading', { name: /НАЙДИ/ })).toBeVisible();
+      await expect(
+        main.getByRole('heading', { name: /Маркетплейс независимых брендов/ }),
+      ).toBeVisible();
       await expect(page.locator('.header .wordmark')).toHaveText('SREZ®');
       await main.getByRole('link', { name: 'Создать аккаунт', exact: true }).first().click();
       await expect(page).toHaveURL(/\/register$/);
@@ -427,7 +430,7 @@ for (const width of [1440, 390, 320]) {
       await page.getByLabel('Пароль', { exact: true }).fill('SREZ preview test password 123');
       await page.getByRole('button', { name: 'Войти', exact: true }).click();
       await expect(page).toHaveURL(/\/$/);
-      await expect(main.getByRole('heading', { name: /СВОЯ/ })).toBeVisible();
+      await expect(main.getByRole('heading', { name: /Своя/ })).toBeVisible();
       await expect(main.getByRole('link', { name: 'Создать аккаунт', exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     },
@@ -464,7 +467,7 @@ test('session restoration never flashes registration or fetches discovery premat
   } finally {
     release();
   }
-  await expect(page.getByRole('heading', { name: /СВОЯ/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Своя/ })).toBeVisible();
   await expect(
     page.getByRole('main').getByRole('link', { name: 'Создать аккаунт', exact: true }),
   ).toHaveCount(0);
@@ -514,7 +517,7 @@ test('logout and account changes replace the root experience through the existin
   identity.signedIn = true;
   await sessionEvent(page, 'session-changed');
   await expect(page.locator('.welcome-guest')).toHaveCount(0);
-  await aligned(page, 'welcome-character');
+  await aligned(page, 'welcome-brands');
   await expect(page).toHaveURL(/#welcome-discover$/);
   await page.goBack();
   await aligned(page, 'welcome-brands');
@@ -563,12 +566,12 @@ test('uncertain restoration keeps auth prompts hidden and allows public browsing
   await expect(
     page.getByRole('main').getByRole('link', { name: 'Создать аккаунт', exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('link', { name: 'Открыть каталог', exact: true }).click();
+  await page.getByRole('link', { name: 'Смотреть каталог', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Каталог', exact: true })).toBeVisible();
   await page.locator('.header .wordmark').click();
   unavailable = false;
   await page.getByRole('button', { name: 'Повторить проверку', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /СВОЯ/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Своя/ })).toBeVisible();
 });
 
 for (const width of [1440, 390])
@@ -576,14 +579,14 @@ for (const width of [1440, 390])
     test(
       'discovery stays balanced with ' + count + ' available items at ' + width + 'px',
       async ({ page }, testInfo) => {
-        await page.setViewportSize({ width, height: 960 });
+        await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
         await fixtures(page, { signedIn: true, userID: 1 }, count);
         await page.goto('/#welcome-brands');
         await aligned(page, 'welcome-brands');
         if (count) await expect(page.locator('.brand-tile')).toHaveCount(count);
         else
           await expect(
-            page.getByRole('heading', { name: 'Новый почерк скоро появится', exact: true }),
+            page.getByRole('heading', { name: 'Пока нет опубликованных брендов', exact: true }),
           ).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('brands-count-' + count + '.png') });
         await page
@@ -594,7 +597,7 @@ for (const width of [1440, 390])
         if (count) await expect(page.locator('.product-tile')).toHaveCount(count);
         else
           await expect(
-            page.getByRole('heading', { name: 'Здесь начинается твой выбор', exact: true }),
+            page.getByRole('heading', { name: 'Пока нет опубликованных товаров', exact: true }),
           ).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('products-count-' + count + '.png') });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -619,7 +622,7 @@ test('native multiline selection is readable and button hover/focus keep their g
     selection.addRange(range);
   });
   expect(await page.evaluate(() => getSelection()!.toString().replace(/\s/g, ''))).toBe(
-    'СВОЯФОРМА.',
+    'Свояформа.',
   );
   const selection = await heading.evaluate((element) => {
     const s = getComputedStyle(element, '::selection'),
@@ -637,7 +640,9 @@ test('native multiline selection is readable and button hover/focus keep their g
   expect(selection.leading).toBeGreaterThanOrEqual(0.97);
   await page.screenshot({ path: testInfo.outputPath('multiline-selection.png') });
   await page.evaluate(() => getSelection()!.removeAllRanges());
-  const primary = page.getByRole('link', { name: 'Открыть каталог', exact: true });
+  const primary = page
+    .locator('#welcome-intro')
+    .getByRole('link', { name: 'Смотреть каталог', exact: true });
   await primary.scrollIntoViewIfNeeded();
   const geometry = await primary.boundingBox();
   await primary.hover();
@@ -658,15 +663,18 @@ test.describe('guest touch and reduced motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await fixtures(page, { signedIn: false, userID: 1 });
     await page.goto('/');
-    await expect(page.locator('.guest-labels__front')).toHaveCSS('animation-name', 'none');
     const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
     await nav.getByRole('link', { name: 'Возможности', exact: true }).tap();
     await aligned(page, 'welcome-discover');
     await page.locator('.guest-benefits p').first().tap();
     await expect(page).toHaveURL(/#welcome-discover$/);
-    await nav.getByRole('link', { name: 'Знакомство', exact: true }).focus();
+    await nav.getByRole('link', { name: 'Что такое SREZ', exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#welcome-intro')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.locator('#welcome-intro').getByRole('link', { name: 'Смотреть каталог', exact: true }),
+    ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
       page.getByRole('main').getByRole('link', { name: 'Создать аккаунт', exact: true }).first(),
@@ -674,4 +682,78 @@ test.describe('guest touch and reduced motion', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/register$/);
   });
+});
+
+test('guest Back to a hashless URL returns Tab to the intro in reduced motion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixtures(page, { signedIn: false, userID: 1 });
+  const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
+  const intro = page.locator('#welcome-intro');
+  const discover = page.locator('#welcome-discover');
+  await page.goto('/?source=history');
+  await nav.getByRole('link', { name: 'Возможности', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\?source=history#welcome-discover$/);
+  await expect(discover).toBeFocused();
+  await aligned(page, 'welcome-discover');
+  await page.keyboard.press('Tab');
+  await expect(discover.getByRole('link', { name: 'Бренды', exact: true })).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\?source=history$/);
+  await expect(intro).toBeFocused();
+  await aligned(page, 'welcome-intro');
+  await page.keyboard.press('Tab');
+  await expect(intro.getByRole('link', { name: 'Смотреть каталог' })).toBeFocused();
+  await aligned(page, 'welcome-intro');
+
+  await page.goForward();
+  await expect(discover).toBeFocused();
+  await aligned(page, 'welcome-discover');
+  await page.keyboard.press('Tab');
+  await expect(discover.getByRole('link', { name: 'Бренды', exact: true })).toBeFocused();
+});
+
+test('guest scene switching settles on the last requested section', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await fixtures(page, { signedIn: false, userID: 1 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
+  const first = nav.getByRole('link', { name: 'Что такое SREZ', exact: true });
+  const second = nav.getByRole('link', { name: 'Возможности', exact: true });
+  for (const link of [second, first, second, first, second]) await link.click();
+  await expect(page).toHaveURL(/#welcome-discover$/);
+  await aligned(page, 'welcome-discover');
+  await expect(page.locator('#welcome-discover')).toBeFocused();
+  await expect(second).toHaveAttribute('aria-current', 'location');
+});
+
+test('guest capabilities link to public brands and catalog and return to favorites after login', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  await page.goto('/#welcome-discover');
+  const benefits = page.locator('.guest-benefits');
+  await expect(benefits.getByRole('link', { name: 'Бренды', exact: true })).toHaveAttribute(
+    'href',
+    '/brands',
+  );
+  await expect(benefits.getByRole('link', { name: 'Каталог', exact: true })).toHaveAttribute(
+    'href',
+    '/catalog',
+  );
+  const favorites = benefits.getByRole('link', { name: 'Избранное', exact: true });
+  await expect(favorites).toHaveAttribute('href', '/favorites');
+  await favorites.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/login$/);
+  const form = page.getByRole('form', { name: 'Вход', exact: true });
+  await form.getByLabel('Email или имя пользователя', { exact: true }).fill('welcome_user_1');
+  await form.getByLabel('Пароль', { exact: true }).fill('SREZ preview test password 123');
+  await form.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page).toHaveURL(/\/favorites$/);
+  await expect(page.getByRole('heading', { name: 'Избранное', exact: true })).toBeVisible();
 });

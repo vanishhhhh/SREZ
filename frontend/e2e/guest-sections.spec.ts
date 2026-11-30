@@ -4,14 +4,14 @@ import type { BrowserContext, Page } from '@playwright/test';
 const sections = [
   {
     path: '/wishlists',
-    guestTitle: 'Сохраняй то, что нравится',
+    guestTitle: 'Вишлисты',
     memberTitle: 'Мои вишлисты',
-    login: 'Уже есть аккаунт? Войти',
+    login: 'Войти',
     register: 'Создать аккаунт',
   },
   {
     path: '/orders',
-    guestTitle: 'Все твои заказы — в одном месте',
+    guestTitle: 'История заказов',
     memberTitle: 'Мои заказы',
     login: 'Войти',
     register: 'Создать аккаунт',
@@ -106,20 +106,31 @@ async function login(page: Page) {
 }
 
 for (const section of sections) {
-  test(`guest content and auth return on ${section.path}`, async ({ page, context }) => {
+  test(`guest content and auth return on ${section.path}`, async ({ page, context }, testInfo) => {
     const requests = await mockAPI(context);
     const destination = section.path + '?source=navigation#section';
     await page.goto(destination);
-    await expect(page.getByRole('heading', { name: section.guestTitle })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: section.guestTitle, exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === destination);
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
-    for (const width of [360, 768, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
+      if (section.path !== '/studio') {
+        const benefits = page.locator('.guest-section__benefits');
+        await expect(benefits.locator('svg')).toHaveCount(3);
+        await expect(benefits.getByRole('heading').first()).toBeInViewport();
+        if (width === 390 || width === 1440)
+          await page.screenshot({
+            path: testInfo.outputPath(section.path.slice(1) + '-' + width + '.png'),
+          });
+      }
     }
     expect(requests).toEqual(['/auth/csrf']);
 
@@ -133,7 +144,9 @@ for (const section of sections) {
     await expect(
       page.getByRole('heading', { name: section.memberTitle, exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('heading', { name: section.guestTitle })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { level: 1, name: section.guestTitle, exact: true }),
+    ).toHaveCount(0);
   });
 }
 
@@ -175,7 +188,9 @@ test('reload waits for session restoration and logout in another tab clears pers
   );
   await page.goto('/wishlists');
   await expect(page.getByText('Восстанавливаем сессию…')).toBeVisible();
-  await expect(page.getByRole('heading', { name: sections[0].guestTitle })).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { level: 1, name: sections[0].guestTitle, exact: true }),
+  ).toHaveCount(0);
   releaseRefresh();
   await expect(page.getByRole('link', { name: new RegExp(listTitle) })).toBeVisible();
   await page.reload();
@@ -184,7 +199,9 @@ test('reload waits for session restoration and logout in another tab clears pers
   const account = await context.newPage();
   await account.goto('/account');
   await account.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
-  await expect(page.getByRole('heading', { name: sections[0].guestTitle })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: sections[0].guestTitle, exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(listTitle)).toHaveCount(0);
   await expect(page).toHaveURL(/\/wishlists$/);
 });

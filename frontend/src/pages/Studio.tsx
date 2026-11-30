@@ -41,7 +41,6 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
   return (
     <div className="container page">
       <PageTitle
-        eyebrow="ТВОЁ ИМЯ. ТВОИ ПРАВИЛА."
         title={invitationsOnly ? 'Приглашения в команду' : 'Студия бренда'}
         action={
           <Link className="button button--solid" to="/studio/brands/new">
@@ -49,9 +48,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
             Создать бренд
           </Link>
         }
-      >
-        Место, где идеи становятся вещами.
-      </PageTitle>
+      />
       {feed.loading ? (
         <Loading />
       ) : feed.error ? (

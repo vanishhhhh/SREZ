@@ -3579,13 +3579,9 @@ fieldset.selection-block {
   font-size: 29px;
   line-height: 1.1;
   letter-spacing: -0.05em;
-  margin-top: 10px;
 }
 .dashboard-sidebar__brand h2 span {
   color: #77776c;
-}
-.dashboard-sidebar__brand .eyebrow {
-  font-size: 9px;
 }
 .dashboard-nav {
   display: grid;

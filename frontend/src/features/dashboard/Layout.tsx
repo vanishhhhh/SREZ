@@ -27,7 +27,6 @@ export function DashboardLayout() {
     <div className="dashboard-shell">
       <aside className="dashboard-sidebar" aria-label="Навигация студии">
         <div className="dashboard-sidebar__brand">
-          <span className="eyebrow">SREZ / ДЛЯ БРЕНДОВ</span>
           <h2>
             Твоя студия<span>.</span>
           </h2>

@@ -98,21 +98,24 @@ test('skip link focuses main and the next Tab starts inside it', async ({ page }
   await page.keyboard.press('Tab');
   await expect(
     main.getByRole('navigation', { name: 'Сцены знакомства с SREZ' }).getByRole('link', {
-      name: 'Знакомство',
+      name: 'Что такое SREZ',
       exact: true,
     }),
   ).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#welcome-intro')).toBeFocused();
+  const catalog = page
+    .locator('#welcome-intro')
+    .getByRole('link', { name: 'Смотреть каталог', exact: true });
+  await page.keyboard.press('Tab');
+  await expect(catalog).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(
     main.getByRole('link', { name: 'Создать аккаунт', exact: true }).first(),
   ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(main.getByRole('link', { name: 'Войти', exact: true }).first()).toBeFocused();
-  await page.keyboard.press('Tab');
-  const catalog = main.getByRole('link', { name: 'Сначала посмотреть каталог', exact: true });
-  await expect(catalog).toBeFocused();
+  await catalog.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/catalog$/);
   await expect(main).toBeFocused();

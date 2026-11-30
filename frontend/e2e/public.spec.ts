@@ -151,7 +151,7 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await login(page, await account(request, 'welcome'));
     await page.goto('/');
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
-    await expect(page.getByRole('heading', { level: 1, name: /СВОЯ/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Своя/ })).toBeVisible();
     await expect(page.locator('.welcome-intro img')).toHaveAttribute('fetchpriority', 'high');
     await expect
       .poll(() =>
@@ -162,13 +162,13 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
       .toBeGreaterThan(0);
     const storefront = page.getByRole('navigation', { name: 'Разделы витрины' });
     await expect(
-      storefront.getByRole('link', { name: 'Открыть каталог', exact: true }),
+      storefront.getByRole('link', { name: 'Смотреть каталог', exact: true }),
     ).toHaveAttribute('href', '/catalog');
     await expect(
       storefront.getByRole('link', { name: 'Смотреть бренды', exact: true }),
     ).toHaveAttribute('href', '/brands');
     await expect(page.locator('#latest .product-tile')).toHaveCount(4);
-    await expect(page.locator('[data-welcome-scene]')).toHaveCount(4);
+    await expect(page.locator('[data-welcome-scene]')).toHaveCount(3);
     await expect(
       page.getByRole('heading', { name: 'Новые поступления', exact: true }),
     ).toBeVisible();
