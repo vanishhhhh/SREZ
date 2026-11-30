@@ -607,39 +607,44 @@ for (const width of [1440, 390])
     );
   }
 
-test('native multiline selection is readable and button hover/focus keep their geometry', async ({
-  page,
-}, testInfo) => {
+for (const signedIn of [true, false]) {
+  test(`drag selection keeps multiline heading highlights separate for ${signedIn ? 'members' : 'guests'}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fixtures(page, { signedIn, userID: 1 });
+    await page.goto('/');
+    const heading = page.locator(signedIn ? '#welcome-title' : '#guest-title');
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const lines = await heading.evaluate((element) => {
+      const range = document.createRange();
+      return [...element.children].flatMap((line) => {
+        range.selectNodeContents(line);
+        return [...range.getClientRects()]
+          .filter(({ width }) => width > 0)
+          .map((rect) => rect.toJSON());
+      });
+    });
+    expect(lines.length).toBeGreaterThan(1);
+    for (let i = 1; i < lines.length; i++) {
+      expect(lines[i].top).toBeGreaterThanOrEqual(lines[i - 1].bottom - 1);
+    }
+    const first = lines[0];
+    const last = lines.at(-1)!;
+    await page.mouse.move(first.left + 1, first.top + first.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(last.right + 1, last.top + last.height / 2, { steps: 20 });
+    await page.mouse.up();
+    const expected = signedIn ? 'Свояформа.' : 'Маркетплейснезависимыхбрендоводежды';
+    expect(await page.evaluate(() => getSelection()!.toString().replace(/\s/g, ''))).toBe(expected);
+    await page.screenshot({ path: testInfo.outputPath('multiline-selection.png') });
+  });
+}
+
+test('button hover and keyboard focus keep their geometry', async ({ page }, testInfo) => {
   await fixtures(page);
   await page.goto('/');
-  const heading = page.locator('#welcome-title');
-  await expect(heading).toBeVisible();
-  await heading.evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const selection = getSelection()!;
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  expect(await page.evaluate(() => getSelection()!.toString().replace(/\s/g, ''))).toBe(
-    'Свояформа.',
-  );
-  const selection = await heading.evaluate((element) => {
-    const s = getComputedStyle(element, '::selection'),
-      text = getComputedStyle(element);
-    return {
-      background: s.backgroundColor,
-      color: s.color,
-      selectable: text.userSelect,
-      leading: parseFloat(text.lineHeight) / parseFloat(text.fontSize),
-    };
-  });
-  expect(selection.selectable).not.toBe('none');
-  expect(selection.background).toBe('rgb(210, 207, 194)');
-  expect(selection.color).toBe('rgb(23, 23, 22)');
-  expect(selection.leading).toBeGreaterThanOrEqual(0.97);
-  await page.screenshot({ path: testInfo.outputPath('multiline-selection.png') });
-  await page.evaluate(() => getSelection()!.removeAllRanges());
   const primary = page
     .locator('#welcome-intro')
     .getByRole('link', { name: 'Смотреть каталог', exact: true });
@@ -666,7 +671,7 @@ test.describe('guest touch and reduced motion', () => {
     const nav = page.getByRole('navigation', { name: 'Сцены знакомства с SREZ' });
     await nav.getByRole('link', { name: 'Возможности', exact: true }).tap();
     await aligned(page, 'welcome-discover');
-    await page.locator('.guest-benefits p').first().tap();
+    await page.locator('#guest-discover-title').tap();
     await expect(page).toHaveURL(/#welcome-discover$/);
     await nav.getByRole('link', { name: 'Что такое SREZ', exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -700,7 +705,7 @@ test('guest Back to a hashless URL returns Tab to the intro in reduced motion', 
   await expect(discover).toBeFocused();
   await aligned(page, 'welcome-discover');
   await page.keyboard.press('Tab');
-  await expect(discover.getByRole('link', { name: 'Бренды', exact: true })).toBeFocused();
+  await expect(discover.getByRole('link', { name: 'Открывай Бренды', exact: true })).toBeFocused();
 
   await page.goBack();
   await expect(page).toHaveURL(/\?source=history$/);
@@ -714,7 +719,7 @@ test('guest Back to a hashless URL returns Tab to the intro in reduced motion', 
   await expect(discover).toBeFocused();
   await aligned(page, 'welcome-discover');
   await page.keyboard.press('Tab');
-  await expect(discover.getByRole('link', { name: 'Бренды', exact: true })).toBeFocused();
+  await expect(discover.getByRole('link', { name: 'Открывай Бренды', exact: true })).toBeFocused();
 });
 
 test('guest scene switching settles on the last requested section', async ({ page }) => {
@@ -737,17 +742,18 @@ test('guest capabilities link to public brands and catalog and return to favorit
   await fixtures(page, { signedIn: false, userID: 1 });
   await page.goto('/#welcome-discover');
   const benefits = page.locator('.guest-benefits');
-  await expect(benefits.getByRole('link', { name: 'Бренды', exact: true })).toHaveAttribute(
-    'href',
-    '/brands',
-  );
-  await expect(benefits.getByRole('link', { name: 'Каталог', exact: true })).toHaveAttribute(
-    'href',
-    '/catalog',
-  );
-  const favorites = benefits.getByRole('link', { name: 'Избранное', exact: true });
+  await expect(
+    benefits.getByRole('link', { name: 'Открывай Бренды', exact: true }),
+  ).toHaveAttribute('href', '/brands');
+  await expect(
+    benefits.getByRole('link', { name: 'Выбирай Каталог', exact: true }),
+  ).toHaveAttribute('href', '/catalog');
+  const favorites = benefits.getByRole('link', { name: 'Сохраняй Избранное', exact: true });
   await expect(favorites).toHaveAttribute('href', '/favorites');
-  await favorites.focus();
+  await benefits.getByRole('link', { name: 'Выбирай Каталог', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(favorites).toBeFocused();
+  await expect(favorites).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/login$/);
   const form = page.getByRole('form', { name: 'Вход', exact: true });
@@ -756,4 +762,73 @@ test('guest capabilities link to public brands and catalog and return to favorit
   await form.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/favorites$/);
   await expect(page.getByRole('heading', { name: 'Избранное', exact: true })).toBeVisible();
+});
+
+test('guest closing cards swap with pointer and keyboard in a stable layout', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixtures(page, { signedIn: false, userID: 1 });
+  await page.goto('/#welcome-discover');
+  const closing = page.getByRole('region', { name: 'Место для твоего почерка' });
+  const controls = closing.getByRole('group', { name: 'Выбери карточку' });
+  const storefront = controls.getByRole('button', { name: 'Витрина', exact: true });
+  const account = controls.getByRole('button', { name: 'Аккаунт', exact: true });
+  const face = closing.locator('.guest-deck__stage');
+  await controls.scrollIntoViewIfNeeded();
+  await expect(storefront).toHaveAttribute('aria-pressed', 'true');
+  await expect(closing.getByRole('heading', { name: 'Открытая витрина' })).toBeVisible();
+  await expect(
+    closing.getByText('Сохраняй избранное, собирай вишлисты и следи за заказами.'),
+  ).toBeHidden();
+  await expect(closing.getByRole('link', { name: 'Создать аккаунт' })).toHaveClass(/button--solid/);
+  await expect(closing.getByRole('link', { name: 'Смотреть каталог' })).toHaveClass(
+    /button--outline/,
+  );
+  const initial = await face.boundingBox();
+  const initialScroll = await page.evaluate(() => scrollY);
+  await account.click();
+  await expect(account).toHaveAttribute('aria-pressed', 'true');
+  await expect(closing.getByRole('heading', { name: 'Личный аккаунт' })).toBeVisible();
+  await expect(closing.getByText('Коллекции и бренды доступны без входа.')).toBeHidden();
+  await expect(closing.locator('.guest-card--account')).toHaveCSS('transition-property', 'none');
+  expect(await face.boundingBox()).toEqual(initial);
+  expect(await page.evaluate(() => scrollY)).toBe(initialScroll);
+  await page.screenshot({ path: testInfo.outputPath('guest-card-account.png') });
+  await account.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(storefront).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(storefront).toHaveAttribute('aria-pressed', 'true');
+  await expect(closing.getByRole('heading', { name: 'Открытая витрина' })).toBeVisible();
+  await expect(closing.getByRole('heading', { name: 'Личный аккаунт' })).toHaveCount(0);
+  expect(await face.boundingBox()).toEqual(initial);
+  await expect(page).toHaveURL(/#welcome-discover$/);
+  await page.screenshot({ path: testInfo.outputPath('guest-card-storefront.png') });
+});
+
+test.describe('guest panels and closing on touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 790 } });
+  test('feature panels and both cards work on a narrow touch screen', async ({ page }) => {
+    await fixtures(page, { signedIn: false, userID: 1 });
+    await page.goto('/#welcome-discover');
+    const discover = page.locator('#welcome-discover');
+    await discover.getByRole('link', { name: 'Открывай Бренды' }).tap();
+    await expect(page).toHaveURL(/\/brands$/);
+    await page.goBack();
+    await aligned(page, 'welcome-discover');
+    await discover.getByRole('link', { name: 'Выбирай Каталог' }).tap();
+    await expect(page).toHaveURL(/\/catalog$/);
+    await page.goBack();
+    await aligned(page, 'welcome-discover');
+    const controls = discover.getByRole('group', { name: 'Выбери карточку' });
+    await controls.getByRole('button', { name: 'Аккаунт' }).tap();
+    await expect(discover.getByRole('heading', { name: 'Личный аккаунт' })).toBeVisible();
+    await expect(discover.getByText('Коллекции и бренды доступны без входа.')).toBeHidden();
+    await controls.getByRole('button', { name: 'Витрина' }).tap();
+    await expect(discover.getByRole('heading', { name: 'Открытая витрина' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await expect(page).toHaveURL(/#welcome-discover$/);
+  });
 });

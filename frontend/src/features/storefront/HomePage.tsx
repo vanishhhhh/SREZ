@@ -65,10 +65,8 @@ function DiscoveryWelcomePage() {
       >
         <div className="container welcome-hero">
           <div className="welcome-hero__copy">
-            <h1 id="welcome-title">
-              Своя
-              <br />
-              форма.
+            <h1 id="welcome-title" className="welcome-display-heading">
+              <span>Своя</span> <span>форма.</span>
             </h1>
             <nav className="welcome-actions" aria-label="Разделы витрины">
               <Link className="button button--solid" to="/catalog">
