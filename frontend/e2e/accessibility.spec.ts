@@ -23,7 +23,7 @@ test('keyboard navigation moves focus on route changes and preserves it on query
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/brands');
 
   const menu = page.getByRole('button', { name: /^(Открыть|Закрыть) меню$/ });
   const nav = page.getByRole('navigation', { name: 'Основная навигация' });
@@ -95,26 +95,13 @@ test('skip link focuses main and the next Tab starts inside it', async ({ page }
   await expect(main).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
   expect(await page.evaluate(() => history.length)).toBe(initialHistoryLength);
-  await page.keyboard.press('Tab');
-  await expect(
-    main.getByRole('navigation', { name: 'Сцены знакомства с SREZ' }).getByRole('link', {
-      name: 'Что такое SREZ',
-      exact: true,
-    }),
-  ).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#welcome-intro')).toBeFocused();
   const catalog = page
     .locator('#welcome-intro')
     .getByRole('link', { name: 'Смотреть каталог', exact: true });
   await page.keyboard.press('Tab');
   await expect(catalog).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(
-    main.getByRole('link', { name: 'Создать аккаунт', exact: true }).first(),
-  ).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(main.getByRole('link', { name: 'Войти', exact: true }).first()).toBeFocused();
+  await expect(main.getByRole('link', { name: 'Возможности', exact: true })).toBeFocused();
   await catalog.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/catalog$/);

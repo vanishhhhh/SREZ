@@ -34,6 +34,7 @@ export function Layout() {
   const favorites = owned ? buyer.favorites?.length || 0 : 0;
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
+  const welcome = location.pathname === '/';
   const storefront = useMatches().some((match) => match.handle === 'storefront');
   const [menu, setMenu] = useState(false);
   const [brandHeader, setBrandHeader] = useState<BrandHeader | null>(null);
@@ -68,7 +69,11 @@ export function Layout() {
   }, [location.pathname]);
 
   return (
-    <div className="site-layout" id="site-top" tabIndex={-1}>
+    <div
+      className={welcome ? 'site-layout site-layout--welcome' : 'site-layout'}
+      id="site-top"
+      tabIndex={-1}
+    >
       <a
         className="skip-link"
         href="#main"
@@ -85,7 +90,7 @@ export function Layout() {
       </a>
       <header
         ref={header}
-        className="header"
+        className={welcome ? 'header header--welcome' : 'header'}
         onBlur={(event) => {
           if (menu && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
             setMenu(false);
@@ -94,70 +99,81 @@ export function Layout() {
       >
         <HeaderWordmark
           brand={brandHeader?.pathname === location.pathname ? brandHeader.brand : undefined}
-        />
-        <nav
-          ref={navigation}
-          id="main-navigation"
-          className={menu ? 'main-nav main-nav--open' : 'main-nav'}
-          aria-label="Основная навигация"
-        >
-          {headerLinks.map(([path, label]) => (
-            <NavLink
-              key={path}
-              to={path}
-              onClick={(event) => {
-                if (menu && location.pathname === path && isUnmodifiedClick(event)) {
-                  closeMenu();
+          onClick={
+            welcome
+              ? (event) => {
+                  if (isUnmodifiedClick(event)) window.scrollTo({ top: 0, behavior: 'instant' });
                 }
-              }}
+              : undefined
+          }
+        />
+        {!welcome && (
+          <>
+            <nav
+              ref={navigation}
+              id="main-navigation"
+              className={menu ? 'main-nav main-nav--open' : 'main-nav'}
+              aria-label="Основная навигация"
             >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="header__right">
-          <Link
-            className="header-counter"
-            to="/favorites"
-            aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
-          >
-            <Icon name="heart" />
-            {favorites > 0 && <span>{favorites}</span>}
-          </Link>
-          <Link
-            className="header-counter"
-            to="/cart"
-            aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
-          >
-            <Icon name="bag" />
-            {cartCount > 0 && <span>{cartCount}</span>}
-          </Link>
-          {auth.status === 'authenticated' && auth.user ? (
-            <Link to="/account" className="account-link" aria-label="Мой профиль">
-              <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
-              <span>{auth.user.username}</span>
-            </Link>
-          ) : (
-            <Link
-              to={auth.status === 'unavailable' ? '/unavailable' : '/login'}
-              className="account-link"
-              aria-label={signInLabel}
-            >
-              <Icon name="user" size={18} />
-              <span>{signInLabel}</span>
-            </Link>
-          )}
-          <button
-            ref={menuButton}
-            className="menu-toggle"
-            aria-label={menu ? 'Закрыть меню' : 'Открыть меню'}
-            aria-controls="main-navigation"
-            aria-expanded={menu}
-            onClick={menu ? closeMenu : () => setMenu(true)}
-          >
-            <Icon name={menu ? 'close' : 'menu'} />
-          </button>
-        </div>
+              {headerLinks.map(([path, label]) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  onClick={(event) => {
+                    if (menu && location.pathname === path && isUnmodifiedClick(event)) {
+                      closeMenu();
+                    }
+                  }}
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="header__right">
+              <Link
+                className="header-counter"
+                to="/favorites"
+                aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
+              >
+                <Icon name="heart" />
+                {favorites > 0 && <span>{favorites}</span>}
+              </Link>
+              <Link
+                className="header-counter"
+                to="/cart"
+                aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
+              >
+                <Icon name="bag" />
+                {cartCount > 0 && <span>{cartCount}</span>}
+              </Link>
+              {auth.status === 'authenticated' && auth.user ? (
+                <Link to="/account" className="account-link" aria-label="Мой профиль">
+                  <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
+                  <span>{auth.user.username}</span>
+                </Link>
+              ) : (
+                <Link
+                  to={auth.status === 'unavailable' ? '/unavailable' : '/login'}
+                  className="account-link"
+                  aria-label={signInLabel}
+                >
+                  <Icon name="user" size={18} />
+                  <span>{signInLabel}</span>
+                </Link>
+              )}
+              <button
+                ref={menuButton}
+                className="menu-toggle"
+                aria-label={menu ? 'Закрыть меню' : 'Открыть меню'}
+                aria-controls="main-navigation"
+                aria-expanded={menu}
+                onClick={menu ? closeMenu : () => setMenu(true)}
+              >
+                <Icon name={menu ? 'close' : 'menu'} />
+              </button>
+            </div>
+          </>
+        )}
       </header>
       <main id="main" tabIndex={-1}>
         <PageBoundary routeKey={location.pathname + location.search}>

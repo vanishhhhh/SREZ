@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { MouseEventHandler } from 'react';
 import { Link } from 'react-router-dom';
 import { useImage } from '../features/media/useImage';
 import type { Brand } from '../lib/types';
@@ -6,9 +7,11 @@ import type { Brand } from '../lib/types';
 export function HeaderWordmark({
   brand,
   authenticated = false,
+  onClick,
 }: {
   brand?: Brand;
   authenticated?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   return brand ? (
     <BrandWordmark
@@ -17,7 +20,7 @@ export function HeaderWordmark({
       authenticated={authenticated}
     />
   ) : (
-    <Link to="/" className="wordmark" aria-label="SREZ — главная">
+    <Link to="/" className="wordmark" aria-label="SREZ — главная" onClick={onClick}>
       SREZ<span>®</span>
     </Link>
   );

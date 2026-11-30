@@ -1,38 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
-export const welcomeScenes = [
-  { id: 'welcome-intro', label: 'Начало' },
-  { id: 'welcome-brands', label: 'Бренды' },
-  { id: 'welcome-things', label: 'Вещи' },
-] as const;
-export const guestScenes = [
-  { id: 'welcome-intro', label: 'Что такое SREZ' },
-  { id: 'welcome-discover', label: 'Возможности' },
-] as const;
-export interface WelcomeScene {
-  id: string;
-  label: string;
-}
+export const welcomeScenes = ['welcome-intro', 'welcome-brands', 'welcome-things'] as const;
+export const guestScenes = ['welcome-intro', 'welcome-discover'] as const;
 
-function sceneForHash(scenes: readonly WelcomeScene[], hash: string) {
+function sceneForHash(scenes: readonly string[], hash: string) {
   const id = hash.slice(1);
-  const exact = scenes.find((scene) => scene.id === id);
-  if (exact) return exact;
+  if (scenes.includes(id)) return id;
 
   // Preserve saved links and fragments from the other session state.
-  const alternate =
-    id === 'welcome-discover' || id === 'welcome-character' ? 'welcome-brands' : undefined;
-  if (scenes === welcomeScenes) return scenes.find((scene) => scene.id === alternate);
-  if (['welcome-character', 'welcome-brands', 'welcome-things'].includes(id)) return guestScenes[1];
+  if (scenes === welcomeScenes && (id === 'welcome-discover' || id === 'welcome-character'))
+    return 'welcome-brands';
+  if (
+    scenes === guestScenes &&
+    ['welcome-character', 'welcome-brands', 'welcome-things'].includes(id)
+  )
+    return 'welcome-discover';
 }
 
-export function useWelcomeScenes(scenes: readonly WelcomeScene[]) {
+export function useWelcomeScenes(scenes: readonly string[]) {
   const root = useRef<HTMLDivElement>(null);
   const previousLocation = useRef<{ key: string; hash: string }>(null);
-  const scenePosition = useRef<{ section: HTMLElement; scrollY: number }>(null);
-  const [active, setActive] = useState(scenes[0].id);
+  const scenePosition = useRef<{ section: HTMLElement; top: number; scrollY: number }>(null);
   const { hash, key, pathname, search } = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -43,7 +33,9 @@ export function useWelcomeScenes(scenes: readonly WelcomeScene[]) {
     const animate = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (focus) section.focus({ preventScroll: true });
     section.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' });
-    scenePosition.current = animate ? null : { section, scrollY: window.scrollY };
+    scenePosition.current = animate
+      ? null
+      : { section, top: section.getBoundingClientRect().top, scrollY: window.scrollY };
   }, []);
 
   useEffect(() => {
@@ -57,70 +49,53 @@ export function useWelcomeScenes(scenes: readonly WelcomeScene[]) {
 
     // Run after the shared route effects and browser history restoration.
     const frame = requestAnimationFrame(() =>
-      showScene(scene.id, navigationType === 'PUSH' || historyTraversal, navigationType === 'PUSH'),
+      showScene(scene, navigationType === 'PUSH' || historyTraversal, navigationType === 'PUSH'),
     );
     return () => cancelAnimationFrame(frame);
   }, [hash, key, navigationType, scenes, showScene]);
 
   useEffect(() => {
-    const container = root.current;
-    const nav = container?.querySelector('.welcome-nav');
-    if (!container || !nav) return;
+    const sections = root.current?.querySelectorAll<HTMLElement>('[data-welcome-scene]');
+    if (!sections) return;
 
-    const sections = [...container.querySelectorAll<HTMLElement>('[data-welcome-scene]')];
-    let frame = 0;
-    const updateActive = () => {
-      frame = 0;
-      // Use a reading line under the sticky navigation, even for short scenes.
-      const readingLine = nav.getBoundingClientRect().bottom + 24;
-      let current = scenes[0].id;
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top > readingLine) break;
-        current = section.id;
-      }
-      setActive(current);
-    };
-    function scheduleUpdate() {
-      if (!frame) frame = requestAnimationFrame(updateActive);
-    }
     function onScroll() {
       if (scenePosition.current?.scrollY !== window.scrollY) scenePosition.current = null;
-      scheduleUpdate();
     }
     const resize = new ResizeObserver(() => {
       const position = scenePosition.current;
-      // Loading content above a restored fragment can shift it before the browser anchors it.
+      // Hold a restored fragment if loading content shifts it before the visitor scrolls.
       if (
         position?.scrollY === window.scrollY &&
-        Math.abs(
-          position.section.getBoundingClientRect().top - nav.getBoundingClientRect().bottom,
-        ) > 2
+        Math.abs(position.section.getBoundingClientRect().top - position.top) > 2
       ) {
         position.section.scrollIntoView({ behavior: 'instant', block: 'start' });
         position.scrollY = window.scrollY;
+        position.top = position.section.getBoundingClientRect().top;
       }
-      scheduleUpdate();
     });
     sections.forEach((section) => resize.observe(section));
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', scheduleUpdate);
-    scheduleUpdate();
 
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', scheduleUpdate);
       resize.disconnect();
-      cancelAnimationFrame(frame);
     };
-  }, [scenes]);
+  }, []);
 
   function selectScene(event: MouseEvent<HTMLAnchorElement>, id: string) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
       return;
     event.preventDefault();
     if (hash === '#' + id) showScene(id, true, true);
     else void navigate({ pathname, search, hash: '#' + id }, { preventScrollReset: true });
   }
 
-  return { root, active, selectScene };
+  return { root, selectScene };
 }

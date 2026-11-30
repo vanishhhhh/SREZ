@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/ui';
 import { guestScenes, useWelcomeScenes } from './useWelcomeScenes';
-import { WelcomeNavigation } from './WelcomeNavigation';
 import { GuestWelcomeCards } from './GuestWelcomeCards';
 import guestCover from './editorial/guest-cover.webp';
 import guestCoverMobile from './editorial/guest-cover-mobile.webp';
@@ -35,54 +34,14 @@ const benefits = [
   },
 ];
 
-function GuestActions({ registerFirst = false }: { registerFirst?: boolean }) {
-  const catalog = (
-    <Link
-      className={'button ' + (registerFirst ? 'button--outline' : 'button--solid')}
-      to="/catalog"
-    >
-      Смотреть каталог
-    </Link>
-  );
-  const register = (
-    <Link
-      className={'button ' + (registerFirst ? 'button--solid' : 'button--outline')}
-      to="/register"
-      state={{ from: '/' }}
-    >
-      Создать аккаунт
-    </Link>
-  );
-
-  return (
-    <div className="welcome-actions">
-      {registerFirst ? (
-        <>
-          {register}
-          {catalog}
-        </>
-      ) : (
-        <>
-          {catalog}
-          {register}
-        </>
-      )}
-      <Link className="text-link" to="/login" state={{ from: '/' }}>
-        Войти
-      </Link>
-    </div>
-  );
-}
-
 export function GuestWelcomePage() {
-  const { root, active, selectScene } = useWelcomeScenes(guestScenes);
+  const { root, selectScene } = useWelcomeScenes(guestScenes);
 
   return (
     <div className="home welcome welcome-guest" ref={root}>
-      <WelcomeNavigation active={active} selectScene={selectScene} scenes={guestScenes} />
       <section
         id="welcome-intro"
-        className="welcome-scene guest-intro"
+        className="welcome-scene welcome-dark guest-intro"
         data-welcome-scene
         tabIndex={-1}
         aria-labelledby="guest-title"
@@ -90,9 +49,23 @@ export function GuestWelcomePage() {
         <div className="container welcome-hero">
           <div className="welcome-hero__copy">
             <h1 id="guest-title" className="welcome-display-heading">
-              <span>Маркетплейс</span> <span>независимых</span> <span>брендов одежды</span>
+              <span>Независимая</span> <span>мода</span>
             </h1>
-            <GuestActions />
+            <p className="welcome-hero__description">
+              Маркетплейс одежды, обуви и аксессуаров. Коллекции напрямую от брендов.
+            </p>
+            <nav className="welcome-actions" aria-label="Разделы витрины">
+              <Link className="button button--solid" to="/catalog">
+                Смотреть каталог
+              </Link>
+              <a
+                className="button button--outline"
+                href="#welcome-discover"
+                onClick={(event) => selectScene(event, 'welcome-discover')}
+              >
+                Возможности
+              </a>
+            </nav>
           </div>
           <picture className="welcome-hero__photo">
             <source media="(max-width: 620px)" srcSet={guestCoverMobile} width={768} height={720} />
@@ -144,13 +117,23 @@ export function GuestWelcomePage() {
             ))}
           </ul>
         </div>
-        <section className="guest-closing" aria-labelledby="guest-closing-title">
+        <section className="guest-closing welcome-dark" aria-labelledby="guest-closing-title">
           <div className="container guest-closing__grid">
             <div>
               <h2 id="guest-closing-title" className="welcome-display-heading">
                 <span>Место для</span> <span>твоего почерка</span>
               </h2>
-              <GuestActions registerFirst />
+              <div className="welcome-actions">
+                <Link className="button button--solid" to="/register" state={{ from: '/' }}>
+                  Создать аккаунт
+                </Link>
+                <Link className="button button--outline" to="/catalog">
+                  Смотреть каталог
+                </Link>
+                <Link className="text-link" to="/login" state={{ from: '/' }}>
+                  Войти
+                </Link>
+              </div>
             </div>
             <GuestWelcomeCards />
           </div>
