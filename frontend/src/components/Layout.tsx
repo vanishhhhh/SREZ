@@ -34,7 +34,9 @@ export function Layout() {
   const favorites = owned ? buyer.favorites?.length || 0 : 0;
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
-  const welcome = location.pathname === '/';
+  const home = location.pathname === '/';
+  const guestWelcome = home && auth.status === 'anonymous';
+  const showAppNavigation = !home || auth.status === 'authenticated';
   const storefront = useMatches().some((match) => match.handle === 'storefront');
   const [menu, setMenu] = useState(false);
   const [brandHeader, setBrandHeader] = useState<BrandHeader | null>(null);
@@ -66,11 +68,11 @@ export function Layout() {
   }, [menu, closeMenu]);
   useEffect(() => {
     setMenu(false);
-  }, [location.pathname]);
+  }, [location.pathname, showAppNavigation]);
 
   return (
     <div
-      className={welcome ? 'site-layout site-layout--welcome' : 'site-layout'}
+      className={guestWelcome ? 'site-layout site-layout--guest-welcome' : 'site-layout'}
       id="site-top"
       tabIndex={-1}
     >
@@ -90,7 +92,7 @@ export function Layout() {
       </a>
       <header
         ref={header}
-        className={welcome ? 'header header--welcome' : 'header'}
+        className="header"
         onBlur={(event) => {
           if (menu && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
             setMenu(false);
@@ -100,14 +102,14 @@ export function Layout() {
         <HeaderWordmark
           brand={brandHeader?.pathname === location.pathname ? brandHeader.brand : undefined}
           onClick={
-            welcome
+            home
               ? (event) => {
                   if (isUnmodifiedClick(event)) window.scrollTo({ top: 0, behavior: 'instant' });
                 }
               : undefined
           }
         />
-        {!welcome && (
+        {showAppNavigation && (
           <>
             <nav
               ref={navigation}

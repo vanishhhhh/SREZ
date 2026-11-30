@@ -7,6 +7,7 @@ import { session } from '../lib/client';
 import { ApiError } from '../lib/http';
 import { passwordValid, validReturnPath } from '../lib/format';
 import { InputField, PasswordField } from '../components/forms';
+import { HeaderWordmark } from '../components/HeaderWordmark';
 import { UploadField } from '../features/media/UploadField';
 import { deleteAvatar } from '../features/media/api';
 import { Avatar, Button, Icon, Notice, PageTitle, useAction } from '../components/ui';
@@ -72,11 +73,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     }, undefined);
   }
   return (
-    <div className="auth-page">
+    <main id="main" className="auth-page" tabIndex={-1}>
       <div className="auth-story">
-        <Link to="/" className="wordmark">
-          SREZ<span>®</span>
-        </Link>
+        <HeaderWordmark />
       </div>
       <div className="auth-panel">
         <div className="auth-form">
@@ -200,7 +199,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

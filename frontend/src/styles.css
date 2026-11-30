@@ -1186,7 +1186,7 @@ select:disabled {
 .auth-page {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 720px;
+  min-height: 100svh;
 }
 .auth-story {
   display: grid;
@@ -2382,13 +2382,18 @@ select:disabled {
     font-size: 12px;
   }
   .auth-page {
-    display: block;
-    min-height: 65vh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .auth-story {
-    display: none;
+    justify-items: start;
+    padding: 12px 20px;
+  }
+  .auth-story > .wordmark {
+    font-size: 38px;
   }
   .auth-panel {
+    align-items: flex-start;
     padding: 45px 20px 55px;
   }
   .auth-form {

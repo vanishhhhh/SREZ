@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
@@ -23,6 +23,7 @@ export function useWelcomeScenes(scenes: readonly string[]) {
   const root = useRef<HTMLDivElement>(null);
   const previousLocation = useRef<{ key: string; hash: string }>(null);
   const scenePosition = useRef<{ section: HTMLElement; top: number; scrollY: number }>(null);
+  const [active, setActive] = useState(scenes[0]);
   const { hash, key, pathname, search } = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -41,7 +42,8 @@ export function useWelcomeScenes(scenes: readonly string[]) {
   useEffect(() => {
     const previous = previousLocation.current;
     previousLocation.current = { key, hash };
-    const historyTraversal = navigationType === 'POP' && !!previous && previous.key !== key;
+    const historyTraversal =
+      navigationType === 'POP' && !!previous && (previous.key !== key || previous.hash !== hash);
     const scene =
       sceneForHash(scenes, hash) ||
       (!hash && historyTraversal && sceneForHash(scenes, previous.hash) ? scenes[0] : undefined);
@@ -55,11 +57,30 @@ export function useWelcomeScenes(scenes: readonly string[]) {
   }, [hash, key, navigationType, scenes, showScene]);
 
   useEffect(() => {
-    const sections = root.current?.querySelectorAll<HTMLElement>('[data-welcome-scene]');
-    if (!sections) return;
+    const container = root.current;
+    if (!container) return;
+    const nav = container.querySelector('.welcome-nav');
+    const sections = [...container.querySelectorAll<HTMLElement>('[data-welcome-scene]')];
 
+    let frame = 0;
+    const updateActive = () => {
+      frame = 0;
+      if (!nav) return;
+      // Track the current scene just below the signed-in sticky navigation.
+      const readingLine = nav.getBoundingClientRect().bottom + 24;
+      let current = scenes[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > readingLine) break;
+        current = section.id;
+      }
+      setActive(current);
+    };
+    function scheduleUpdate() {
+      if (nav && !frame) frame = requestAnimationFrame(updateActive);
+    }
     function onScroll() {
       if (scenePosition.current?.scrollY !== window.scrollY) scenePosition.current = null;
+      scheduleUpdate();
     }
     const resize = new ResizeObserver(() => {
       const position = scenePosition.current;
@@ -72,15 +93,20 @@ export function useWelcomeScenes(scenes: readonly string[]) {
         position.scrollY = window.scrollY;
         position.top = position.section.getBoundingClientRect().top;
       }
+      scheduleUpdate();
     });
     sections.forEach((section) => resize.observe(section));
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    scheduleUpdate();
 
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', scheduleUpdate);
       resize.disconnect();
+      cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [scenes]);
 
   function selectScene(event: MouseEvent<HTMLAnchorElement>, id: string) {
     if (
@@ -97,5 +123,5 @@ export function useWelcomeScenes(scenes: readonly string[]) {
     else void navigate({ pathname, search, hash: '#' + id }, { preventScrollReset: true });
   }
 
-  return { root, selectScene };
+  return { root, active, selectScene };
 }

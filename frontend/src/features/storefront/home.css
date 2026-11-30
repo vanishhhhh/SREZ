@@ -21,40 +21,91 @@
   descent-override: 20%;
   line-gap-override: 0%;
 }
-.site-layout--welcome {
+.site-layout--guest-welcome {
   --welcome-dark: #1b1a18;
   --welcome-warm: #e9e5db;
   --welcome-muted: #c9c3b7;
   background: var(--welcome-dark);
 }
-.site-layout--welcome .header--welcome {
+.site-layout--guest-welcome .header {
   color: var(--paper);
   background: var(--welcome-dark);
   border-bottom-color: #45413b;
 }
-.site-layout--welcome .header--welcome a:focus-visible,
-.site-layout--welcome .footer a:focus-visible {
+.site-layout--guest-welcome .header a:focus-visible,
+.site-layout--guest-welcome .footer a:focus-visible {
   outline-color: var(--paper);
 }
-.site-layout--welcome .footer {
+.site-layout--guest-welcome .footer {
   border-color: #45413b;
 }
-.site-layout--welcome .system-page {
+.site-layout--guest-welcome .system-page {
   background: var(--paper);
 }
-.site-layout--welcome .footer__content {
+.site-layout--guest-welcome .footer__content {
   color: var(--welcome-muted);
 }
-.site-layout--welcome .footer a {
+.site-layout--guest-welcome .footer a {
   color: var(--paper);
 }
 .welcome-dark {
   color: var(--paper);
   background: var(--welcome-dark);
 }
+html:has(.welcome) {
+  /* Fragment history restores immediately. Scene links opt into motion in useWelcomeScenes. */
+  scroll-behavior: auto;
+}
+.welcome-member {
+  --welcome-nav-height: 52px;
+}
 .welcome ::selection {
   color: var(--ink);
   background: #e1ddd1;
+}
+.welcome-nav {
+  position: sticky;
+  top: var(--site-header-height);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  min-height: var(--welcome-nav-height);
+  padding-inline: clamp(20px, 3.34vw, 64px);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.welcome-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(var(--welcome-nav-height) - 1px);
+  font-size: var(--font-size-action);
+  font-weight: var(--font-weight-navigation);
+}
+.welcome-nav a > span {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.welcome-nav a[aria-current]::after {
+  content: '';
+  position: absolute;
+  height: 2px;
+  inset: auto 0 -1px;
+  background: var(--ink);
+}
+.welcome-nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.welcome-member .welcome-scene {
+  /* html already reserves the header and a 16px reading gap. */
+  scroll-margin-top: calc(var(--welcome-nav-height) - 16px);
+}
+.welcome-member .welcome-scene:last-child {
+  min-height: calc(100svh - var(--site-header-height) - var(--welcome-nav-height));
 }
 .welcome-scene:last-child {
   min-height: calc(100svh - var(--site-header-height) - 16px);
@@ -87,23 +138,17 @@
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
-.welcome-actions .text-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 8px;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
 .welcome-hero {
   display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  column-gap: clamp(24px, 4vw, 72px);
+  padding-block: clamp(30px, 3.5vw, 60px);
+}
+.guest-intro .welcome-hero {
   grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-  align-items: end;
   column-gap: clamp(28px, 4.8vw, 78px);
   padding-block: clamp(24px, 3vw, 48px) clamp(36px, 5vw, 76px);
-}
-.welcome-hero__copy {
-  padding-block: 0 clamp(12px, 4vw, 64px);
 }
 .welcome-hero h1 {
   margin: 0 0 clamp(22px, 3vw, 40px);
@@ -129,25 +174,25 @@
 }
 .welcome-hero__description {
   max-width: 35ch;
-  margin: 0 0 clamp(20px, 2.3vw, 32px);
+  margin: 0;
   color: var(--welcome-muted);
   font-size: clamp(14px, 1.22vw, 18px);
   line-height: 1.55;
 }
-.welcome-hero .welcome-hero__jump {
-  padding-inline: 0;
-}
 .welcome-hero__photo {
   display: block;
   overflow: clip;
-  background: #403d36;
+  background: #c4c2bb;
 }
 .welcome-hero__photo img {
   display: block;
   width: 100%;
-  height: clamp(330px, 54svh, 560px);
+  height: clamp(320px, 51svh, 560px);
   object-fit: cover;
   object-position: 61% center;
+}
+.guest-intro .welcome-hero__photo {
+  background: #403d36;
 }
 .guest-intro .welcome-hero__photo img {
   height: clamp(340px, 56svh, 590px);
@@ -158,7 +203,7 @@
   padding-block: clamp(36px, 4vw, 64px);
 }
 .welcome-brands {
-  background: var(--welcome-warm);
+  background: #e7e5dc;
 }
 .welcome-section-heading {
   display: flex;
@@ -231,29 +276,6 @@
 .welcome .empty-state h2 {
   line-height: 1.42;
 }
-.welcome-things .empty-state {
-  border-color: #5d574e;
-}
-.welcome-things .load-error {
-  border-color: #5d574e;
-  background: #292622;
-}
-.welcome-things .product-tile {
-  color: var(--ink);
-  background: var(--paper);
-}
-.welcome-things .product-tile__link {
-  display: block;
-  padding-bottom: 14px;
-}
-.welcome-things .product-tile__meta,
-.welcome-things .product-tile h3,
-.welcome-things .product-tile__sizes {
-  padding-inline: 12px;
-}
-.welcome-things .product-tile__link:focus-visible {
-  outline-color: var(--paper);
-}
 .welcome-dark .button--solid {
   color: var(--ink);
   border-color: var(--paper);
@@ -276,11 +298,8 @@
   color: var(--ink);
   background: #c9c3b7;
 }
-.welcome-dark :is(.button, .text-link, .category-pill):focus-visible {
+.welcome-dark .button:focus-visible {
   outline-color: var(--paper);
-}
-.home-session .spinner {
-  border-top-color: var(--paper);
 }
 .welcome-latest .product-grid:has(> .product-tile:only-child) {
   grid-template-columns: minmax(0, 360px);
@@ -327,7 +346,8 @@
   margin-top: 24px;
 }
 @media (620px < width <= 850px) {
-  .welcome-hero {
+  .welcome-hero,
+  .guest-intro .welcome-hero {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 24px;
   }
@@ -336,12 +356,17 @@
   }
 }
 @media (max-width: 620px) {
-  .welcome-hero {
+  .welcome-nav {
+    gap: clamp(16px, 6vw, 38px);
+  }
+  .welcome-nav a {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .welcome-hero,
+  .guest-intro .welcome-hero {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 24px;
-  }
-  .welcome-hero__copy {
-    padding-bottom: 0;
   }
   .welcome-hero h1 {
     margin-bottom: 24px;
@@ -360,7 +385,7 @@
     object-position: center 10%;
   }
   .welcome-intro .welcome-actions .button,
-  .welcome-guest .welcome-actions .button--solid {
+  .guest-closing .welcome-actions .button {
     width: 100%;
   }
   .brand-tiles--single .brand-tile__cover,

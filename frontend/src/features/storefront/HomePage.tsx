@@ -7,6 +7,7 @@ import { session } from '../../lib/client';
 import { Button, Empty, LoadError, Media, Notice } from '../../components/ui';
 import { ProductCollection, BrandSkeletons } from './shared';
 import { useWelcomeScenes, welcomeScenes } from './useWelcomeScenes';
+import { WelcomeNavigation } from './WelcomeNavigation';
 import { GuestWelcomePage } from './GuestWelcomePage';
 import fashionCover from './editorial/fashion-cover.webp';
 import fashionCoverMobile from './editorial/fashion-cover-mobile.webp';
@@ -16,7 +17,7 @@ export function HomePage() {
   const auth = useAuth();
   if (auth.status === 'checking' || auth.status === 'unavailable')
     return (
-      <section className="container home-session welcome-dark" aria-label="Проверка сессии SREZ">
+      <section className="container home-session" aria-label="Проверка сессии SREZ">
         <h1>SREZ</h1>
         {auth.status === 'checking' ? (
           <div className="home-session__status" role="status">
@@ -45,7 +46,7 @@ export function HomePage() {
 }
 
 function DiscoveryWelcomePage() {
-  const { root, selectScene } = useWelcomeScenes(welcomeScenes);
+  const { root, active, selectScene } = useWelcomeScenes(welcomeScenes);
   const brands = useLoad((signal) => api.brands(signal), []);
   const latest = useLoad(
     (signal) => api.products(new URLSearchParams({ sort: 'newest', limit: '4' }), signal),
@@ -53,10 +54,11 @@ function DiscoveryWelcomePage() {
   );
 
   return (
-    <div className="home welcome" ref={root}>
+    <div className="home welcome welcome-member" ref={root}>
+      <WelcomeNavigation active={active} selectScene={selectScene} />
       <section
         id="welcome-intro"
-        className="welcome-scene welcome-dark welcome-intro"
+        className="welcome-scene welcome-intro"
         data-welcome-scene
         tabIndex={-1}
         aria-labelledby="welcome-title"
@@ -73,13 +75,6 @@ function DiscoveryWelcomePage() {
               <Link className="button button--outline" to="/brands">
                 Смотреть бренды
               </Link>
-              <a
-                className="text-link welcome-hero__jump"
-                href="#welcome-things"
-                onClick={(event) => selectScene(event, 'welcome-things')}
-              >
-                К новинкам
-              </a>
             </nav>
           </div>
           <picture className="welcome-hero__photo">
@@ -154,7 +149,7 @@ function DiscoveryWelcomePage() {
       </section>
       <section
         id="welcome-things"
-        className="welcome-scene welcome-dark welcome-things"
+        className="welcome-scene welcome-things"
         data-welcome-scene
         tabIndex={-1}
         aria-labelledby="welcome-things-title"

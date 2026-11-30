@@ -35,7 +35,7 @@ const benefits = [
 ];
 
 export function GuestWelcomePage() {
-  const { root, selectScene } = useWelcomeScenes(guestScenes);
+  const { root } = useWelcomeScenes(guestScenes);
 
   return (
     <div className="home welcome welcome-guest" ref={root}>
@@ -54,18 +54,6 @@ export function GuestWelcomePage() {
             <p className="welcome-hero__description">
               Маркетплейс одежды, обуви и аксессуаров. Коллекции напрямую от брендов.
             </p>
-            <nav className="welcome-actions" aria-label="Разделы витрины">
-              <Link className="button button--solid" to="/catalog">
-                Смотреть каталог
-              </Link>
-              <a
-                className="button button--outline"
-                href="#welcome-discover"
-                onClick={(event) => selectScene(event, 'welcome-discover')}
-              >
-                Возможности
-              </a>
-            </nav>
           </div>
           <picture className="welcome-hero__photo">
             <source media="(max-width: 620px)" srcSet={guestCoverMobile} width={768} height={720} />
@@ -127,10 +115,7 @@ export function GuestWelcomePage() {
                 <Link className="button button--solid" to="/register" state={{ from: '/' }}>
                   Создать аккаунт
                 </Link>
-                <Link className="button button--outline" to="/catalog">
-                  Смотреть каталог
-                </Link>
-                <Link className="text-link" to="/login" state={{ from: '/' }}>
+                <Link className="button button--outline" to="/login" state={{ from: '/' }}>
                   Войти
                 </Link>
               </div>
