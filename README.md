@@ -33,11 +33,11 @@ internal/config/         конфигурация и проверка секре
 internal/entities/       доменные сущности/инварианты
 internal/handler/        Gin, DTO, маршруты
 internal/usecase/        Auth, каталог, PVM, shopping, media, wishlists
-internal/storage/        PostgreSQL, SQL и транзакции
+internal/storage/postgresql/  PostgreSQL, SQL и транзакции
+internal/storage/s3/          приватный S3-совместимый SeaweedFS
 internal/catalogsearch/  индексация и поиск в Elasticsearch
 internal/security/       Argon2id, JWT/CSRF, share capabilities
 internal/mailer/         общий SMTP, HTML/text письма
-internal/objectstorage/  приватный S3-compatible SeaweedFS
 migrations/              append-only SQL 001–018 и migration runner
 frontend/src/            React UI, features, transport и auth state
 frontend/e2e/            настоящие API/Mailpit/browser сценарии

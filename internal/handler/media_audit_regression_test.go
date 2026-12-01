@@ -21,19 +21,19 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"srez/internal/objectstorage"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
+	srezs3 "srez/internal/storage/s3"
 	"srez/internal/usecase"
 )
 
-func auditAdapter(t *testing.T) (*objectstorage.S3, *s3.Client) {
+func auditAdapter(t *testing.T) (*srezs3.S3, *s3.Client) {
 	t.Helper()
 	endpoint := os.Getenv("TEST_S3_ENDPOINT")
 	if endpoint == "" {
 		t.Skip("isolated S3 required")
 	}
-	c := objectstorage.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "srez-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")}
-	adapter, e := objectstorage.New(c)
+	c := srezs3.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "srez-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")}
+	adapter, e := srezs3.New(c)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -69,7 +69,7 @@ func auditUpload(t *testing.T, c pvmHTTPClient, r usecase.MediaRequest, data []b
 }
 
 type auditGetSignal struct {
-	*objectstorage.S3
+	*srezs3.S3
 	entered chan struct{}
 }
 
@@ -87,7 +87,7 @@ func TestMediaSlowPublicTCPDoesNotStarveUpload(t *testing.T) {
 	}
 	h, db := newPVMHTTP(t)
 	objects := &auditGetSignal{S3: adapter, entered: make(chan struct{}, 8)}
-	media := usecase.NewMedia(storage.NewMedia(db), objects, "srez-media", h.management)
+	media := usecase.NewMedia(postgresql.NewMedia(db), objects, "srez-media", h.management)
 	h.SetMedia(media)
 	owner, _ := pvmAccount(t, h, "audit_starve_owner")
 	brand := pvmDecode[brandResponse](t, owner.call("POST", "/brands", `{"name":"Audit brand","slug":"audit-starve"}`, 201))
@@ -196,7 +196,7 @@ func TestMediaConfiguredBucketChangeFailsSafely(t *testing.T) {
 	first, _ := auditAdapter(t)
 	ctx := context.Background()
 	h, db := newPVMHTTP(t)
-	initial := usecase.NewMedia(storage.NewMedia(db), first, "srez-media", h.management)
+	initial := usecase.NewMedia(postgresql.NewMedia(db), first, "srez-media", h.management)
 	h.SetMedia(initial)
 	owner, uid := pvmAccount(t, h, "audit_bucket_owner")
 	j, _, _ := mediaTestSources(t)
@@ -207,14 +207,14 @@ func TestMediaConfiguredBucketChangeFailsSafely(t *testing.T) {
 		t.Fatal(e)
 	}
 	endpoint := os.Getenv("TEST_S3_ENDPOINT")
-	second, e := objectstorage.New(objectstorage.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "audit-second-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")})
+	second, e := srezs3.New(srezs3.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "audit-second-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")})
 	if e != nil {
 		t.Fatal(e)
 	}
 	if e = second.EnsureBucket(ctx); e != nil {
 		t.Fatal(e)
 	}
-	reconfigured := usecase.NewMedia(storage.NewMedia(db), second, "audit-second-media", h.management)
+	reconfigured := usecase.NewMedia(postgresql.NewMedia(db), second, "audit-second-media", h.management)
 	h.SetMedia(reconfigured)
 	if _, _, e = reconfigured.Read(ctx, uid, old.AssetID); !errors.Is(e, usecase.ErrMediaBucketMismatch) {
 		t.Fatal("wrong-bucket read", e)
@@ -251,7 +251,7 @@ func TestMediaGCPrioritizesMandatoryAndBoundsReconciliation(t *testing.T) {
 	adapter, _ := auditAdapter(t)
 	h, db := newPVMHTTP(t)
 	objects := &mediaS3Recorder{S3: adapter}
-	repo := storage.NewMedia(db)
+	repo := postgresql.NewMedia(db)
 	m := usecase.NewMedia(repo, objects, "srez-media", h.management)
 	h.SetMedia(m)
 	owner, uid := pvmAccount(t, h, "gc_priority")
@@ -351,7 +351,7 @@ func TestMediaGCPrioritizesMandatoryAndBoundsReconciliation(t *testing.T) {
 func TestMediaUploadAdmissionReleasesOnTCPDisconnectAndTimeout(t *testing.T) {
 	adapter, _ := auditAdapter(t)
 	h, db := newPVMHTTP(t)
-	h.SetMedia(usecase.NewMedia(storage.NewMedia(db), adapter, "srez-media", h.management))
+	h.SetMedia(usecase.NewMedia(postgresql.NewMedia(db), adapter, "srez-media", h.management))
 	owner, _ := pvmAccount(t, h, "upload_slot_release")
 	j, _, _ := mediaTestSources(t)
 	reserve := func() int64 {
@@ -435,7 +435,7 @@ func TestMediaUploadAdmissionReleasesOnTCPDisconnectAndTimeout(t *testing.T) {
 func TestMediaDeliverySignalsTemporaryStorageFailure(t *testing.T) {
 	adapter, _ := auditAdapter(t)
 	h, db := newPVMHTTP(t)
-	media := usecase.NewMedia(storage.NewMedia(db), adapter, "srez-media", h.management)
+	media := usecase.NewMedia(postgresql.NewMedia(db), adapter, "srez-media", h.management)
 	h.SetMedia(media)
 	owner, _ := pvmAccount(t, h, "audit_retry_owner")
 	data, _, _ := mediaTestSources(t)
@@ -453,14 +453,14 @@ func TestMediaDeliverySignalsTemporaryStorageFailure(t *testing.T) {
 		http.Error(w, "private storage diagnostics", http.StatusServiceUnavailable)
 	}))
 	defer outage.Close()
-	failed, err := objectstorage.New(objectstorage.Config{
+	failed, err := srezs3.New(srezs3.Config{
 		Endpoint: outage.URL, PublicEndpoint: outage.URL, Region: "us-east-1",
 		Bucket: "srez-media", AccessKey: "temporary-test-key", SecretKey: "temporary-test-secret",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.SetMedia(usecase.NewMedia(storage.NewMedia(db), failed, "srez-media", h.management))
+	h.SetMedia(usecase.NewMedia(postgresql.NewMedia(db), failed, "srez-media", h.management))
 	response := owner.call("GET", path, "", http.StatusServiceUnavailable)
 	if response.Header().Get("Retry-After") != "1" || response.Header().Get("Cache-Control") != "no-store" ||
 		strings.Contains(response.Body.String(), "private storage diagnostics") {

@@ -12,30 +12,17 @@ import (
 )
 
 func (h *Handler) SetWishlists(s *usecase.Wishlists) { h.wishlists = s }
-func (h *Handler) wishlistRoutes(auth *authHTTP) {
-	ready := func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.Header("Referrer-Policy", "no-referrer")
-		if h.wishlists == nil {
-			c.AbortWithStatusJSON(503, errorResponse{"wishlists unavailable"})
-			return
-		}
-		c.Next()
+
+func (h *Handler) wishlistsReady(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Referrer-Policy", "no-referrer")
+	if h.wishlists == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"wishlists unavailable"})
+		return
 	}
-	h.router.GET("/wishlists/shared/:token", ready, h.sharedWishlist)
-	add := func(method, path string, fn gin.HandlerFunc) { h.router.Handle(method, path, auth.bearer, ready, fn) }
-	add("GET", "/wishlists", h.listWishlists)
-	add("POST", "/wishlists", h.createWishlist)
-	add("GET", "/wishlists/:id", h.getWishlist)
-	add("PATCH", "/wishlists/:id", h.patchWishlist)
-	add("DELETE", "/wishlists/:id", h.deleteWishlist)
-	add("POST", "/wishlists/:id/items", h.addWishlistItem)
-	add("PATCH", "/wishlists/:id/items/:item_id", h.patchWishlistItem)
-	add("DELETE", "/wishlists/:id/items/:item_id", h.deleteWishlistItem)
-	add("POST", "/wishlists/:id/items/reorder", h.reorderWishlist)
-	add("POST", "/wishlists/:id/share", h.shareWishlist)
-	add("DELETE", "/wishlists/:id/share", h.unshareWishlist)
+	c.Next()
 }
+
 func wishlistHTTPError(c *gin.Context, err error) {
 	status, message := 500, "wishlist operation failed"
 	switch {

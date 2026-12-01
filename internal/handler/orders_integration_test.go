@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"reflect"
 	"srez/internal/devseed"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"testing"
 )
 
 func TestPostgresHTTPCheckoutAndHistory(t *testing.T) {
 	h, db := newPVMHTTP(t)
-	h.SetShopping(usecase.NewShopping(storage.NewShopping(db)))
-	h.SetOrders(usecase.NewOrders(storage.NewOrders(db)))
+	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
+	h.SetOrders(usecase.NewOrders(postgresql.NewOrders(db)))
 	buyer, _ := pvmAccount(t, h, "checkout_buyer")
 	other, _ := pvmAccount(t, h, "checkout_other")
 	if err := devseed.Apply(context.Background(), db); err != nil {
@@ -25,7 +25,7 @@ func TestPostgresHTTPCheckoutAndHistory(t *testing.T) {
 	buyer.call("POST", "/orders", `{}`, 409)
 	products := pvmDecode[[]productCardResponse](t, buyer.call("GET", "/products", "", 200))
 	for _, p := range products {
-		detail, err := storage.NewProducts(db).GetPublic(context.Background(), p.ID)
+		detail, err := postgresql.NewProducts(db).GetPublic(context.Background(), p.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

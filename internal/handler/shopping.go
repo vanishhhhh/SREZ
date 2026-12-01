@@ -10,24 +10,15 @@ import (
 )
 
 func (h *Handler) SetShopping(s *usecase.Shopping) { h.shopping = s }
-func (h *Handler) shoppingRoutes(x *authHTTP) {
-	add := func(method, path string, fn gin.HandlerFunc) {
-		h.router.Handle(method, path, x.bearer, func(c *gin.Context) {
-			if h.shopping == nil {
-				c.AbortWithStatusJSON(503, errorResponse{"shopping unavailable"})
-				return
-			}
-			c.Next()
-		}, fn)
+
+func (h *Handler) shoppingReady(c *gin.Context) {
+	if h.shopping == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"shopping unavailable"})
+		return
 	}
-	add("GET", "/favorites", h.favorites)
-	add("POST", "/favorites/:product_id", h.addFavorite)
-	add("DELETE", "/favorites/:product_id", h.removeFavorite)
-	add("GET", "/cart", h.cart)
-	add("POST", "/cart/items", h.addCartItem)
-	add("PATCH", "/cart/items/:id", h.setCartItem)
-	add("DELETE", "/cart/items/:id", h.removeCartItem)
+	c.Next()
 }
+
 func shoppingHTTPError(c *gin.Context, err error) {
 	status, message := 500, "shopping operation failed"
 	switch {
