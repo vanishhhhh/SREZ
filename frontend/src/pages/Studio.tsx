@@ -41,7 +41,6 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
   return (
     <div className="container page">
       <PageTitle
-        eyebrow="ТВОЁ ИМЯ. ТВОИ ПРАВИЛА."
         title={invitationsOnly ? 'Приглашения в команду' : 'Студия бренда'}
         action={
           <Link className="button button--solid" to="/studio/brands/new">
@@ -49,9 +48,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
             Создать бренд
           </Link>
         }
-      >
-        Место, где идеи становятся вещами.
-      </PageTitle>
+      />
       {feed.loading ? (
         <Loading />
       ) : feed.error ? (
@@ -508,6 +505,13 @@ export function BrandStudioPage() {
   const { brand, role, products } = feed.data;
   const tab = role === 'owner' ? ownerTab : 'products';
   const blocked = brand.status === 'suspended';
+  if (tab === 'page' && role === 'owner' && !blocked) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <BrandPageEditor key={brand.id} brand={brand} />
+      </Suspense>
+    );
+  }
   return (
     <div className="container page">
       <Link className="text-link" to="/studio">
@@ -615,11 +619,6 @@ export function BrandStudioPage() {
       )}
       {tab === 'settings' && role === 'owner' && (
         <BrandSettings brand={brand} reload={feed.reload} />
-      )}
-      {tab === 'page' && role === 'owner' && !blocked && (
-        <Suspense fallback={<Loading />}>
-          <BrandPageEditor key={brand.id} brand={brand} />
-        </Suspense>
       )}
       {tab === 'team' && role === 'owner' && <Members brandID={brand.id} />}
     </div>

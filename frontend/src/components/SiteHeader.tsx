@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useAuth } from '../auth/Auth';
+import { Avatar, Icon } from './ui';
+import { useBuyer } from '../features/buyer/Buyer';
+import { HeaderWordmark } from './HeaderWordmark';
+import type { Brand } from '../lib/types';
+import type { BrandPageConfig } from '../lib/brand-page';
+import { brandHeaderStyle } from '../features/brand-page/IdentityStyles';
+
+const headerLinks = [
+  ['/catalog', 'Каталог'],
+  ['/brands', 'Бренды'],
+  ['/wishlists', 'Вишлисты'],
+  ['/orders', 'Мои заказы'],
+  ['/studio', 'Студия бренда'],
+];
+
+export function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
+}
+
+export function SiteHeader({
+  brand,
+  config,
+  preview = false,
+}: {
+  brand?: Brand;
+  config?: BrandPageConfig;
+  preview?: boolean;
+}) {
+  const auth = useAuth();
+  const buyer = useBuyer();
+  const owned = auth.status === 'authenticated' && buyer.owner === auth.user?.id;
+  const favorites = owned ? buyer.favorites?.length || 0 : 0;
+  const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
+  const location = useLocation();
+  const navigationID = preview ? 'preview-navigation' : 'main-navigation';
+  const style = brandHeaderStyle(config);
+  const [menu, setMenu] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navigation = useRef<HTMLElement>(null);
+  const signInLabel =
+    auth.status === 'checking'
+      ? 'Проверяем вход'
+      : auth.status === 'unavailable'
+        ? 'Проверить вход'
+        : 'Войти';
+  const closeMenu = useCallback(() => {
+    setMenu(false);
+    menuButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    const scope = header.current;
+    if (!menu || !scope) return;
+    navigation.current?.querySelector('a')?.focus();
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      closeMenu();
+    }
+    scope.addEventListener('keydown', closeOnEscape);
+    return () => scope.removeEventListener('keydown', closeOnEscape);
+  }, [menu, closeMenu]);
+  useEffect(() => {
+    setMenu(false);
+  }, [location.pathname]);
+
+  return (
+    <header
+      ref={header}
+      className={style ? 'header header--brand-identity' : 'header'}
+      style={style}
+      aria-label={preview ? 'Шапка витрины' : undefined}
+      onBlur={(event) => {
+        if (menu && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setMenu(false);
+        }
+      }}
+    >
+      <HeaderWordmark brand={brand} authenticated={preview} logoStyle={config?.header?.logo} />
+      <nav
+        ref={navigation}
+        id={navigationID}
+        className={menu ? 'main-nav main-nav--open' : 'main-nav'}
+        aria-label="Основная навигация"
+      >
+        {headerLinks.map(([path, label]) =>
+          preview ? (
+            <Link
+              key={path}
+              to={path}
+              className={path === '/brands' ? 'active' : undefined}
+              aria-current={path === '/brands' ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          ) : (
+            <NavLink
+              key={path}
+              to={path}
+              onClick={(event) => {
+                if (menu && location.pathname === path && isUnmodifiedClick(event)) {
+                  closeMenu();
+                }
+              }}
+            >
+              {label}
+            </NavLink>
+          ),
+        )}
+      </nav>
+      <div className="header__right">
+        <Link
+          className="header-counter"
+          to="/favorites"
+          aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
+        >
+          <Icon name="heart" />
+          {favorites > 0 && <span>{favorites}</span>}
+        </Link>
+        <Link
+          className="header-counter"
+          to="/cart"
+          aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
+        >
+          <Icon name="bag" />
+          {cartCount > 0 && <span>{cartCount}</span>}
+        </Link>
+        {auth.status === 'authenticated' && auth.user ? (
+          <Link to="/account" className="account-link" aria-label="Мой профиль">
+            <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
+            <span>{auth.user.username}</span>
+          </Link>
+        ) : (
+          <Link
+            to={auth.status === 'unavailable' ? '/unavailable' : '/login'}
+            className="account-link"
+            aria-label={signInLabel}
+          >
+            <Icon name="user" size={18} />
+            <span>{signInLabel}</span>
+          </Link>
+        )}
+        <button
+          ref={menuButton}
+          className="menu-toggle"
+          aria-label={menu ? 'Закрыть меню' : 'Открыть меню'}
+          aria-controls={navigationID}
+          aria-expanded={menu}
+          onClick={menu ? closeMenu : () => setMenu(true)}
+        >
+          <Icon name={menu ? 'close' : 'menu'} />
+        </button>
+      </div>
+    </header>
+  );
+}

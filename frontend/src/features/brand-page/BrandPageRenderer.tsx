@@ -1,5 +1,7 @@
 import { HeroMedia } from './ResponsiveMedia';
-import type { CSSProperties } from 'react';
+import { CampaignHero } from './CampaignHero';
+import { brandCatalogStyle, brandSectionStyle, typographyAttributes } from './IdentityStyles';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -47,12 +49,51 @@ export function BrandPageRenderer({
     '--brand-text': `rgb(${palette.text.join(' ')})`,
     '--brand-accent': `rgb(${palette.accent.join(' ')})`,
   } as CSSProperties;
+  function editorialSection(block: BrandPageBlock, child: ReactNode) {
+    const settings = block.section_style;
+    if (!settings) return child;
+    return (
+      <div
+        key={block.id}
+        className="brand-section-art"
+        data-section-width={settings.width}
+        data-section-gutter={settings.gutter}
+        style={brandSectionStyle(settings, config)}
+      >
+        {child}
+      </div>
+    );
+  }
   return (
-    <div className="brand-page-content" style={style}>
+    <div className="brand-page-content" style={style} {...typographyAttributes(config.typography)}>
+      {config.schema_version === 4 && (
+        <div className="brand-page-return">
+          <div className="container">
+            <Link className="text-link" to="/brands">
+              <Icon name="back" size={16} /> Все бренды
+            </Link>
+            {!config.blocks.some((block) => block.type === 'hero') && (
+              <h1 className="sr-only">{brand.name}</h1>
+            )}
+          </div>
+        </div>
+      )}
       {config.blocks.map((block) => {
         const attributes = compositionAttributes(block, preview ? selectedID : undefined);
         switch (block.type) {
           case 'hero': {
+            if (block.campaign) {
+              return (
+                <CampaignHero
+                  key={block.id}
+                  brand={brand}
+                  block={block}
+                  campaign={block.campaign}
+                  preview={preview}
+                  attributes={attributes}
+                />
+              );
+            }
             const banner = mediaURL(brand.banner_url);
             return (
               <section
@@ -82,17 +123,19 @@ export function BrandPageRenderer({
             );
           }
           case 'story':
-            return (
+            return editorialSection(
+              block,
               <BrandStory
                 key={block.id}
                 brand={brand}
                 block={block}
                 preview={!!preview}
                 attributes={attributes}
-              />
+              />,
             );
-          case 'products':
-            return (
+          case 'products': {
+            const catalog = block.catalog;
+            const section = (
               <section
                 key={block.id}
                 className="section container brand-page-products"
@@ -100,15 +143,19 @@ export function BrandPageRenderer({
                 {...attributes}
               >
                 <div className="section-heading">
-                  <h2>Вещи бренда</h2>
+                  <h2 className={catalog?.heading === 'hidden' ? 'sr-only' : undefined}>
+                    {catalog?.heading === 'custom' ? catalog.title || 'Вещи бренда' : 'Вещи бренда'}
+                  </h2>
                   <Link className="text-link" to={'/catalog?brand_id=' + brand.id}>
                     Фильтры каталога <Icon name="arrow" />
                   </Link>
                 </div>
                 <ProductCollection {...products} preview={!!preview} />
-                {!products.loading && products.data && (
-                  <Pagination data={products.data} onPage={onPage} />
-                )}
+                {!products.loading &&
+                  products.data &&
+                  (config.schema_version !== 4 || products.data.pages > 1) && (
+                    <Pagination data={products.data} onPage={onPage} />
+                  )}
                 {products.errorStatus === 400 && !preview && (
                   <Link className="text-link" to={'/brands/' + brand.slug}>
                     К первой странице <Icon name="arrow" />
@@ -116,23 +163,38 @@ export function BrandPageRenderer({
                 )}
               </section>
             );
+            return catalog ? (
+              <div
+                key={block.id}
+                className="brand-catalog"
+                style={brandCatalogStyle(catalog, config)}
+                data-card-border={catalog.border || undefined}
+                data-card-tint={catalog.card && catalog.card !== 'transparent' ? '' : undefined}
+              >
+                {section}
+              </div>
+            ) : (
+              section
+            );
+          }
           case 'contacts':
             return (
               <BrandContacts
                 key={block.id}
                 brand={brand}
-                preview={!!preview}
+                editing={selectedID !== undefined}
                 attributes={attributes}
               />
             );
           default:
-            return (
+            return editorialSection(
+              block,
               <EditorialBlock
                 key={block.id}
                 block={block}
                 preview={!!preview}
                 attributes={attributes}
-              />
+              />,
             );
         }
       })}
@@ -184,18 +246,18 @@ function BrandStory({
 
 function BrandContacts({
   brand,
-  preview,
+  editing,
   attributes,
 }: {
   brand: Brand;
-  preview: boolean;
+  editing: boolean;
   attributes: CompositionAttributes;
 }) {
   const website = mediaURL(brand.contacts.website_url);
   const telegram = mediaURL(brand.contacts.telegram_url);
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(brand.contacts.email) ? brand.contacts.email : '';
   if (!website && !telegram && !email) {
-    return preview && attributes['data-preview-selected'] ? (
+    return editing ? (
       <section className="container composition-empty" {...attributes}>
         Добавьте контакты в настройках бренда.
       </section>

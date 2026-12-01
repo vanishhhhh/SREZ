@@ -40,12 +40,24 @@ export function HeroMedia({
   className,
   authenticated,
   split,
-}: Props & { split: boolean }) {
+  mobileSrc,
+  tallCover = false,
+}: Props & { split: boolean; mobileSrc?: string; tallCover?: boolean }) {
   const [failed, setFailed] = useState<string>();
+  useEffect(() => {
+    if (!mobileSrc || authenticated) return;
+    const screen = matchMedia('(max-width: 550px)');
+    const reset = () => setFailed(undefined);
+    screen.addEventListener('change', reset);
+    return () => screen.removeEventListener('change', reset);
+  }, [mobileSrc, authenticated]);
+  // A full-height cover can upscale even dedicated portrait images by height.
+  // The desktop fallback uses a wider hint for the common landscape source.
+  const fallbackWidth = tallCover && !mobileSrc ? 1440 : 960;
   if (authenticated || !src.startsWith('/media/assets/') || failed) {
     return (
       <Media
-        src={failed || (src.startsWith('/media/assets/') ? variant(src, 960) : src)}
+        src={failed || (src.startsWith('/media/assets/') ? variant(src, fallbackWidth) : src)}
         alt={alt}
         className={className}
         eager
@@ -53,21 +65,43 @@ export function HeroMedia({
       />
     );
   }
+  const srcSet = (source: string) =>
+    widths.map((width) => '/api' + variant(source, width) + ' ' + width + 'w').join(', ');
+  const photo = (
+    <img
+      src={'/api' + variant(src, 960)}
+      srcSet={srcSet(src)}
+      sizes={
+        tallCover && !mobileSrc
+          ? '(max-width: 550px) max(100vw, 150svh), 100vw'
+          : split
+            ? '(max-width: 550px) 100vw, 50vw'
+            : '100vw'
+      }
+      alt={alt}
+      fetchPriority="high"
+      loading="eager"
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        const url = new URL(e.currentTarget.currentSrc, window.location.href);
+        setFailed(mediaURL(url.pathname.slice(4) + url.search) || variant(src, fallbackWidth));
+      }}
+    />
+  );
   return (
     <div className={`media ${className ?? ''}`} data-media-src={src}>
-      <img
-        src={'/api' + variant(src, 960)}
-        srcSet={widths.map((width) => '/api' + variant(src, width) + ' ' + width + 'w').join(', ')}
-        sizes={split ? '(max-width: 550px) 100vw, 50vw' : '100vw'}
-        alt={alt}
-        fetchPriority="high"
-        loading="eager"
-        referrerPolicy="no-referrer"
-        onError={(e) => {
-          const url = new URL(e.currentTarget.currentSrc, window.location.href);
-          setFailed(mediaURL(url.pathname.slice(4) + url.search) || variant(src, 960));
-        }}
-      />
+      {mobileSrc ? (
+        <picture>
+          <source
+            media="(max-width: 550px)"
+            srcSet={srcSet(mobileSrc)}
+            sizes={tallCover ? 'max(100vw, 100svh)' : '100vw'}
+          />
+          {photo}
+        </picture>
+      ) : (
+        photo
+      )}
     </div>
   );
 }

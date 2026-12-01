@@ -1,8 +1,13 @@
 import { CompositionControls, LayoutCards } from './CompositionSettings';
 import { Button, Field, Media } from '../../components/ui';
-import { brandPageBlocks, imageLimits } from '../../lib/brand-page';
+import { brandPageBlocks, imageLimits, photoTextColumns } from '../../lib/brand-page';
 import type { BrandPageBlock, BrandPageCrop, BrandPageImage } from '../../lib/brand-page';
-import { UploadField } from '../media/UploadField';
+import { useContext } from 'react';
+import { StudioMediaPicker } from './StudioMediaPicker';
+import { StudioCropContext } from './StudioCrop';
+import type { CropTarget } from './StudioCrop';
+import { gridCapabilities } from '../../lib/brand-visual-composition';
+import { PhotoGridSettings, SectionStyleSettings } from './VisualCompositionSettings';
 
 const labels: Record<string, string> = {
   'full-width': 'На всю ширину',
@@ -31,6 +36,12 @@ const labels: Record<string, string> = {
   loose: 'Широкий',
   wide: '16:9',
   square: '1:1',
+  'photo-55': 'Фото 55 / текст 45',
+  'photo-65': 'Фото 65 / текст 35',
+  'photo-70': 'Фото 70 / текст 30',
+  'text-55': 'Текст 55 / фото 45',
+  'text-65': 'Текст 65 / фото 35',
+  'text-70': 'Текст 70 / фото 30',
 };
 const sizes = ['compact', 'medium', 'large', 'viewport'];
 const alignment = ['start', 'center', 'end'];
@@ -81,10 +92,11 @@ type Props = {
   block: BrandPageBlock;
   brandID: number;
   blockLabel: string;
+  visualComposition?: boolean;
   library: number[];
   onUploadStart: () => (() => void) | null;
   saving: boolean;
-  onUpload: (id: number, index: number, previous?: number) => void;
+  onUpload: (id: number) => void;
   change: (block: BrandPageBlock, compositionVersion?: 3) => void;
 };
 
@@ -92,6 +104,7 @@ export function EditorialSettings({
   block,
   brandID,
   blockLabel,
+  visualComposition,
   library,
   onUpload,
   onUploadStart,
@@ -124,19 +137,38 @@ export function EditorialSettings({
   const layoutOptions = brandPageBlocks[block.type].layouts;
   return (
     <div className="brand-editorial-settings">
+      <h4 className="studio-setting-title">Композиция</h4>
       {brandStory || story || block.type === 'editorial-grid' ? (
         <LayoutCards
           block={block}
-          change={(layout) =>
+          change={(layout) => {
+            const caps = gridCapabilities(layout);
+            const grid = block.photo_grid;
+            const sideBySide = layout === 'photo-left' || layout === 'photo-right';
+            const newPhotoWidth = photoTextColumns.some((columns) => columns === c.columns);
             change(
               {
                 ...block,
                 layout,
-                content: brandStory && layout === 'text' ? { ...c, images: undefined } : c,
+                photo_grid:
+                  grid && (caps.columns || caps.align)
+                    ? {
+                        columns: caps.columns ? grid.columns : undefined,
+                        mirror: caps.columns ? grid.mirror : undefined,
+                        align: caps.align ? grid.align : undefined,
+                        offset: caps.pair ? grid.offset : undefined,
+                      }
+                    : undefined,
+                content:
+                  brandStory && layout === 'text'
+                    ? { ...c, images: undefined }
+                    : story && !sideBySide && newPhotoWidth
+                      ? { ...c, columns: undefined }
+                      : c,
               },
               3,
-            )
-          }
+            );
+          }}
         />
       ) : (
         layoutOptions.length > 1 && (
@@ -148,6 +180,9 @@ export function EditorialSettings({
             change={(layout) => change({ ...block, layout })}
           />
         )
+      )}
+      {!brandStory && (!single || c.text !== undefined) && (
+        <h4 className="studio-setting-title">Контент</h4>
       )}
       {!single && !brandStory && (
         <Field label="Заголовок">
@@ -188,7 +223,11 @@ export function EditorialSettings({
         <EditorialSelect
           label="Ширина колонок"
           value={c.columns || ''}
-          choices={['equal', 'wide-photo', 'wide-text']}
+          choices={
+            visualComposition
+              ? ['equal', 'wide-photo', 'wide-text', ...photoTextColumns]
+              : ['equal', 'wide-photo', 'wide-text']
+          }
           change={(columns) => patch({ columns })}
         />
       )}
@@ -198,6 +237,19 @@ export function EditorialSettings({
           value={c.gap || ''}
           choices={['tight', 'normal', 'loose']}
           change={(gap) => patch({ gap })}
+        />
+      )}
+      {visualComposition && block.type === 'editorial-grid' && (
+        <PhotoGridSettings
+          layout={block.layout}
+          value={block.photo_grid}
+          change={(photo_grid) => change({ ...block, photo_grid })}
+        />
+      )}
+      {visualComposition && (
+        <SectionStyleSettings
+          value={block.section_style}
+          change={(section_style) => change({ ...block, section_style })}
         />
       )}
       <CompositionControls block={block} change={(next) => change(next, 3)} />
@@ -212,6 +264,7 @@ export function EditorialSettings({
           Добавьте {min === 1 ? 'фотографию' : `минимум ${min} фотографии`}.
         </p>
       )}
+      {max > 0 && <h4 className="studio-setting-title">Изображения</h4>}
       {Array.from(
         { length: Math.max(images.length, Math.min(images.length + 1, max)) },
         (_, index) => {
@@ -229,30 +282,16 @@ export function EditorialSettings({
                   authenticated
                 />
               )}
-              {library.length > 0 && (
-                <Field label={`Фото ${index + 1} из библиотеки`}>
-                  <select
-                    aria-label={`Фото ${index + 1} из библиотеки, ${blockLabel}`}
-                    value={image?.media_id ?? ''}
-                    onChange={(e) => select(Number(e.target.value))}
-                  >
-                    <option value="" disabled>
-                      Выбрать фотографию
-                    </option>
-                    {[...library].reverse().map((id, i) => (
-                      <option key={id} value={id}>
-                        Фото из библиотеки №{i + 1}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <UploadField
-                onStart={onUploadStart}
+              <StudioMediaPicker
+                brandID={brandID}
+                library={library}
+                current={image?.media_id}
+                label={`Библиотека фото ${index + 1}, ${blockLabel}`}
+                uploadLabel={`Загрузить фото ${index + 1}, ${blockLabel}`}
                 disabled={saving}
-                label={`Загрузить фото ${index + 1}, ${blockLabel}`}
-                target={{ brand_id: brandID, purpose: 'brand_editorial_image' }}
-                onComplete={(id) => onUpload(id, index, image?.media_id)}
+                onStart={onUploadStart}
+                onUpload={onUpload}
+                choose={select}
               />
               {image && (
                 <>
@@ -274,6 +313,7 @@ export function EditorialSettings({
                   />
                   <CropFields
                     label="Кадрирование"
+                    target={{ blockID: block.id, index, device: 'desktop' }}
                     crop={image.crop}
                     change={(crop) => setImage(index, { ...image, crop })}
                   />
@@ -295,6 +335,7 @@ export function EditorialSettings({
                   {image.mobile_crop && (
                     <CropFields
                       label="Кадрирование телефона"
+                      target={{ blockID: block.id, index, device: 'mobile' }}
                       crop={image.mobile_crop}
                       change={(mobile_crop) => setImage(index, { ...image, mobile_crop })}
                     />
@@ -337,19 +378,30 @@ export function EditorialSettings({
   );
 }
 
-function CropFields({
+export function CropFields({
   label,
   crop,
   change,
+  target,
 }: {
   label: string;
+  target: CropTarget;
   crop?: BrandPageCrop;
   change: (value: BrandPageCrop) => void;
 }) {
   const point = crop ?? { x: 0.5, y: 0.5 };
+  const open = useContext(StudioCropContext);
   return (
     <fieldset className="editorial-image-settings">
       <legend>{label}</legend>
+      {open && (
+        <Button variant="outline" onClick={() => open(target)}>
+          Кадрировать на холсте
+        </Button>
+      )}
+      <Button variant="ghost" onClick={() => change({ x: 0.5, y: 0.5 })}>
+        По центру
+      </Button>
       {(['x', 'y'] as const).map((axis) => (
         <Field key={axis} label={axis === 'x' ? 'По горизонтали' : 'По вертикали'}>
           <input

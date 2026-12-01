@@ -31,6 +31,13 @@ type BrandPageImage struct {
 func (p BrandPageConfig) MediaIDs() []int64 {
 	var ids []int64
 	for _, block := range p.Blocks {
+		if c := block.Campaign; c != nil {
+			for _, id := range []*int64{c.DesktopMediaID, c.MobileMediaID} {
+				if id != nil {
+					ids = append(ids, *id)
+				}
+			}
+		}
 		for _, image := range block.Content.Images {
 			ids = append(ids, image.MediaID)
 		}
@@ -72,9 +79,25 @@ func (i BrandPageImage) valid() bool {
 }
 
 func (b BrandPageBlock) validForVersion(version int) bool {
+	identity := version == BrandPageVisualIdentityVersion
+	if b.PhotoGrid != nil && (!identity || b.Type != BrandPageGrid || !b.PhotoGrid.valid(b.Layout)) {
+		return false
+	}
+	if b.SectionStyle != nil && (!identity || (b.systemBlock() && b.Type != BrandPageStory) || !b.SectionStyle.valid()) {
+		return false
+	}
+	if b.Catalog != nil && (!identity || b.Type != BrandPageProducts || !b.Catalog.valid()) {
+		return false
+	}
+	if identity && b.Type == BrandPageHero {
+		return b.validCampaign()
+	}
+	if b.Campaign != nil {
+		return false
+	}
 	if c := b.Composition; c != nil {
 		hasText := b.Type == BrandPageStory || b.Type == BrandPagePhotoText || b.Type == BrandPageText
-		if version != BrandPageCompositionVersion ||
+		if version < BrandPageCompositionVersion ||
 			!pagePreset(c.Spacing, "", "compact", "default", "spacious") ||
 			!pagePreset(c.Vertical, "", "top", "center", "bottom") ||
 			(c.Vertical != "" && b.Type != BrandPageStory && b.Type != BrandPagePhotoText) ||
@@ -82,7 +105,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 			return false
 		}
 	}
-	if version == BrandPageCompositionVersion && b.Type == BrandPageStory {
+	if version >= BrandPageCompositionVersion && b.Type == BrandPageStory {
 		c := b.Content
 		return c.Source == "brand_story" && pagePreset(string(b.Layout), "text", "centered", "split", "split-reversed", "editorial", "editorial-reversed", "stacked") &&
 			pagePreset(c.Align, "", "start", "center", "end") && len(c.Images) <= 1 &&
@@ -116,7 +139,9 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 	case BrandPageImageBlock:
 		return n == 1 && pagePreset(string(b.Layout), "full-width", "contained", "portrait", "landscape") && align && size && c.Title == "" && c.Gap == "" && c.Columns == ""
 	case BrandPagePhotoText:
-		return n == 1 && (pagePreset(string(b.Layout), "photo-left", "photo-right", "stacked") || version == BrandPageCompositionVersion && b.Layout == "text-first") && align && pagePreset(c.Columns, "", "equal", "wide-photo", "wide-text") && c.Size == "" && c.Gap == ""
+		return n == 1 && (pagePreset(string(b.Layout), "photo-left", "photo-right", "stacked") || version >= BrandPageCompositionVersion && b.Layout == "text-first") && align && (pagePreset(c.Columns, "", "equal", "wide-photo", "wide-text") ||
+			version == BrandPageVisualIdentityVersion && pagePreset(string(b.Layout), "photo-left", "photo-right") &&
+				pagePreset(c.Columns, "photo-55", "photo-65", "photo-70", "text-55", "text-65", "text-70")) && c.Size == "" && c.Gap == ""
 	case BrandPageHorizontal:
 		return n >= 2 && pagePreset(string(b.Layout), "carousel") && c.Align == "" && pagePreset(c.Size, "", "compact", "medium", "large") && gap && c.Columns == "" && c.Text == ""
 	case BrandPageVertical:
@@ -126,7 +151,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 		if b.Layout == "diptych" || b.Layout == "unequal" {
 			need = 2
 		}
-		return n == need && (pagePreset(string(b.Layout), "feature", "diptych", "wide-top", "asymmetric") || version == BrandPageCompositionVersion && pagePreset(string(b.Layout), "unequal", "staggered")) && c.Align == "" && c.Size == "" && gap && c.Columns == "" && c.Text == ""
+		return n == need && (pagePreset(string(b.Layout), "feature", "diptych", "wide-top", "asymmetric") || version >= BrandPageCompositionVersion && pagePreset(string(b.Layout), "unequal", "staggered")) && c.Align == "" && c.Size == "" && gap && c.Columns == "" && c.Text == ""
 	case BrandPageText:
 		return n == 0 && b.Layout == "text" && align && (c.Title != "" || c.Text != "") && c.Size == "" && c.Gap == "" && c.Columns == ""
 	}

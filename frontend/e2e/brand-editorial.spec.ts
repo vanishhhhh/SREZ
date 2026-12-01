@@ -1,6 +1,15 @@
+import {
+  addStudioBlock,
+  chooseStudioPhoto,
+  startStudioUpload,
+  finishStudioUpload,
+  propertyPanel,
+  openStudioBlockActions,
+  stylePanel,
+} from './studio-fixtures';
+import type { BlockType } from '../src/lib/brand-page';
 import { expect, test } from '@playwright/test';
 import { account, login, noOverflow, requireMVP, seedCatalog } from './mvp-fixtures';
-import { fixturePNG } from './media-fixture';
 
 test('owner assembles repeated editorial blocks with managed images and publishes the saved revision', async ({
   page,
@@ -34,37 +43,35 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 920 });
     await page.goto(studioPath);
-    await expect(page.getByRole('heading', { name: 'Оформление страницы' })).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'Корзина', exact: true }).locator('span'),
-    ).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Корзина', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('link', { name: 'Избранное', exact: true }).locator('span'),
     ).toHaveCount(0);
     const settings = page.locator('.brand-editorial-settings');
-    async function add(type: string) {
-      await page.getByLabel('Тип нового блока').selectOption(type);
-      await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    async function add(type: BlockType) {
+      await addStudioBlock(page, type);
       await expect(settings).toBeVisible();
     }
+    const photoButton = (index: number) =>
+      settings.getByRole('button', { name: new RegExp('^Библиотека фото ' + index + ',') });
     async function upload(index: number, tone: number) {
-      const photo = settings.getByRole('group', { name: `Фото ${index}`, exact: true });
-      await photo.getByLabel(`Загрузить фото ${index}`).setInputFiles({
-        name: `editorial-${tone}.png`,
-        mimeType: 'image/png',
-        buffer: fixturePNG(tone),
-      });
-      await expect(photo.getByAltText('Предпросмотр выбранной фотографии')).toBeVisible();
-      await photo.getByRole('button', { name: 'Загрузить фотографию' }).click();
-      const library = photo.getByLabel(`Фото ${index} из библиотеки`);
-      await expect(library).toHaveValue(/[1-9]\d*/);
-      return Number(await library.inputValue());
+      const button = photoButton(index);
+      const dialog = await startStudioUpload(page, button, tone);
+      return finishStudioUpload(dialog, button);
     }
+    await page
+      .locator('[data-editor-block="contacts"]')
+      .getByRole('button', { name: /Настроить/ })
+      .click();
     await add('image');
     const cover = await upload(1, 42);
     await settings.getByLabel('Композиция').selectOption('portrait');
-    await settings.getByLabel('По горизонтали').press('Home');
-    await settings.getByLabel('По горизонтали').press('ArrowRight');
+    const desktopCrop = settings.getByLabel('По горизонтали');
+    await desktopCrop.press('Home');
+    await expect(desktopCrop).toHaveValue('0');
+    await desktopCrop.press('ArrowRight');
+    await expect(desktopCrop).toHaveValue('1');
     await settings.getByLabel('Альтернативное описание').fill('Редакционный портрет');
     await settings.getByText('Отдельное кадрирование для телефона').click();
     await settings
@@ -76,13 +83,13 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     const photoB = await upload(2, 101);
     await settings.getByLabel('Заголовок').fill('Съёмка');
     await settings.getByRole('button', { name: 'Переместить фото 2 назад' }).click();
-    await expect(settings.getByLabel('Фото 1 из библиотеки')).toHaveValue(String(photoB));
+    await expect(photoButton(1)).toHaveAttribute('data-current-media-id', String(photoB));
     for (const [id, heading] of [
       [photoA, 'Ткань и форма'],
       [photoB, 'Линии и объём'],
     ] as const) {
       await add('photo-text');
-      await settings.getByLabel('Фото 1 из библиотеки').selectOption(String(id));
+      await chooseStudioPhoto(page, photoButton(1), id);
       await settings.getByLabel('Заголовок').fill(heading);
       await settings.getByLabel('Текст', { exact: true }).fill('Материал и детали коллекции.');
       await settings.getByLabel('Выравнивание').selectOption('center');
@@ -90,27 +97,33 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await add('editorial-grid');
     await settings.getByRole('radio', { name: 'Асимметрия' }).check();
     for (const [index, id] of [cover, photoA, photoB].entries()) {
-      await settings.getByLabel(`Фото ${index + 1} из библиотеки`).selectOption(String(id));
+      await chooseStudioPhoto(page, photoButton(index + 1), id);
       await settings
         .getByRole('group', { name: `Фото ${index + 1}`, exact: true })
         .getByLabel('Пропорции')
         .selectOption(index === 0 ? 'portrait' : 'landscape');
     }
     await add('vertical-gallery');
-    await settings.getByLabel('Фото 1 из библиотеки').selectOption(String(photoA));
-    await settings.getByLabel('Фото 2 из библиотеки').selectOption(String(photoB));
+    await chooseStudioPhoto(page, photoButton(1), photoA);
+    await chooseStudioPhoto(page, photoButton(2), photoB);
     for (const title of ['Крой', 'Материал', 'Фактура']) {
       await add('text');
       await settings.getByLabel('Заголовок').fill(title);
     }
     const story = page.locator('[data-editor-block="story"]');
-    await story.getByRole('button', { name: 'Настроить' }).click();
-    await story.getByRole('radio', { name: 'Узкое изображение справа' }).check();
-    await story.getByLabel('По высоте').selectOption('bottom');
-    await story.getByLabel('Ширина текста').selectOption('narrow');
-    await story.getByLabel('Отступы секции').selectOption('compact');
-    await story.getByLabel('Фото 1 из библиотеки').selectOption(String(photoA));
+    await story.getByRole('button', { name: /Настроить/ }).click();
+    const props = propertyPanel(page);
+    await props.getByRole('radio', { name: 'Узкое изображение справа' }).check();
+    await props.getByLabel('По высоте').selectOption('bottom');
+    await props.getByLabel('Ширина текста').selectOption('narrow');
+    await props.getByLabel('Отступы секции').selectOption('compact');
+    await chooseStudioPhoto(page, photoButton(1), photoA);
+    const storyIndex = await story.evaluate((element) =>
+      [...element.parentElement!.children].indexOf(element),
+    );
+    await openStudioBlockActions(story);
     await story.getByRole('button', { name: /Переместить блок .*О бренде.*ниже/ }).click();
+    await openStudioBlockActions(story);
     await story.getByRole('button', { name: /Открыть блок .*О бренде.*в предпросмотре/ }).click();
     const storyPreview = page
       .frameLocator('iframe[title="Предпросмотр витрины"]')
@@ -123,14 +136,15 @@ test('owner assembles repeated editorial blocks with managed images and publishe
         .frameLocator('iframe[title="Предпросмотр витрины"]')
         .locator('[data-brand-block="photo-text"]'),
     ).toHaveCount(2);
+    await stylePanel(page);
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#ebe1d7');
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     const saved = await (await api.get(manage, { headers: owner.headers })).json();
     expect(saved.draft.schema_version).toBe(3);
     expect(saved.draft.appearance.background_color).toBe('#ebe1d7');
-    expect(saved.draft.blocks[2].type).toBe('story');
-    expect(saved.draft.blocks[2].composition).toEqual({
+    expect(saved.draft.blocks[storyIndex + 1].type).toBe('story');
+    expect(saved.draft.blocks[storyIndex + 1].composition).toEqual({
       vertical: 'bottom',
       text_width: 'narrow',
       spacing: 'compact',
@@ -193,6 +207,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     const single = page
       .locator('.brand-builder__blocks > li')
       .filter({ has: page.getByText('Фотография', { exact: true }) });
+    await openStudioBlockActions(single);
     await single.getByRole('button', { name: /^Удалить блок/ }).click();
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(page.getByText('Есть черновик с изменениями.')).toBeVisible();
@@ -250,14 +265,12 @@ test('empty brand preview avoids empty columns and story can be omitted from V3'
     await expect(preview.locator('.composition-pair__visual')).toHaveCount(0);
     await noOverflow(page);
     await page.getByRole('button', { name: 'К редактированию' }).click();
-    await page
-      .locator('[data-editor-block="story"]')
-      .getByRole('button', { name: /^Удалить блок/ })
-      .click();
+    const story = page.locator('[data-editor-block="story"]');
+    await openStudioBlockActions(story);
+    await story.getByRole('button', { name: /^Удалить блок/ }).click();
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Добавить историю бренда' })).toBeVisible();
-    await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    await addStudioBlock(page, 'image');
     await page.getByRole('button', { name: 'Открыть предпросмотр' }).click();
     await expect(preview.getByText('Выберите изображения для блока.')).toBeVisible();
   } finally {

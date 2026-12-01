@@ -1,20 +1,23 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useImage } from '../features/media/useImage';
+import { BrandLogoArtwork } from './BrandLogoArtwork';
+import type { BrandLogoStyle } from '../lib/brand-visual-composition';
 import type { Brand } from '../lib/types';
 
 export function HeaderWordmark({
   brand,
   authenticated = false,
+  logoStyle,
 }: {
   brand?: Brand;
   authenticated?: boolean;
+  logoStyle?: BrandLogoStyle;
 }) {
   return brand ? (
     <BrandWordmark
       key={`${brand.id}:${brand.logo_url}`}
       brand={brand}
       authenticated={authenticated}
+      logoStyle={logoStyle}
     />
   ) : (
     <Link to="/" className="wordmark" aria-label="SREZ — главная">
@@ -23,16 +26,28 @@ export function HeaderWordmark({
   );
 }
 
-function BrandWordmark({ brand, authenticated }: { brand: Brand; authenticated: boolean }) {
-  const image = useImage(brand.logo_url, authenticated, true, true);
-  const [failed, setFailed] = useState(false);
+function BrandWordmark({
+  brand,
+  authenticated,
+  logoStyle,
+}: {
+  brand: Brand;
+  authenticated: boolean;
+  logoStyle?: BrandLogoStyle;
+}) {
   return (
-    <Link to="/" className="brand-wordmark" aria-label={`${brand.name} — главная`}>
-      {image.src && !image.failed && !failed ? (
-        <img src={image.src} alt={brand.name} onError={() => setFailed(true)} />
-      ) : (
-        <span>{brand.name}</span>
-      )}
+    <Link
+      to="/"
+      className="brand-wordmark"
+      aria-label={`${brand.name} — главная`}
+      data-logo-align={logoStyle?.align}
+    >
+      <BrandLogoArtwork
+        brand={brand}
+        authenticated={authenticated}
+        settings={logoStyle}
+        surface="header"
+      />
     </Link>
   );
 }

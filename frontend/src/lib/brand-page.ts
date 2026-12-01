@@ -1,3 +1,12 @@
+import { validPhotoGrid, validSectionStyle, validTypography } from './brand-visual-composition';
+import type {
+  BrandPhotoGrid,
+  BrandSectionStyle,
+  BrandTypography,
+} from './brand-visual-composition';
+import { validCampaign, validIdentityCatalog, validIdentityHeader } from './brand-visual-identity';
+import type { BrandPageCampaign, BrandPageCatalog, BrandPageHeader } from './brand-visual-identity';
+
 export type BrandPageAppearance = {
   accent_color: string;
   background_color: string;
@@ -55,6 +64,14 @@ export const editorialBlocks: EditorialBlock[] = [
   'editorial-grid',
   'text',
 ];
+export const photoTextColumns = [
+  'photo-55',
+  'photo-65',
+  'photo-70',
+  'text-55',
+  'text-65',
+  'text-70',
+] as const;
 export type BrandPageCrop = { x: number; y: number };
 export type BrandPageImage = {
   media_id: number;
@@ -73,11 +90,15 @@ export type BrandComposition = {
 };
 export type BrandPageBlock = {
   composition?: BrandComposition;
+  campaign?: BrandPageCampaign;
+  photo_grid?: BrandPhotoGrid;
+  section_style?: BrandSectionStyle;
+  catalog?: BrandPageCatalog;
   id: string;
   type: BlockType;
   layout: string;
   content: {
-    source: (typeof brandPageBlocks)[BlockType]['source'];
+    source: (typeof brandPageBlocks)[BlockType]['source'] | 'campaign';
     images?: BrandPageImage[];
     title?: string;
     text?: string;
@@ -88,7 +109,9 @@ export type BrandPageBlock = {
   };
 };
 export type BrandPageConfig = {
-  schema_version: 1 | 2 | 3;
+  schema_version: 1 | 2 | 3 | 4;
+  header?: BrandPageHeader;
+  typography?: BrandTypography;
   blocks: BrandPageBlock[];
   appearance: BrandPageAppearance;
 };
@@ -98,6 +121,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  max_write_version?: number;
 };
 
 export function defaultBrandPage(): BrandPageConfig {
@@ -175,6 +199,37 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
+  const identity = version === 4;
+  if (
+    v.photo_grid !== undefined &&
+    (!identity ||
+      v.type !== 'editorial-grid' ||
+      typeof v.layout !== 'string' ||
+      !validPhotoGrid(v.photo_grid, v.layout))
+  )
+    return false;
+  if (
+    v.section_style !== undefined &&
+    (!identity ||
+      (v.type !== 'story' && c.source !== 'editorial') ||
+      !validSectionStyle(v.section_style))
+  )
+    return false;
+  if (
+    v.catalog !== undefined &&
+    (!identity || v.type !== 'products' || !validIdentityCatalog(v.catalog))
+  )
+    return false;
+  if (identity && v.type === 'hero') {
+    return (
+      c.source === 'campaign' &&
+      v.composition === undefined &&
+      Object.keys(c).every((key) => key === 'source' || key === 'size') &&
+      optionalPreset(c.size, ['compact', 'medium', 'large', 'viewport']) &&
+      validCampaign(v.layout, v.campaign)
+    );
+  }
+  if (v.campaign !== undefined) return false;
   if (c.source !== definition.source || !definition.layouts.some((layout) => layout === v.layout))
     return false;
   if (definition.source === 'editorial' && version < 2) return false;
@@ -191,7 +246,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     const p = v.composition;
     const text = v.type === 'story' || v.type === 'photo-text' || v.type === 'text';
     if (
-      version !== 3 ||
+      version < 3 ||
       !object(p) ||
       !optionalPreset(p.spacing, compositionChoices.spacing) ||
       !optionalPreset(p.vertical, compositionChoices.vertical) ||
@@ -207,7 +262,13 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     !optionalPreset(c.size, ['compact', 'medium', 'large', 'viewport']) ||
     !optionalPreset(c.align, ['start', 'center', 'end']) ||
     !optionalPreset(c.gap, ['tight', 'normal', 'loose']) ||
-    !optionalPreset(c.columns, ['equal', 'wide-photo', 'wide-text'])
+    (!optionalPreset(c.columns, ['equal', 'wide-photo', 'wide-text']) &&
+      !(
+        identity &&
+        v.type === 'photo-text' &&
+        (v.layout === 'photo-left' || v.layout === 'photo-right') &&
+        optionalPreset(c.columns, photoTextColumns)
+      ))
   )
     return false;
   const [min, max] = imageLimits(v as BrandPageBlock);
@@ -224,15 +285,20 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
 export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
   if (
     !object(v) ||
-    (v.schema_version !== 1 && v.schema_version !== 2 && v.schema_version !== 3) ||
+    (v.schema_version !== 1 &&
+      v.schema_version !== 2 &&
+      v.schema_version !== 3 &&
+      v.schema_version !== 4) ||
     !validBrandAppearance(v.appearance) ||
     !Array.isArray(v.blocks)
   )
     return;
   const version = v.schema_version;
+  if (v.header !== undefined && (version !== 4 || !validIdentityHeader(v.header))) return;
+  if (v.typography !== undefined && (version !== 4 || !validTypography(v.typography))) return;
   const blocks: unknown[] = v.blocks;
   if (
-    blocks.length < (version === 3 ? 2 : 3) ||
+    blocks.length < (version === 4 ? 1 : version === 3 ? 2 : 3) ||
     blocks.length > (version === 1 ? 4 : 20) ||
     !blocks.every((block) => validBlock(block, version))
   )
@@ -240,13 +306,19 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
   const system = blocks.filter((b) => b.content.source !== 'editorial').map((b) => b.type);
   if (
     system.length !== new Set(system).size ||
-    !system.includes('hero') ||
+    (version !== 4 && !system.includes('hero')) ||
     !system.includes('products') ||
     (version < 3 && !system.includes('story')) ||
     new Set(blocks.map((block) => block.id)).size !== blocks.length
   )
     return;
-  return { schema_version: version, blocks, appearance: v.appearance };
+  return {
+    schema_version: version,
+    blocks,
+    appearance: v.appearance,
+    ...(v.header && { header: v.header }),
+    ...(v.typography && { typography: v.typography }),
+  };
 }
 
 export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefined {
@@ -276,6 +348,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    ...(positiveID(v.max_write_version) ? { max_write_version: v.max_write_version } : {}),
     published_revision: typeof revision === 'number' ? revision : null,
   };
 }
