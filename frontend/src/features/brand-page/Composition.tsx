@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { photoTextColumns } from '../../lib/brand-page';
 import type { BrandPageBlock } from '../../lib/brand-page';
+import type { CSSProperties } from 'react';
 
 export function compositionAttributes(block: BrandPageBlock, selectedID?: string) {
   return {
@@ -14,6 +16,9 @@ export function compositionAttributes(block: BrandPageBlock, selectedID?: string
   };
 }
 
+export type PairColumns =
+  'equal' | 'wide-photo' | 'wide-text' | 'narrow-photo' | (typeof photoTextColumns)[number];
+
 export function CompositionPair({
   visual,
   copy,
@@ -23,16 +28,29 @@ export function CompositionPair({
   visual: ReactNode;
   copy: ReactNode;
   flow: 'visual-left' | 'visual-right' | 'visual-first' | 'text-first';
-  columns?: 'equal' | 'wide-photo' | 'wide-text' | 'narrow-photo';
+  columns?: PairColumns;
 }) {
   const image = visual && <div className="composition-pair__visual">{visual}</div>;
   const text = copy && <div className="composition-pair__copy">{copy}</div>;
   const reverse = flow === 'visual-right' || flow === 'text-first';
+  const share =
+    columns && photoTextColumns.includes(columns as (typeof photoTextColumns)[number])
+      ? Number(columns.slice(-2))
+      : 0;
+  const photoShare = columns?.startsWith('text-') ? 100 - share : share;
+  const first = reverse ? 100 - photoShare : photoShare;
+  const style = share
+    ? ({
+        '--pair-first': `${first}fr`,
+        '--pair-second': `${100 - first}fr`,
+      } as CSSProperties)
+    : undefined;
   return (
     <div
       className="composition-pair"
       data-flow={flow}
       data-proportions={columns}
+      style={style}
       data-single={!visual || !copy || undefined}
     >
       {reverse ? text : image}

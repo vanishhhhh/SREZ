@@ -1,5 +1,5 @@
 import { verifyFixtureAccount } from './verification-fixture';
-import { uploadInUI } from './mvp-fixtures';
+import { uploadInUI, qaProject } from './mvp-fixtures';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { fixturePNG, uploadFixture } from './media-fixture';
@@ -435,7 +435,7 @@ test('reservation expiry: server releases only a newly created isolated test ord
   baseURL,
 }) => {
   test.skip(
-    process.env.SREZ_EXPIRY_DB !== 'srez-mvp-qa-db-1',
+    process.env.SREZ_EXPIRY_DB !== `${qaProject}-db-1`,
     'Requires the explicitly named isolated database.',
   );
   expect(new URL(baseURL!).origin).toBe('http://localhost:5175');
@@ -444,13 +444,13 @@ test('reservation expiry: server releases only a newly created isolated test ord
     'docker',
     [
       'inspect',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
       '--format',
       '{{index .Config.Labels "com.docker.compose.project"}}',
     ],
     { encoding: 'utf8' },
   ).trim();
-  expect(project).toBe('srez-mvp-qa');
+  expect(project).toBe(qaProject);
   const api = await playwright.request.newContext({ baseURL });
   try {
     const user = await account(api, new URL(baseURL!).origin);
@@ -475,7 +475,7 @@ test('reservation expiry: server releases only a newly created isolated test ord
       'docker',
       [
         'exec',
-        'srez-mvp-qa-db-1',
+        `${qaProject}-db-1`,
         'psql',
         '-U',
         'srez',

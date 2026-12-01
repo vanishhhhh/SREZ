@@ -316,4 +316,75 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 	if err = db.Get(&status, `SELECT state FROM media_assets WHERE id=$1`, id); err != nil || status != "deleted" {
 		t.Fatal(status, err)
 	}
+	// Campaign desktop and mobile assets share the editorial lifecycle, including during rollback.
+	if err = management.LimitBrandPageWrites(4); err != nil {
+		t.Fatal(err)
+	}
+	oldDesktop := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	oldMobile := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	newDesktop := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	newMobile := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	wrongPurpose := upload(owner, brandID, "brand_banner")
+	current, err := management.EditBrandPage(ctx, owner, brandID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	campaign := func(desktop, mobile int64) entities.BrandPageConfig {
+		config := entities.DefaultBrandPage(entities.BrandAppearance{})
+		config.SchemaVersion = 4
+		config.Blocks[0].Content.Source = "campaign"
+		config.Blocks[0].Campaign = &entities.BrandPageCampaign{
+			DesktopMediaID: &desktop, MobileMediaID: &mobile, Heading: "brand",
+		}
+		return config
+	}
+	for _, unusable := range []int64{foreign, wrongPurpose, pending.AssetID} {
+		if _, err = management.SaveBrandPage(ctx, owner, brandID, current.Revision, campaign(oldDesktop, unusable)); !errors.Is(err, entities.ErrInvalidValue) {
+			t.Fatalf("campaign accepted an invalid mobile asset: %v", err)
+		}
+	}
+	current, err = management.SaveBrandPage(ctx, owner, brandID, current.Revision, campaign(oldDesktop, oldMobile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err = management.PublishBrandPage(ctx, owner, brandID, current.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err = management.SaveBrandPage(ctx, owner, brandID, current.Revision, campaign(newDesktop, newMobile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = management.SaveBrandPage(ctx, owner, brandID, current.Revision, v1); !errors.Is(err, usecase.ErrConflict) {
+		t.Fatalf("older contract overwrote V4: %v", err)
+	}
+	if err = management.LimitBrandPageWrites(3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = management.SaveBrandPage(ctx, owner, brandID, current.Revision, v1); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatal(err)
+	}
+	if _, err = management.PublishBrandPage(ctx, owner, brandID, current.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE brand_editorial_media SET retain_until=now()-interval '1 day' WHERE brand_id=$1`, brandID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = repo.Garbage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []int64{oldDesktop, oldMobile, newDesktop, newMobile} {
+		if _, err = repo.ReadableAsset(ctx, owner, source); err != nil {
+			t.Fatal(source, err)
+		}
+		_, err = repo.ReadableAsset(ctx, 0, source)
+		if public := source == oldDesktop || source == oldMobile; (public && err != nil) || (!public && !errors.Is(err, usecase.ErrResourceHidden)) {
+			t.Fatalf("guest visibility for retained campaign asset %d: %v", source, err)
+		}
+	}
+	publicBrand, err := storage.NewBrands(db).GetActiveBySlug(ctx, "editorial-own")
+	if err != nil || publicBrand == nil || publicBrand.PublishedPage() == nil || publicBrand.PublishedPage().SchemaVersion != 4 {
+		t.Fatal("published V4 must remain readable with write gate 3", err)
+	}
+
 }

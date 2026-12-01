@@ -12,7 +12,7 @@ var ErrBrandPageWritesLimited = errors.New("brand page version is read-only duri
 // LimitBrandPageWrites is applied once at startup, before routes are served.
 // Read support remains independent of the write gate.
 func (m *Management) LimitBrandPageWrites(version int) error {
-	if version < entities.BrandPageVersion || version > entities.BrandPageCompositionVersion {
+	if version < entities.BrandPageVersion || version > entities.BrandPageVisualIdentityVersion {
 		return entities.ErrInvalidValue
 	}
 	m.brandPageWriteVersion = version
@@ -28,8 +28,11 @@ func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64,
 		return entities.BrandPageEditorState{}, err
 	}
 	return m.updateBrandPage(ctx, uid, id, revision, func(page *entities.BrandPageEditorState) error {
-		if draft.SchemaVersion > m.brandPageWriteVersion {
+		if draft.SchemaVersion > m.brandPageWriteVersion || page.Draft.SchemaVersion > m.brandPageWriteVersion {
 			return ErrBrandPageWritesLimited
+		}
+		if page.Draft.SchemaVersion == entities.BrandPageVisualIdentityVersion && draft.SchemaVersion != page.Draft.SchemaVersion {
+			return ErrConflict
 		}
 		page.Draft = draft
 		return nil
@@ -88,6 +91,7 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, change func(*
 				return err
 			}
 		}
+		page.MaxWriteVersion = m.brandPageWriteVersion
 		page.MediaIDs, err = tx.BrandEditorialMedia(ctx)
 		return err
 	})

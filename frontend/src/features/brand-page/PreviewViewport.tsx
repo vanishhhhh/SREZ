@@ -1,43 +1,218 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
+import { PreviewMediaContext } from '../../components/ui';
+import { positionAfterDrag } from './StudioCrop';
+import type { CropSession } from './StudioCrop';
 import { createPortal } from 'react-dom';
 
 const frameHTML =
   '<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body><div id="preview-root"></div></body></html>';
 
+function revealInPreview(target: HTMLElement, align: 'start' | 'nearest') {
+  const { scrollingElement, defaultView } = target.ownerDocument;
+  if (!scrollingElement || !defaultView) return;
+  const topInset = parseFloat(defaultView.getComputedStyle(scrollingElement).scrollPaddingTop) || 0;
+  const { top, bottom, height } = target.getBoundingClientRect();
+  const viewportBottom = scrollingElement.clientHeight;
+  let delta = 0;
+  if (
+    align === 'start' ||
+    top < topInset ||
+    (top >= viewportBottom && height > viewportBottom - topInset)
+  ) {
+    delta = top - topInset;
+  } else if (bottom > viewportBottom && height <= viewportBottom - topInset) {
+    delta = bottom - viewportBottom;
+  }
+  if (delta)
+    scrollingElement.scrollTo({ top: scrollingElement.scrollTop + delta, behavior: 'instant' });
+}
+
 export function PreviewViewport({
   device,
+  fullscreen,
   focus,
+  onSelect,
+  onEscape,
+  crop,
   children,
 }: {
   device: 'desktop' | 'mobile';
-  focus?: { id: string };
+  fullscreen: boolean;
+  focus?: { id: string; keyboard?: boolean };
+  onSelect?: (id: string) => void;
+  onEscape?: () => void;
+  crop?: CropSession;
   children: ReactNode;
 }) {
   const [viewport, setViewport] = useState<Document>();
-  const container = useRef<HTMLDivElement>(null);
-  const [available, setAvailable] = useState(0);
+  const surface = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const hitLayer = useRef<HTMLDivElement>(null);
+  const touchScroll = useRef<{ x: number; y: number; moved: boolean; rail?: HTMLElement } | null>(
+    null,
+  );
+  // WebKit does not dispatch script handlers in this script-disabled preview.
+  // Hit-test from the parent to keep the same sandbox and the exact renderer.
+  const webkitSandbox =
+    /AppleWebKit/i.test(navigator.userAgent) &&
+    !/(?:Chrome|Chromium|Edg)\//i.test(navigator.userAgent);
+  const parentInput = webkitSandbox;
+  const drag = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    start: CropSession['point'];
+    scale: number;
+    frame: { width: number; height: number };
+    source: { width: number; height: number };
+  } | null>(null);
+  const [available, setAvailable] = useState({ width: 0, height: 0 });
   const width = device === 'desktop' ? 1440 : 390;
-  const height = device === 'desktop' ? 900 : 844;
-  const scale = available ? Math.min(1, available / width) : 1;
-  useEffect(() => {
-    const element = container.current;
+  const referenceHeight = device === 'desktop' ? 900 : 844;
+  const fitWidth = available.width ? available.width / width : 1;
+  const fitHeight = fullscreen && available.height ? available.height / referenceHeight : 1;
+  const scale = Math.min(1, fitWidth, fitHeight);
+  const height =
+    fullscreen || !available.height ? referenceHeight : Math.ceil(available.height / scale);
+  useLayoutEffect(() => {
+    const element = surface.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) setAvailable(entry.contentRect.width);
-    });
+    function measure({ width, height }: { width: number; height: number }) {
+      setAvailable((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      );
+    }
+    measure(element.getBoundingClientRect());
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
-    if (!viewport || !focus) return;
-    const section = viewport.querySelector<HTMLElement>(`[data-block-id="${focus.id}"]`);
+  useLayoutEffect(() => {
+    const root = viewport?.getElementById('preview-root');
+    if (!root) return;
+    function disableLinks(node: Element) {
+      if (node.matches('a')) node.setAttribute('inert', '');
+      for (const link of node.querySelectorAll('a')) link.setAttribute('inert', '');
+    }
+    disableLinks(root);
+    // The sandbox still permits native navigation within the frame. Mark links inert
+    // in the parent because script-disabled WebKit can suppress delegated handlers.
+    const observer = new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        for (const node of addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) disableLinks(node as Element);
+        }
+      }
+    });
+    observer.observe(root, { subtree: true, childList: true });
+    return () => observer.disconnect();
+  }, [viewport]);
+  const handledJump = useRef<{ document: Document; request: typeof focus }>(null);
+  useLayoutEffect(() => {
+    if (!viewport || !focus || !available.width || !available.height) return;
+    if (handledJump.current?.document === viewport && handledJump.current.request === focus) return;
+    const section = [...viewport.querySelectorAll<HTMLElement>('[data-block-id]')].find(
+      (item) => item.dataset.blockId === focus.id,
+    );
     if (!section) return;
-    section.tabIndex = -1;
-    container.current?.scrollIntoView({ block: 'nearest' });
-    section.scrollIntoView({ block: 'start' });
-    section.focus({ preventScroll: true });
-  }, [focus, viewport]);
+    handledJump.current = { document: viewport, request: focus };
+    revealInPreview(section, 'start');
+    if (focus.keyboard) {
+      if (parentInput) surface.current?.focus({ preventScroll: true });
+      else {
+        section.tabIndex = -1;
+        section.focus({ preventScroll: true });
+      }
+    }
+  }, [focus, viewport, available, parentInput]);
+  const blockID = crop?.target.blockID;
+  const photoIndex = crop ? String(crop.target.index ?? 'hero') : undefined;
+  useLayoutEffect(() => {
+    drag.current = null;
+    if (!viewport || !blockID || photoIndex === undefined || !available.width) return;
+    const section = [...viewport.querySelectorAll<HTMLElement>('[data-block-id]')].find(
+      (item) => item.dataset.blockId === blockID,
+    );
+    const photo = [...(section?.querySelectorAll<HTMLElement>('[data-studio-photo]') ?? [])].find(
+      (item) => item.dataset.studioPhoto === photoIndex,
+    );
+    if (!photo) return;
+    photo.dataset.studioCropping = '';
+    revealInPreview(photo, 'nearest');
+    return () => {
+      delete photo.dataset.studioCropping;
+    };
+  }, [blockID, photoIndex, viewport, device, available.width]);
+
+  function previewElement(clientX: number, clientY: number) {
+    const rect = iframeRef.current?.getBoundingClientRect();
+    return (
+      rect &&
+      viewport?.elementFromPoint((clientX - rect.left) / scale, (clientY - rect.top) / scale)
+    );
+  }
+
+  useEffect(() => {
+    const node = hitLayer.current;
+    if (!node || !viewport || !parentInput) return;
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
+      const rect = iframeRef.current?.getBoundingClientRect();
+      const rail =
+        rect &&
+        viewport
+          ?.elementFromPoint(
+            (event.clientX - rect.left) / scale,
+            (event.clientY - rect.top) / scale,
+          )
+          ?.closest<HTMLElement>('[data-studio-gallery]');
+      if (rail && event.deltaX) rail.scrollLeft += (event.deltaX * units) / scale;
+      viewport?.defaultView?.scrollBy({ top: (event.deltaY * units) / scale, behavior: 'instant' });
+    }
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [viewport, parentInput, height, scale]);
+
+  function startDrag(event: PointerEvent<HTMLDivElement>, hit?: Element | null, pointerScale = 1) {
+    if (!crop || event.button !== 0) return;
+    const photo = (hit ?? (event.target as Element)).closest<HTMLElement>('[data-studio-cropping]');
+    const image = photo?.querySelector('img');
+    if (!image || !image.naturalWidth) return;
+    const frame = image.getBoundingClientRect();
+    if (!frame.width || !frame.height) return;
+    drag.current = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start: crop.point,
+      scale: pointerScale,
+      frame,
+      source: { width: image.naturalWidth, height: image.naturalHeight },
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (!crop || !gesture || gesture.pointer !== event.pointerId) return;
+    crop.update(
+      positionAfterDrag(
+        gesture.start,
+        {
+          x: (event.clientX - gesture.x) / gesture.scale,
+          y: (event.clientY - gesture.y) / gesture.scale,
+        },
+        gesture.frame,
+        gesture.source,
+      ),
+    );
+  }
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.pointer === event.pointerId) drag.current = null;
+  }
   function initialize(frame: HTMLIFrameElement) {
     const doc = frame.contentDocument;
     if (!doc?.getElementById('preview-root')) return;
@@ -48,32 +223,139 @@ export function PreviewViewport({
   }
   return (
     <div
-      ref={container}
-      className={`brand-builder__frame brand-builder__frame--${device}`}
-      style={{ maxWidth: width, height: height * scale }}
+      ref={surface}
+      className="studio-canvas__surface"
+      role="region"
+      aria-label="Прокрутка холста"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
+          return;
+        const scroll = viewport?.scrollingElement;
+        if (!scroll) return;
+        const page = scroll.clientHeight * 0.85;
+        const positions: Record<string, number> = {
+          ArrowDown: scroll.scrollTop + 40 / scale,
+          ArrowUp: scroll.scrollTop - 40 / scale,
+          PageDown: scroll.scrollTop + page,
+          PageUp: scroll.scrollTop - page,
+          ' ': scroll.scrollTop + (event.shiftKey ? -page : page),
+          Home: 0,
+          End: scroll.scrollHeight,
+        };
+        const top = positions[event.key];
+        if (typeof top !== 'number') return;
+        event.preventDefault();
+        scroll.scrollTo({ top, behavior: 'instant' });
+      }}
     >
-      <iframe
-        title="Предпросмотр витрины"
-        srcDoc={frameHTML}
-        sandbox="allow-same-origin"
-        onLoad={(event) => initialize(event.currentTarget)}
-        style={{ width, height, transform: `scale(${scale})` }}
-      />
-      {viewport &&
-        createPortal(
+      <div
+        className={`brand-builder__frame brand-builder__frame--${device}`}
+        style={{ width: width * scale, height: height * scale }}
+      >
+        <iframe
+          ref={iframeRef}
+          title="Предпросмотр витрины"
+          srcDoc={frameHTML}
+          sandbox="allow-same-origin"
+          tabIndex={parentInput ? -1 : undefined}
+          onLoad={(event) => initialize(event.currentTarget)}
+          style={{ width, height, transform: `scale(${scale})` }}
+        />
+        {parentInput && (
           <div
-            onClickCapture={(event) => {
-              const element = event.target as Element;
-              if (element.closest?.('a')) {
-                event.preventDefault();
-                event.stopPropagation();
+            ref={hitLayer}
+            className="studio-frame-hit-layer"
+            aria-hidden="true"
+            onClick={(event) => {
+              if (crop || touchScroll.current?.moved) return;
+              const hit = previewElement(event.clientX, event.clientY);
+              const galleryAction = hit?.closest<HTMLButtonElement>(
+                'button[data-studio-gallery-step]',
+              );
+              if (galleryAction) {
+                const rail = galleryAction
+                  .closest('section')
+                  ?.querySelector<HTMLElement>('[data-studio-gallery]');
+                if (rail)
+                  rail.scrollBy({
+                    left: Number(galleryAction.dataset.studioGalleryStep) * rail.clientWidth * 0.85,
+                  });
+                return;
+              }
+              const block = hit?.closest<HTMLElement>('[data-block-id]');
+              if (block?.dataset.blockId) onSelect?.(block.dataset.blockId);
+            }}
+            onPointerDown={(event) => {
+              touchScroll.current = null;
+              if (crop) {
+                startDrag(event, previewElement(event.clientX, event.clientY), scale);
+              } else if (event.pointerType === 'touch') {
+                touchScroll.current = {
+                  x: event.clientX,
+                  y: event.clientY,
+                  moved: false,
+                  rail:
+                    previewElement(event.clientX, event.clientY)?.closest<HTMLElement>(
+                      '[data-studio-gallery]',
+                    ) ?? undefined,
+                };
+                event.currentTarget.setPointerCapture(event.pointerId);
               }
             }}
-          >
-            {children}
-          </div>,
-          viewport.getElementById('preview-root')!,
+            onPointerMove={(event) => {
+              if (crop) {
+                moveDrag(event);
+              } else if (touchScroll.current && event.buttons) {
+                const touch = touchScroll.current;
+                const dx = touch.x - event.clientX;
+                const dy = touch.y - event.clientY;
+                if (Math.abs(dx) > 5 || Math.abs(dy) > 5 || touch.moved) {
+                  touchScroll.current = {
+                    ...touch,
+                    x: event.clientX,
+                    y: event.clientY,
+                    moved: true,
+                  };
+                  if (touch.rail && Math.abs(dx) > Math.abs(dy))
+                    touch.rail.scrollLeft += dx / scale;
+                  else viewport?.defaultView?.scrollBy({ top: dy / scale, behavior: 'instant' });
+                }
+              }
+            }}
+            onPointerUp={endDrag}
+            onLostPointerCapture={endDrag}
+          />
         )}
+        {viewport &&
+          createPortal(
+            <div
+              onPointerDownCapture={(event) => startDrag(event)}
+              onPointerMoveCapture={moveDrag}
+              onLostPointerCapture={endDrag}
+              onPointerCancelCapture={endDrag}
+              onPointerUpCapture={endDrag}
+              onKeyDownCapture={(event) => {
+                if (event.key === 'Escape' && onEscape) {
+                  event.preventDefault();
+                  onEscape();
+                }
+              }}
+              onClickCapture={(event) => {
+                const element = event.target as Element;
+                const section = element.closest?.<HTMLElement>('[data-block-id]');
+                if (!crop && section?.dataset.blockId) onSelect?.(section.dataset.blockId);
+                if (element.closest?.('a')) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}
+            >
+              <PreviewMediaContext.Provider value>{children}</PreviewMediaContext.Provider>
+            </div>,
+            viewport.getElementById('preview-root')!,
+          )}
+      </div>
     </div>
   );
 }

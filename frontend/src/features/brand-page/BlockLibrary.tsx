@@ -1,0 +1,76 @@
+import { brandPageBlocks } from '../../lib/brand-page';
+import type { BlockType } from '../../lib/brand-page';
+import { StudioDialog } from './StudioDialog';
+
+const cards: Record<BlockType, [string, string]> = {
+  hero: ['hero', 'Первая фотография или типографическая обложка'],
+  story: ['pair', 'История марки из профиля бренда'],
+  products: ['grid', 'Товары марки и переход к фильтрам'],
+  contacts: ['text', 'Сайт, почта и социальные каналы'],
+  image: ['hero', 'Один сильный кадр с подписью'],
+  'photo-text': ['pair', 'Редакционный текст рядом с фотографией'],
+  'horizontal-gallery': ['rail', 'Серия кадров с горизонтальной прокруткой'],
+  'vertical-gallery': ['stack', 'Серия кадров друг под другом'],
+  'editorial-grid': ['grid', 'Два или три кадра в композиции'],
+  text: ['text', 'Редакционный заголовок и текст'],
+};
+
+export function BlockDiagram({ type }: { type: BlockType }) {
+  return (
+    <span className="studio-block-diagram" data-diagram={cards[type][0]} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+export function BlockLibrary({
+  types,
+  selected,
+  positions,
+  position,
+  setPosition,
+  add,
+  close,
+}: {
+  types: BlockType[];
+  selected?: string;
+  positions: { id: string; label: string }[];
+  position: string;
+  setPosition: (position: string) => void;
+  add: (type: BlockType) => void;
+  close: () => void;
+}) {
+  return (
+    <StudioDialog title="Библиотека блоков" close={close}>
+      <label className="field">
+        <span className="field__label">Вставить</span>
+        <select value={position} onChange={(event) => setPosition(event.currentTarget.value)}>
+          <option value="start">В начало страницы</option>
+          {positions.map(({ id, label }, index) => (
+            <option key={id} value={id}>
+              После {index + 1}. {label}
+              {id === selected ? ' · выбран' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="studio-block-library">
+        {types.map((type) => (
+          <button
+            type="button"
+            key={type}
+            className="studio-block-card"
+            aria-label={`Добавить: ${brandPageBlocks[type].label}`}
+            onClick={() => add(type)}
+          >
+            <BlockDiagram type={type} />
+            <strong>{brandPageBlocks[type].label}</strong>
+            <small>{cards[type][1]}</small>
+          </button>
+        ))}
+      </div>
+    </StudioDialog>
+  );
+}

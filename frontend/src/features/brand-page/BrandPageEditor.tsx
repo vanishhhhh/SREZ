@@ -1,7 +1,18 @@
 import { PreviewViewport } from './PreviewViewport';
 import { HeaderWordmark } from '../../components/HeaderWordmark';
+import { SiteHeader } from '../../components/SiteHeader';
+import { SiteFooter } from '../../components/SiteFooter';
+import { campaignFromLegacy } from '../../lib/brand-visual-identity';
+import { CampaignSettings, CatalogSettings, HeaderSettings } from './IdentitySettings';
+import { TypographySettings } from './VisualCompositionSettings';
+import { StudioCropContext } from './StudioCrop';
+import type { CropTarget } from './StudioCrop';
 import { CompositionControls } from './CompositionSettings';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { SetStateAction } from 'react';
+import { Link } from 'react-router-dom';
+import { BlockDiagram, BlockLibrary } from './BlockLibrary';
+import './studio-workspace.css';
 import {
   Button,
   Field,
@@ -13,22 +24,36 @@ import {
 } from '../../components/ui';
 import { useConfirmDiscard, useUnsavedChanges } from '../../components/UnsavedChanges';
 import { api } from '../../lib/api';
-import { ApiError } from '../../lib/client';
+import { ApiError, session } from '../../lib/client';
+import { useAuth } from '../../auth/Auth';
+import {
+  discardStudioSessionDraft,
+  readStudioSessionDraft,
+  retainStudioSessionDraft,
+} from './StudioSessionDraft';
 import { useLoad } from '../../lib/hooks';
 import {
   brandPageBlocks,
   brandPalette,
   editorialBlocks,
-  imageLimits,
   isBrandColor,
   pageFingerprint,
   readBrandPageConfig,
   validBrandAppearance,
 } from '../../lib/brand-page';
-import type { BrandPageBlock, BrandPageEditorState, EditorialBlock } from '../../lib/brand-page';
+import type {
+  BlockType,
+  BrandPageBlock,
+  BrandPageConfig,
+  BrandPageCrop,
+  BrandPageEditorState,
+} from '../../lib/brand-page';
 import type { Brand } from '../../lib/types';
 import { EditorialSettings, HeroSize } from './EditorialSettings';
 import { BrandPageRenderer, useBrandPageProducts } from './BrandPageRenderer';
+
+const compactWorkspace = '(max-width: 1150px)';
+type WorkspacePane = 'structure' | 'properties' | 'style' | 'canvas';
 
 const layouts: Record<string, string> = {
   'full-width': 'На всю ширину',
@@ -55,58 +80,172 @@ function pickerColor(color: string, fallback: readonly number[]) {
 }
 
 export function BrandPageEditor({ brand }: { brand: Brand }) {
+  const owner = useAuth().user?.id;
   const feed = useLoad((signal) => api.brandPageEditor(brand.id, signal), [brand.id]);
   if (feed.loading) return <Loading />;
   if (!feed.data) return <LoadError message={feed.error} retry={feed.reload} />;
-  return <BrandPageForm key={brand.id} brand={brand} initial={feed.data} />;
+  return owner ? (
+    <BrandPageForm key={brand.id} brand={brand} initial={feed.data} owner={owner} />
+  ) : null;
 }
 
-function BrandPageForm({ brand, initial }: { brand: Brand; initial: BrandPageEditorState }) {
+function BrandPageForm({
+  brand,
+  initial,
+  owner,
+}: {
+  brand: Brand;
+  initial: BrandPageEditorState;
+  owner: number;
+}) {
+  const [recovered] = useState(() => readStudioSessionDraft(owner, brand.id));
+  useLayoutEffect(() => {
+    if (recovered) discardStudioSessionDraft();
+  }, [recovered]);
   const previewID = useId();
   const paletteID = useId();
-  const [highlight, setHighlight] = useState<string>();
-  const [jump, setJump] = useState<{ id: string }>();
+  const [jump, setJump] = useState<{ id: string; keyboard?: boolean }>();
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
-  const [activeBlock, setActiveBlock] = useState<string | null>(null);
-  const [newType, setNewType] = useState<EditorialBlock>('image');
+  const [highlight, setHighlight] = useState((recovered?.config ?? initial.draft).blocks[0].id);
+  const [pane, setPane] = useState<WorkspacePane>('structure');
+  const returnPane = useRef<Exclude<WorkspacePane, 'canvas'>>('structure');
+  const responsiveFocus = useRef<string>(undefined);
+  const [left, setLeft] = useState(true);
+  const [right, setRight] = useState(true);
+  const [stylePanel, setStylePanel] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [insertAt, setInsertAt] = useState<string>();
+  const [dragging, setDragging] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<string>();
+  const [cropTarget, setCropTarget] = useState<CropTarget>();
+  const [undo, setUndo] = useState<{ before: BrandPageConfig; after: BrandPageBlock[] }>();
+  const canvas = useRef<HTMLDialogElement>(null);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
+  const libraryButton = useRef<HTMLButtonElement>(null);
+  const inspectorTitle = useRef<HTMLHeadingElement>(null);
+  const editorScroll = useRef<{ top: number; device: 'desktop' | 'mobile' }>(null);
+  const canvasScroll = () =>
+    canvas.current?.querySelector('iframe')?.contentDocument?.scrollingElement;
+  const closePreview = () => {
+    const previous = editorScroll.current;
+    if (previous) setDevice(previous.device);
+    setFullscreen(false);
+    requestAnimationFrame(() => {
+      if (previous) canvasScroll()?.scrollTo({ top: previous.top, behavior: 'instant' });
+      fullscreenButton.current?.focus({ preventScroll: true });
+    });
+  };
+  useEffect(() => {
+    const dialog = canvas.current;
+    if (!dialog) return;
+    if (fullscreen) {
+      dialog.removeAttribute('open');
+      dialog.showModal();
+    } else if (dialog.matches(':modal')) {
+      dialog.close();
+      dialog.setAttribute('open', '');
+    }
+  }, [fullscreen]);
+  useEffect(() => {
+    const compact = matchMedia(compactWorkspace);
+    function restoreResponsiveFocus() {
+      const pane = responsiveFocus.current;
+      if (!pane || canvas.current?.matches(':modal')) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.getClientRects().length) return;
+      const target = compact.matches
+        ? previewID + '-' + pane + '-tab'
+        : pane === 'structure'
+          ? previewID + '-collapse-structure'
+          : pane === 'canvas'
+            ? previewID + '-title'
+            : previewID + '-' + pane + '-inspector';
+      document.getElementById(target)?.focus({ preventScroll: true });
+    }
+    compact.addEventListener('change', restoreResponsiveFocus);
+    return () => compact.removeEventListener('change', restoreResponsiveFocus);
+  }, [previewID]);
   const [localMedia, setLocalMedia] = useState<number[]>([]);
   const uploadCounter = useRef(0);
   const [uploads, setUploads] = useState(0);
   const pendingWrite = useRef<AbortController | null>(null);
   useEffect(() => () => pendingWrite.current?.abort(), []);
   const [saved, setSaved] = useState(initial);
-  const [config, setConfig] = useState(initial.draft);
+  const [config, setConfig] = useState(recovered?.config ?? initial.draft);
+  const editVersion = useRef(0);
+  function editConfig(next: SetStateAction<BrandPageConfig>) {
+    editVersion.current += 1;
+    setConfig(next);
+  }
   const [device, setDevice] = useState<'desktop' | 'mobile'>(() =>
     matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop',
   );
-  const [showPreview, setShowPreview] = useState(false);
+  function showFullscreen() {
+    editorScroll.current = { top: canvasScroll()?.scrollTop ?? 0, device };
+    setFullscreen(true);
+  }
+  function focusBlockControl(id: string) {
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`studio-select-${id}`);
+      (row?.getClientRects().length ? row : inspectorTitle.current)?.focus();
+    });
+  }
   const [page, setPage] = useState(1);
-  const [conflict, setConflict] = useState(false);
+  const [conflict, setConflict] = useState(
+    () =>
+      !!recovered &&
+      recovered.revision !== initial.revision &&
+      pageFingerprint(recovered.config) !== pageFingerprint(initial.draft),
+  );
+  function selectBlock(id: string, target: 'properties' | 'canvas' = 'properties', scroll = true) {
+    if (uploads > 0 && id !== highlight) return;
+    setCropTarget((previous) => (previous?.blockID === id ? previous : undefined));
+    setHighlight(id);
+    setStylePanel(false);
+    if (target === 'properties') setRight(true);
+    setPane(target);
+    if (scroll) setJump({ id, keyboard: target === 'canvas' });
+  }
   function findInPreview(id: string, trigger: HTMLButtonElement) {
     previewTrigger.current = trigger;
-    setHighlight(id);
-    setJump({ id });
-    if (matchMedia('(max-width: 760px)').matches) setShowPreview(true);
+    returnPane.current = 'structure';
+    selectBlock(id, 'canvas');
   }
   function togglePreview(trigger: HTMLButtonElement) {
-    if (showPreview) {
-      setShowPreview(false);
+    if (pane === 'canvas') {
+      setPane(returnPane.current);
       setJump(undefined);
       requestAnimationFrame(() => {
-        const target = previewTrigger.current;
-        (target?.isConnected ? target : trigger).focus();
+        const old = previewTrigger.current;
+        const row = document.getElementById(`studio-select-${highlight}`);
+        (old?.isConnected && old.getClientRects().length ? old : row || trigger).focus();
       });
       return;
     }
     previewTrigger.current = trigger;
-    setShowPreview(true);
-    setJump({ id: highlight || config.blocks[0].id });
+    returnPane.current = pane;
+    setPane('canvas');
+    setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page));
   const action = useAction();
   const toast = useToast();
   const fingerprint = pageFingerprint(config);
   const dirty = fingerprint !== pageFingerprint(saved.draft);
+  const latestDraft = useRef({ config, dirty, revision: saved.revision });
+  useLayoutEffect(() => {
+    latestDraft.current = { config, dirty, revision: saved.revision };
+  }, [config, dirty, saved.revision]);
+  useLayoutEffect(
+    () => () => {
+      const auth = session.snapshot();
+      const { config, dirty, revision } = latestDraft.current;
+      if (dirty && auth.status === 'anonymous' && auth.errorStatus === 401) {
+        retainStudioSessionDraft({ owner, brand: brand.id, revision, config });
+      }
+    },
+    [brand.id, owner],
+  );
   useUnsavedChanges(dirty, 'оформление страницы', fingerprint);
 
   function startUpload() {
@@ -118,83 +257,152 @@ function BrandPageForm({ brand, initial }: { brand: Brand; initial: BrandPageEdi
   const paletteValid = validBrandAppearance(config.appearance);
   const palette = brandPalette(config.appearance);
   const validConfig = !!readBrandPageConfig(config);
-  const library = [...new Set([...localMedia, ...saved.media_ids])];
+  const identity = config.schema_version === 4;
+  const writeLimited = config.schema_version > (saved.max_write_version ?? 3);
+  const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
+  const hasHero = config.blocks.some((block) => block.type === 'hero');
+  const library = useMemo(
+    () => [...new Set([...localMedia, ...saved.media_ids])],
+    [localMedia, saved.media_ids],
+  );
   const isPublished =
     saved.published_revision !== null && saved.published_revision === saved.revision;
 
-  function updateBlocks(blocks: BrandPageBlock[]) {
-    setConfig((current) => ({ ...current, blocks }));
-  }
   function changeColor(field: (typeof paletteFields)[number][0], value: string) {
-    setConfig((current) => ({
+    editConfig((current) => ({
       ...current,
       appearance: { ...current.appearance, [field]: value },
     }));
   }
   function changeBlock(block: BrandPageBlock, minVersion?: 2 | 3) {
-    setConfig((current) => ({
+    editConfig((current) => ({
       ...current,
       schema_version:
         minVersion && minVersion > current.schema_version ? minVersion : current.schema_version,
       blocks: current.blocks.map((item) => (item.id === block.id ? block : item)),
     }));
   }
-  function addMedia(blockID: string, mediaID: number, index: number, previous?: number) {
-    setLocalMedia((prev) => [mediaID, ...prev]);
-    setConfig((current) => ({
-      ...current,
-      schema_version: current.blocks.some((block) => block.id === blockID && block.type === 'story')
-        ? 3
-        : current.schema_version,
-      blocks: current.blocks.map((block) => {
-        if (block.id !== blockID) return block;
-        const images = [...(block.content.images ?? [])];
-        if (
-          index >= imageLimits(block)[1] ||
-          index > images.length ||
-          images[index]?.media_id !== previous
-        )
-          return block;
-        images[index] = { ...images[index], media_id: mediaID };
-        return { ...block, content: { ...block.content, images } };
-      }),
-    }));
+  function registerMedia(id: number) {
+    setLocalMedia((current) => [id, ...current]);
   }
-  function addBlock(type: EditorialBlock | 'story' = newType) {
+  function addBlock(type: BlockType) {
+    if (
+      config.blocks.length >= 20 ||
+      uploads > 0 ||
+      (!editorialBlocks.includes(type as (typeof editorialBlocks)[number]) &&
+        config.blocks.some((block) => block.type === type))
+    )
+      return;
     const id = `b-${crypto.randomUUID()}`;
-    const products = config.blocks.findIndex((block) => block.type === 'products');
-    const blocks = [...config.blocks];
-    blocks.splice(products, 0, {
+    const definition = brandPageBlocks[type];
+    const base = {
       id,
       type,
-      layout: type === 'story' ? 'split' : brandPageBlocks[type].layouts[0],
-      content: { source: brandPageBlocks[type].source },
-    });
-    setConfig((current) => ({
-      ...current,
-      schema_version: type === 'story' || current.schema_version === 3 ? 3 : 2,
+      layout: definition.layouts[0],
+      content: { source: definition.source },
+    };
+    const block =
+      type === 'hero'
+        ? {
+            ...campaignFromLegacy(base),
+            layout: 'typographic',
+            campaign: { heading: 'brand' as const },
+          }
+        : type === 'story'
+          ? { ...base, layout: 'split' }
+          : base;
+    const blocks = config.blocks.slice();
+    blocks.splice(
+      insertAt === 'start' ? 0 : blocks.findIndex((item) => item.id === insertAt) + 1,
+      0,
+      block,
+    );
+    editConfig({
+      ...config,
       blocks,
-    }));
-    setActiveBlock(id);
-    setHighlight(id);
-  }
-  function move(index: number, step: -1 | 1, trigger: HTMLButtonElement) {
-    const blocks = [...config.blocks];
-    const destination = index + step;
-    if (destination < 0 || destination >= blocks.length) return;
-    [blocks[index], blocks[destination]] = [blocks[destination], blocks[index]];
-    const siblings = trigger.parentElement;
-    updateBlocks(blocks);
-    requestAnimationFrame(() => {
-      if (!trigger.isConnected) return;
-      (trigger.disabled
-        ? siblings?.querySelector<HTMLButtonElement>('[data-move]:not(:disabled)')
-        : trigger
-      )?.focus();
+      schema_version:
+        config.schema_version >= 3
+          ? config.schema_version
+          : type === 'story'
+            ? 3
+            : type === 'contacts'
+              ? config.schema_version
+              : 2,
     });
+    setInsertAt(undefined);
+    selectBlock(id);
+    focusBlockControl(id);
+  }
+  function duplicate(block: BrandPageBlock) {
+    if (config.blocks.length >= 20 || uploads > 0 || block.content.source !== 'editorial') return;
+    const copy = { ...structuredClone(block), id: `b-${crypto.randomUUID()}` };
+    const blocks = config.blocks.slice();
+    blocks.splice(blocks.indexOf(block) + 1, 0, copy);
+    editConfig({ ...config, blocks });
+    selectBlock(copy.id);
+    focusBlockControl(copy.id);
+  }
+  function removeBlock(block: BrandPageBlock) {
+    if (!removable(block) || uploads > 0) return;
+    const index = config.blocks.indexOf(block);
+    const blocks = config.blocks.filter((item) => item.id !== block.id);
+    setUndo({ before: config, after: blocks });
+    editConfig({
+      ...config,
+      blocks,
+      schema_version:
+        block.type === 'story' && config.schema_version < 3
+          ? 3
+          : block.type === 'contacts' && config.schema_version < 3 && blocks.length === 2
+            ? 3
+            : config.schema_version,
+    });
+    const next = blocks[Math.min(index, blocks.length - 1)];
+    if (block.id === highlight) selectBlock(next.id, 'properties', false);
+    focusBlockControl(next.id);
+  }
+  function removable(block: BrandPageBlock) {
+    return (
+      block.type === 'story' ||
+      block.type === 'contacts' ||
+      (identity && block.type === 'hero') ||
+      block.content.source === 'editorial'
+    );
+  }
+  function upgradeDraft() {
+    editConfig((current) => ({
+      ...current,
+      schema_version: 4,
+      blocks: current.blocks.map((block) =>
+        block.type === 'hero' ? campaignFromLegacy(block) : block,
+      ),
+    }));
+  }
+  function move(index: number, destination: number, trigger?: HTMLElement) {
+    if (
+      uploads > 0 ||
+      index < 0 ||
+      index === destination ||
+      destination < 0 ||
+      destination >= config.blocks.length
+    )
+      return;
+    const blocks = config.blocks.slice();
+    const [block] = blocks.splice(index, 1);
+    blocks.splice(destination, 0, block);
+    setUndo({ before: config, after: blocks });
+    editConfig({ ...config, blocks });
+    if (trigger)
+      requestAnimationFrame(() => {
+        if (!trigger.isConnected) return;
+        if (trigger.matches(':disabled'))
+          document.getElementById(`studio-select-${block.id}`)?.focus();
+        else trigger.focus();
+      });
   }
   function save(publish: boolean) {
-    if (uploadCounter.current || pendingWrite.current || conflict) return;
+    if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
+      return;
     const controller = new AbortController();
     pendingWrite.current = controller;
     const signal = controller.signal;
@@ -245,13 +453,18 @@ function BrandPageForm({ brand, initial }: { brand: Brand; initial: BrandPageEdi
       if (uploadCounter.current || pendingWrite.current) return;
       const controller = new AbortController();
       pendingWrite.current = controller;
-      const sent = config;
+      const version = editVersion.current;
       void action.run(async () => {
         try {
           const state = await api.brandPageEditor(brand.id, controller.signal);
           if (controller.signal.aborted) return;
+          if (editVersion.current !== version) {
+            throw new Error(
+              'Во время загрузки появились новые правки. Черновик в этой вкладке сохранён.',
+            );
+          }
           setSaved(state);
-          setConfig((current) => (current === sent ? state.draft : current));
+          setConfig(state.draft);
           setConflict(false);
         } catch (error) {
           if (!controller.signal.aborted) throw error;
@@ -261,302 +474,549 @@ function BrandPageForm({ brand, initial }: { brand: Brand; initial: BrandPageEdi
       });
     });
   }
+
+  const selectedBlock = config.blocks.find((block) => block.id === highlight) || config.blocks[0];
+  const block = selectedBlock;
+  const definition = brandPageBlocks[block.type];
+  const blockLabel = `блок ${config.blocks.indexOf(block) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
+  const addable = [
+    ...(identity && !hasHero ? ['hero' as const] : []),
+    ...editorialBlocks,
+    ...(!config.blocks.some((item) => item.type === 'story') ? ['story' as const] : []),
+    ...(!config.blocks.some((item) => item.type === 'contacts') ? ['contacts' as const] : []),
+  ];
+  function startCrop(target: CropTarget) {
+    setCropTarget(target);
+    setDevice(target.device);
+    setPane('canvas');
+    setJump({ id: target.blockID });
+  }
+  function updateCrop(target: CropTarget, value: BrandPageCrop) {
+    editConfig((current) => ({
+      ...current,
+      blocks: current.blocks.map((item) => {
+        if (item.id !== target.blockID) return item;
+        if (item.campaign) {
+          const field = target.device === 'mobile' ? 'mobile_crop' : 'desktop_crop';
+          return { ...item, campaign: { ...item.campaign, [field]: value } };
+        }
+        const field = target.device === 'mobile' ? 'mobile_crop' : 'crop';
+        return {
+          ...item,
+          content: {
+            ...item.content,
+            images: item.content.images?.map((image, index) =>
+              index === target.index ? { ...image, [field]: value } : image,
+            ),
+          },
+        };
+      }),
+    }));
+  }
+  const activeCrop =
+    !fullscreen && cropTarget && cropTarget.blockID === block.id && cropTarget.device === device
+      ? cropTarget
+      : undefined;
+  const cropImage =
+    activeCrop?.index !== undefined ? block.content.images?.[activeCrop.index] : undefined;
+  const desktopCrop = block.campaign?.desktop_crop ?? cropImage?.crop;
+  const cropPoint = (device === 'mobile'
+    ? (block.campaign?.mobile_crop ?? cropImage?.mobile_crop ?? desktopCrop)
+    : desktopCrop) ?? { x: 0.5, y: 0.5 };
+  function openProperties() {
+    setRight(true);
+    setStylePanel(false);
+    setPane('properties');
+  }
+  function openStyle() {
+    setStylePanel(true);
+    setRight(true);
+    setPane('style');
+  }
+  function rememberFocusedPane(next: 'structure' | 'properties' | 'style') {
+    if (!matchMedia(compactWorkspace).matches) setPane(next);
+  }
+  function focusPaneControl(primary: string, fallback: string) {
+    requestAnimationFrame(() => {
+      const button = document.getElementById(primary);
+      (button?.getClientRects().length ? button : document.getElementById(fallback))?.focus({
+        preventScroll: true,
+      });
+    });
+  }
   return (
-    <section className="brand-builder">
-      <div className="panel-heading">
-        <h2>Оформление страницы</h2>
-      </div>
-      <p className="muted">
-        {saved.published
-          ? isPublished
-            ? 'Оформление опубликовано.'
-            : 'Есть черновик с изменениями.'
-          : 'Оформление ещё не опубликовано.'}
-        {dirty && ' Есть несохранённые правки.'}
-      </p>
-      {brand.status === 'draft' && (
-        <Notice>Страница станет доступна посетителям после публикации бренда.</Notice>
-      )}
-      <Notice error>{action.error}</Notice>
-      {uploads > 0 && (
-        <p role="status">
-          Дождитесь завершения загрузки фотографий, чтобы сохранить или опубликовать оформление.
-        </p>
-      )}
-      <p className="muted">
-        Сохранение хранит ваш черновик. Публикация обновляет оформление и фото в блоках. Название,
-        описание, контакты, логотип, баннер и товары меняются на витрине сразу после изменения в
-        настройках бренда или каталоге.
-      </p>
-      {conflict && (
-        <Button
-          variant="outline"
-          onClick={reloadDraft}
-          loading={action.busy}
-          disabled={uploads > 0}
-        >
-          Загрузить актуальный черновик
-        </Button>
-      )}
-      <Button
-        className="brand-builder__switch"
-        variant="outline"
-        aria-controls={previewID}
-        aria-expanded={showPreview}
-        onClick={(event) => togglePreview(event.currentTarget)}
-      >
-        {showPreview ? 'К редактированию' : 'Открыть предпросмотр'}
-      </Button>
-      <div
-        className={`brand-builder__columns${showPreview ? ' brand-builder__columns--preview' : ''}`}
-      >
-        <fieldset className="panel brand-builder__controls" aria-label="Настройки блоков и палитры">
-          <div className="panel-heading">
-            <h3>Блоки</h3>
+    <section
+      className="brand-builder studio-workspace"
+      onFocusCapture={(event) => {
+        responsiveFocus.current = (event.target as HTMLElement).dataset.studioResponsiveFocus;
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          responsiveFocus.current = undefined;
+        }
+      }}
+    >
+      <header className="studio-workspace__toolbar">
+        <div className="studio-workspace__identity">
+          <HeaderWordmark />
+          <Link
+            to={`/studio/brands/${brand.id}`}
+            className="text-link studio-return"
+            aria-label="Вернуться в Studio"
+          >
+            <span aria-hidden="true">←</span>
+            <span className="studio-return-label"> Studio</span>
+          </Link>
+          <div>
+            <h1 title={brand.name}>{brand.name}</h1>
           </div>
-          <ol className="brand-builder__blocks">
-            {config.blocks.map((block, index) => {
-              const definition = brandPageBlocks[block.type];
-              const blockLabel = `блок ${index + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
+        </div>
+        <div className="studio-workspace__status" aria-live="polite">
+          <span>{brand.status === 'active' ? 'Бренд опубликован' : 'Бренд скрыт'}</span>
+          <span>
+            {saved.published
+              ? isPublished
+                ? 'Оформление опубликовано.'
+                : 'Есть опубликованная версия'
+              : 'Оформление ещё не опубликовано.'}
+          </span>
+          {saved.published && (
+            <span>
+              {isPublished ? 'Черновик совпадает с публикацией' : 'Есть черновик с изменениями.'}
+            </span>
+          )}
+          {dirty && <strong>Есть несохранённые правки.</strong>}
+        </div>
+        <div className="studio-workspace__tools">
+          <div role="group" aria-label="Размер предпросмотра" className="studio-segments">
+            <Button
+              variant="ghost"
+              aria-pressed={device === 'desktop'}
+              onClick={() => setDevice('desktop')}
+            >
+              Компьютер
+            </Button>
+            <Button
+              variant="ghost"
+              aria-pressed={device === 'mobile'}
+              onClick={() => setDevice('mobile')}
+            >
+              Телефон
+            </Button>
+          </div>
+          <Button
+            variant="ghost"
+            ref={fullscreenButton}
+            onClick={showFullscreen}
+            aria-label="На весь экран"
+          >
+            <span className="studio-fullscreen-label">На весь экран</span>
+            <span aria-hidden="true" className="studio-fullscreen-icon">
+              ⤢
+            </span>
+          </Button>
+        </div>
+        <div className="studio-workspace__writes">
+          <Button
+            onClick={() => save(false)}
+            disabled={
+              uploads > 0 ||
+              action.busy ||
+              !validConfig ||
+              writeLimited ||
+              conflict ||
+              (!dirty && saved.revision > 0)
+            }
+          >
+            Сохранить черновик
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => save(true)}
+            disabled={
+              uploads > 0 ||
+              action.busy ||
+              dirty ||
+              writeLimited ||
+              !saved.revision ||
+              isPublished ||
+              conflict
+            }
+          >
+            Опубликовать оформление
+          </Button>
+        </div>
+      </header>
+      <div className="studio-workspace__messages">
+        <Notice error>{action.error}</Notice>
+        {recovered && dirty && !action.error && (
+          <Notice>Несохранённые правки восстановлены после повторного входа.</Notice>
+        )}
+        {uploads > 0 && (
+          <p role="status">Загружаем фотографии. Сохранение станет доступно после загрузки.</p>
+        )}
+        {!validConfig && paletteValid && (
+          <Notice>Заполните обязательные фотографии и текст в новых блоках.</Notice>
+        )}
+        {conflict && (
+          <Button
+            variant="outline"
+            onClick={reloadDraft}
+            loading={action.busy}
+            disabled={uploads > 0}
+          >
+            Загрузить актуальный черновик
+          </Button>
+        )}
+      </div>
+      <nav className="studio-workspace__panels" aria-label="Панели редактора">
+        <Button
+          id={previewID + '-structure-tab'}
+          data-studio-responsive-focus="structure"
+          variant="ghost"
+          aria-pressed={pane === 'structure'}
+          onClick={() => {
+            setLeft(true);
+            setPane('structure');
+          }}
+        >
+          Структура
+        </Button>
+        <Button
+          id={previewID + '-properties-tab'}
+          data-studio-responsive-focus="properties"
+          variant="ghost"
+          aria-pressed={pane === 'properties'}
+          onClick={openProperties}
+        >
+          Свойства
+        </Button>
+        <Button
+          variant="ghost"
+          id={previewID + '-style-tab'}
+          data-studio-responsive-focus="style"
+          aria-label="Стиль страницы"
+          aria-pressed={pane === 'style'}
+          onClick={openStyle}
+        >
+          <span className="studio-style-label">Стиль страницы</span>
+          <span aria-hidden="true" className="studio-style-short">
+            Стиль
+          </span>
+        </Button>
+        <Button
+          id={previewID + '-canvas-tab'}
+          className="brand-builder__switch"
+          data-studio-responsive-focus="canvas"
+          variant="ghost"
+          aria-controls={previewID}
+          aria-expanded={pane === 'canvas'}
+          aria-label={pane === 'canvas' ? 'К редактированию' : 'Открыть предпросмотр'}
+          onClick={(event) => togglePreview(event.currentTarget)}
+        >
+          {pane === 'canvas' ? 'Назад' : 'Холст'}
+        </Button>
+      </nav>
+      <div className="studio-workspace__grid" data-pane={pane} data-left={left} data-right={right}>
+        <aside
+          className="studio-pane studio-structure"
+          aria-label="Структура страницы"
+          onFocusCapture={() => rememberFocusedPane('structure')}
+        >
+          <div className="studio-pane__heading">
+            <h3>Блоки</h3>
+            <span>
+              {config.blocks.length} / {config.schema_version === 1 ? 4 : 20}
+            </span>
+            <Button
+              variant="ghost"
+              id={previewID + '-collapse-structure'}
+              aria-label="Свернуть структуру"
+              onClick={() => {
+                setLeft(false);
+                setPane('canvas');
+                focusPaneControl(previewID + '-expand-structure', previewID + '-structure-tab');
+              }}
+            >
+              −
+            </Button>
+          </div>
+          {canUpgrade && (
+            <>
+              <p className="field__hint">
+                Новое оформление обновляет только черновик. Для прежнего Hero выберите редакционное
+                фото, типографическую обложку или удалите обложку перед сохранением.
+              </p>
+              <Button
+                variant="outline"
+                disabled={uploads > 0 || action.busy || conflict}
+                onClick={upgradeDraft}
+              >
+                Обновить черновик до V4
+              </Button>
+            </>
+          )}
+          {writeLimited && (
+            <Notice>
+              Запись этой версии временно отключена. Опубликованная страница доступна.
+            </Notice>
+          )}
+
+          <Button
+            variant="outline"
+            ref={libraryButton}
+            disabled={config.blocks.length >= 20 || uploads > 0}
+            onClick={() => setInsertAt(selectedBlock.id)}
+          >
+            Добавить блок
+          </Button>
+          {undo?.after === config.blocks && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                editConfig({
+                  ...config,
+                  schema_version: undo.before.schema_version,
+                  blocks: undo.before.blocks,
+                });
+                setUndo(undefined);
+              }}
+            >
+              Отменить последнее действие
+            </Button>
+          )}
+          <ol className="brand-builder__blocks studio-outline">
+            {config.blocks.map((item, index) => {
+              const label = `блок ${index + 1}, ${brandPageBlocks[item.type].label}${item.content.title ? ', ' + item.content.title : ''}`;
               return (
-                <li key={block.id} data-editor-block={block.type} data-editor-id={block.id}>
-                  <div className="brand-builder__block-heading">
-                    <strong>{definition.label}</strong>
-                    {(block.type === 'story' || block.content.source === 'editorial') && (
-                      <Button
-                        variant="outline"
-                        aria-label={`${activeBlock === block.id ? 'Свернуть' : 'Настроить'} ${blockLabel}`}
-                        aria-expanded={activeBlock === block.id}
-                        onClick={() => {
-                          setActiveBlock(activeBlock === block.id ? null : block.id);
-                          setHighlight(block.id);
-                        }}
-                      >
-                        {activeBlock === block.id ? 'Свернуть' : 'Настроить'}
-                      </Button>
-                    )}
+                <li
+                  key={item.id}
+                  data-editor-id={item.id}
+                  data-editor-block={item.type}
+                  data-active={item.id === selectedBlock.id}
+                  data-drop={dropTarget === item.id}
+                  onDragOver={(event) => {
+                    if (dragging) {
+                      event.preventDefault();
+                      setDropTarget(item.id);
+                    }
+                  }}
+                  onDrop={(event) => {
+                    if (!dragging) return;
+                    event.preventDefault();
+                    move(
+                      config.blocks.findIndex((entry) => entry.id === dragging),
+                      index,
+                    );
+                    setDragging(undefined);
+                    setDropTarget(undefined);
+                  }}
+                >
+                  <div className="studio-outline__row">
+                    <span
+                      className="studio-outline__drag"
+                      title="Перетащить блок"
+                      aria-hidden="true"
+                      draggable={uploads === 0}
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', item.id);
+                        setDragging(item.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragging(undefined);
+                        setDropTarget(undefined);
+                      }}
+                    >
+                      ⠿
+                    </span>
+                    <button
+                      id={`studio-select-${item.id}`}
+                      type="button"
+                      className="studio-outline__select"
+                      aria-label={`Настроить ${label}`}
+                      aria-current={item.id === selectedBlock.id ? 'true' : undefined}
+                      onClick={() => selectBlock(item.id)}
+                    >
+                      <BlockDiagram type={item.type} />
+                      <span>
+                        <strong>
+                          {item.campaign?.title ||
+                            item.catalog?.title ||
+                            item.content.title ||
+                            brandPageBlocks[item.type].label}
+                        </strong>
+                        {(item.content.title || item.campaign?.title || item.catalog?.title) && (
+                          <small>{brandPageBlocks[item.type].label}</small>
+                        )}
+                      </span>
+                    </button>
+                    <details className="studio-outline__menu">
+                      <summary aria-label={`Действия: ${label}`} title="Действия блока">
+                        ⋯
+                      </summary>
+                      <div className="studio-outline__actions">
+                        <Button
+                          variant="ghost"
+                          data-move="up"
+                          disabled={index === 0 || uploads > 0}
+                          aria-label={`Переместить ${label} выше`}
+                          onClick={(event) => move(index, index - 1, event.currentTarget)}
+                        >
+                          ↑
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          data-move="down"
+                          disabled={index === config.blocks.length - 1 || uploads > 0}
+                          aria-label={`Переместить ${label} ниже`}
+                          onClick={(event) => move(index, index + 1, event.currentTarget)}
+                        >
+                          ↓
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={(event) => findInPreview(item.id, event.currentTarget)}
+                          aria-label={`Открыть ${label} в предпросмотре`}
+                        >
+                          На холсте
+                        </Button>
+                        {removable(item) && (
+                          <Button
+                            variant="ghost"
+                            disabled={uploads > 0}
+                            aria-label={`Удалить ${label}`}
+                            onClick={() => removeBlock(item)}
+                          >
+                            Удалить
+                          </Button>
+                        )}
+                      </div>
+                    </details>
                   </div>
-                  <div className="button-row brand-builder__order">
-                    <Button
-                      variant="outline"
-                      data-move="up"
-                      aria-label={`Переместить ${blockLabel} выше`}
-                      disabled={index === 0}
-                      onClick={(event) => move(index, -1, event.currentTarget)}
-                    >
-                      Выше
-                    </Button>
-                    <Button
-                      variant="outline"
-                      data-move="down"
-                      aria-label={`Переместить ${blockLabel} ниже`}
-                      disabled={index === config.blocks.length - 1}
-                      onClick={(event) => move(index, 1, event.currentTarget)}
-                    >
-                      Ниже
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={(event) => findInPreview(block.id, event.currentTarget)}
-                      aria-label={`Открыть ${blockLabel} в предпросмотре`}
-                    >
-                      В предпросмотре
-                    </Button>
-                    {(block.type === 'story' ||
-                      block.type === 'contacts' ||
-                      block.content.source === 'editorial') && (
-                      <Button
-                        variant="outline"
-                        aria-label={`Удалить ${blockLabel}`}
-                        onClick={() =>
-                          setConfig((current) => ({
-                            ...current,
-                            schema_version: block.type === 'story' ? 3 : current.schema_version,
-                            blocks: current.blocks.filter((item) => item.id !== block.id),
-                          }))
-                        }
-                      >
-                        {block.type === 'contacts' ? 'Удалить контакты' : 'Удалить блок'}
-                      </Button>
-                    )}
-                  </div>
-                  {block.type === 'hero' && (
-                    <Field label={`Композиция блока «${definition.label}»`}>
-                      <select
-                        value={block.layout}
-                        onChange={(e) => {
-                          const layout = e.target.value;
-                          const next = { ...block, layout };
-                          updateBlocks(
-                            config.blocks.map((item) => (item.id === block.id ? next : item)),
-                          );
-                        }}
-                      >
-                        {definition.layouts.map((layout) => (
-                          <option key={layout} value={layout}>
-                            {layouts[layout]}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  )}
-                  {block.type === 'hero' && (
-                    <HeroSize
-                      block={block}
-                      change={(size) =>
-                        changeBlock(
-                          { ...block, content: { ...block.content, size } },
-                          size ? 2 : undefined,
-                        )
-                      }
-                    />
-                  )}
-                  {block.type !== 'story' && block.content.source !== 'editorial' && (
-                    <CompositionControls block={block} change={(next) => changeBlock(next, 3)} />
-                  )}
-                  {(block.type === 'story' || block.content.source === 'editorial') &&
-                    activeBlock === block.id && (
-                      <EditorialSettings
-                        block={block}
-                        brandID={brand.id}
-                        library={library}
-                        blockLabel={blockLabel}
-                        onUploadStart={startUpload}
-                        saving={action.busy}
-                        change={changeBlock}
-                        onUpload={(id, index, previous) => addMedia(block.id, id, index, previous)}
-                      />
-                    )}
                 </li>
               );
             })}
           </ol>
-          <div className="brand-builder__add">
-            <Field label="Тип нового блока">
-              <select
-                value={newType}
-                onChange={(e) => setNewType(e.target.value as EditorialBlock)}
-              >
-                {editorialBlocks.map((type) => (
-                  <option key={type} value={type}>
-                    {brandPageBlocks[type].label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Button
-              variant="outline"
-              disabled={config.blocks.length >= 20}
-              onClick={() => addBlock()}
-            >
-              Добавить блок
-            </Button>
-          </div>
-          {config.blocks.length < 20 && !config.blocks.some((block) => block.type === 'story') && (
-            <Button variant="outline" onClick={() => addBlock('story')}>
-              Добавить историю бренда
-            </Button>
-          )}
-          {config.blocks.length < 20 &&
-            !config.blocks.some((block) => block.type === 'contacts') && (
-              <Button
-                variant="outline"
-                onClick={() =>
-                  updateBlocks([
-                    ...config.blocks,
-                    {
-                      id: `contacts-${crypto.randomUUID().slice(0, 12)}`,
-                      type: 'contacts',
-                      layout: 'inline',
-                      content: { source: 'brand_contacts' },
-                    },
-                  ])
-                }
-              >
-                Добавить контакты
-              </Button>
-            )}
-          <div className="brand-builder__palette">
-            <h3>Палитра</h3>
-            <p className="field__hint">Нажмите на образец, чтобы выбрать цвет.</p>
-            {paletteFields.map(([field, label, channel]) => (
-              <div className="field" key={field}>
-                <label className="field__label" htmlFor={paletteID + field}>
-                  {label}
-                </label>
-                <div className="brand-builder__color">
-                  <input
-                    type="color"
-                    aria-label={`Выбрать цвет «${label}»`}
-                    value={pickerColor(config.appearance[field], palette[channel])}
-                    onChange={(event) => changeColor(field, event.currentTarget.value)}
-                  />
-                  <input
-                    id={paletteID + field}
-                    placeholder="По умолчанию"
-                    value={config.appearance[field]}
-                    maxLength={9}
-                    onChange={(event) => changeColor(field, event.currentTarget.value)}
-                  />
-                </div>
+        </aside>
+        <dialog
+          ref={canvas}
+          open
+          role={fullscreen ? 'dialog' : 'region'}
+          className="studio-canvas"
+          id={previewID}
+          aria-labelledby={previewID + '-title'}
+          onCancel={(event) => {
+            event.preventDefault();
+            closePreview();
+          }}
+        >
+          <div className="studio-pane__heading">
+            <h3 id={previewID + '-title'} tabIndex={-1}>
+              {fullscreen ? 'Предпросмотр витрины' : 'Холст'}
+            </h3>
+            {!fullscreen && (!left || !right) && (
+              <div className="studio-canvas__pane-buttons">
+                {!left && (
+                  <Button
+                    id={previewID + '-expand-structure'}
+                    variant="ghost"
+                    onClick={() => {
+                      setLeft(true);
+                      focusPaneControl(
+                        previewID + '-collapse-structure',
+                        previewID + '-structure-tab',
+                      );
+                    }}
+                  >
+                    Показать структуру
+                  </Button>
+                )}
+                {!right && (
+                  <Button
+                    id={previewID + '-expand-properties'}
+                    variant="ghost"
+                    onClick={() => {
+                      setRight(true);
+                      focusPaneControl(
+                        previewID + '-collapse-properties',
+                        previewID + '-properties-tab',
+                      );
+                    }}
+                  >
+                    Показать свойства
+                  </Button>
+                )}
               </div>
-            ))}
-            {!paletteValid && <Notice error>Введите HEX-цвет, например #f6f5f1.</Notice>}
-            {paletteValid && palette.adjusted && (
-              <Notice>Для читаемости используется контрастный цвет текста или акцента.</Notice>
+            )}
+            {fullscreen && (
+              <>
+                <div
+                  className="studio-segments"
+                  role="group"
+                  aria-label="Размер полноэкранного предпросмотра"
+                >
+                  <Button
+                    variant="ghost"
+                    aria-pressed={device === 'desktop'}
+                    onClick={() => setDevice('desktop')}
+                  >
+                    Компьютер
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-pressed={device === 'mobile'}
+                    onClick={() => setDevice('mobile')}
+                  >
+                    Телефон
+                  </Button>
+                </div>
+                <Button variant="outline" onClick={closePreview}>
+                  Закрыть предпросмотр
+                </Button>
+              </>
             )}
           </div>
-          {!validConfig && paletteValid && (
-            <Notice>Заполните обязательные фотографии и текст в новых блоках.</Notice>
-          )}
-          <div className="button-row">
-            <Button
-              onClick={() => save(false)}
-              disabled={
-                uploads > 0 ||
-                action.busy ||
-                !validConfig ||
-                conflict ||
-                (!dirty && saved.revision > 0)
-              }
-            >
-              Сохранить черновик
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => save(true)}
-              disabled={
-                uploads > 0 || action.busy || dirty || !saved.revision || isPublished || conflict
-              }
-            >
-              Опубликовать оформление
-            </Button>
-          </div>
-        </fieldset>
-        <section className="brand-builder__preview" id={previewID}>
-          <div className="panel-heading">
-            <h3>Предпросмотр</h3>
-            <div className="button-row" role="group" aria-label="Размер предпросмотра">
-              <Button
-                variant="outline"
-                aria-pressed={device === 'desktop'}
-                onClick={() => setDevice('desktop')}
-              >
-                Компьютер
+          {activeCrop && (
+            <div className="studio-crop-bar">
+              <span>Перетащите фото в рамке. Для точной настройки используйте ползунки.</span>
+              <Button variant="outline" onClick={() => updateCrop(activeCrop, { x: 0.5, y: 0.5 })}>
+                По центру
               </Button>
               <Button
-                variant="outline"
-                aria-pressed={device === 'mobile'}
-                onClick={() => setDevice('mobile')}
+                variant="ghost"
+                onClick={() => {
+                  setCropTarget(undefined);
+                  setPane('properties');
+                }}
               >
-                Телефон
+                Готово
               </Button>
             </div>
-          </div>
-          <PreviewViewport device={device} focus={jump}>
-            <header className="header" aria-label="Шапка витрины">
-              <HeaderWordmark brand={brand} authenticated />
-            </header>
+          )}
+          <PreviewViewport
+            device={device}
+            fullscreen={fullscreen}
+            focus={jump}
+            crop={
+              activeCrop
+                ? {
+                    target: activeCrop,
+                    point: cropPoint,
+                    update: (value) => updateCrop(activeCrop, value),
+                  }
+                : undefined
+            }
+            onSelect={fullscreen ? undefined : (id) => selectBlock(id, 'properties', false)}
+            onEscape={fullscreen ? closePreview : undefined}
+          >
+            {identity ? (
+              <SiteHeader brand={brand} config={config} preview />
+            ) : (
+              <header className="header" aria-label="Шапка витрины">
+                <HeaderWordmark brand={brand} authenticated />
+              </header>
+            )}
             <main>
               <BrandPageRenderer
                 brand={brand}
@@ -564,12 +1024,221 @@ function BrandPageForm({ brand, initial }: { brand: Brand; initial: BrandPageEdi
                 products={products}
                 onPage={setPage}
                 preview={device}
-                selectedID={highlight}
+                selectedID={fullscreen ? undefined : selectedBlock?.id}
               />
             </main>
+            {identity && <SiteFooter storefront config={config} />}
           </PreviewViewport>
-        </section>
+        </dialog>
+        <aside
+          className="studio-pane studio-properties"
+          aria-label={stylePanel ? 'Стиль страницы' : 'Свойства блока'}
+          onFocusCapture={() => rememberFocusedPane(stylePanel ? 'style' : 'properties')}
+        >
+          <div
+            className="studio-inspector__views studio-segments"
+            role="group"
+            aria-label="Режим правой панели"
+          >
+            <Button
+              id={previewID + '-properties-inspector'}
+              data-studio-responsive-focus="properties"
+              variant="ghost"
+              aria-pressed={!stylePanel}
+              onClick={openProperties}
+            >
+              Свойства блока
+            </Button>
+            <Button
+              id={previewID + '-style-inspector'}
+              data-studio-responsive-focus="style"
+              variant="ghost"
+              aria-pressed={stylePanel}
+              onClick={openStyle}
+            >
+              Стиль страницы
+            </Button>
+          </div>
+          <div className="studio-pane__heading">
+            <h3 ref={inspectorTitle} tabIndex={-1}>
+              {stylePanel ? 'Стиль страницы' : definition.label}
+            </h3>
+            <Button
+              variant="ghost"
+              id={previewID + '-collapse-properties'}
+              aria-label="Свернуть свойства"
+              onClick={() => {
+                setRight(false);
+                setPane('canvas');
+                focusPaneControl(previewID + '-expand-properties', previewID + '-properties-tab');
+              }}
+            >
+              −
+            </Button>
+          </div>
+          {stylePanel ? (
+            <div className="studio-inspector">
+              {identity && (
+                <HeaderSettings
+                  value={config.header}
+                  change={(header) => editConfig((current) => ({ ...current, header }))}
+                />
+              )}
+              {identity && (
+                <TypographySettings
+                  value={config.typography}
+                  change={(typography) => editConfig((current) => ({ ...current, typography }))}
+                />
+              )}
+              <div className="brand-builder__palette">
+                <h3>Палитра</h3>
+                <p className="field__hint">Нажмите на образец, чтобы выбрать цвет.</p>
+                {paletteFields.map(([field, label, channel]) => (
+                  <div className="field" key={field}>
+                    <label className="field__label" htmlFor={paletteID + field}>
+                      {label}
+                    </label>
+                    <div className="brand-builder__color">
+                      <input
+                        type="color"
+                        aria-label={`Выбрать цвет «${label}»`}
+                        value={pickerColor(config.appearance[field], palette[channel])}
+                        onChange={(event) => changeColor(field, event.currentTarget.value)}
+                      />
+                      <input
+                        id={paletteID + field}
+                        placeholder="По умолчанию"
+                        value={config.appearance[field]}
+                        maxLength={9}
+                        onChange={(event) => changeColor(field, event.currentTarget.value)}
+                      />
+                    </div>
+                  </div>
+                ))}
+                {!paletteValid && <Notice error>Введите HEX-цвет, например #f6f5f1.</Notice>}
+                {paletteValid && palette.adjusted && (
+                  <Notice>Для читаемости используется контрастный цвет текста или акцента.</Notice>
+                )}
+              </div>
+            </div>
+          ) : (
+            <StudioCropContext.Provider value={startCrop}>
+              <div className="studio-inspector" key={block.id}>
+                <Field label="Позиция блока">
+                  <select
+                    value={config.blocks.indexOf(block)}
+                    disabled={uploads > 0}
+                    onChange={(event) =>
+                      move(
+                        config.blocks.indexOf(block),
+                        Number(event.currentTarget.value),
+                        event.currentTarget,
+                      )
+                    }
+                  >
+                    {config.blocks.map((entry, index) => (
+                      <option key={entry.id} value={index}>
+                        {index + 1}. {brandPageBlocks[entry.type].label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {block.content.source === 'editorial' && (
+                  <Button
+                    variant="outline"
+                    disabled={config.blocks.length >= 20 || uploads > 0}
+                    onClick={() => duplicate(block)}
+                  >
+                    Дублировать блок
+                  </Button>
+                )}
+                {block.type === 'hero' && !identity && (
+                  <Field label={`Композиция блока «${definition.label}»`}>
+                    <select
+                      value={block.layout}
+                      onChange={(e) => changeBlock({ ...block, layout: e.target.value })}
+                    >
+                      {definition.layouts.map((layout) => (
+                        <option key={layout} value={layout}>
+                          {layouts[layout]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {block.type === 'hero' && !identity && (
+                  <HeroSize
+                    block={block}
+                    change={(size) =>
+                      changeBlock(
+                        { ...block, content: { ...block.content, size } },
+                        size ? 2 : undefined,
+                      )
+                    }
+                  />
+                )}
+                {block.type !== 'story' &&
+                  block.content.source !== 'editorial' &&
+                  block.content.source !== 'campaign' && (
+                    <CompositionControls block={block} change={(next) => changeBlock(next, 3)} />
+                  )}
+                {identity && block.campaign && (
+                  <CampaignSettings
+                    block={block}
+                    campaign={block.campaign}
+                    brandID={brand.id}
+                    library={library}
+                    saving={action.busy || writeLimited}
+                    onUploadStart={startUpload}
+                    change={changeBlock}
+                    onUpload={registerMedia}
+                  />
+                )}
+                {identity && block.type === 'products' && (
+                  <CatalogSettings
+                    value={block.catalog}
+                    change={(catalog) => changeBlock({ ...block, catalog })}
+                  />
+                )}
+                {(block.type === 'story' || block.content.source === 'editorial') && (
+                  <EditorialSettings
+                    block={block}
+                    brandID={brand.id}
+                    visualComposition={identity}
+                    library={library}
+                    blockLabel={blockLabel}
+                    onUploadStart={startUpload}
+                    saving={action.busy}
+                    change={changeBlock}
+                    onUpload={registerMedia}
+                  />
+                )}
+
+                {block.type === 'contacts' && (
+                  <p className="field__hint">Ссылки и почта берутся из настроек бренда.</p>
+                )}
+              </div>
+            </StudioCropContext.Provider>
+          )}
+        </aside>
       </div>
+      {insertAt !== undefined && (
+        <BlockLibrary
+          types={addable}
+          positions={config.blocks.map((item) => ({
+            id: item.id,
+            label: item.content.title || brandPageBlocks[item.type].label,
+          }))}
+          selected={selectedBlock.id}
+          position={insertAt}
+          setPosition={setInsertAt}
+          add={addBlock}
+          close={() => {
+            setInsertAt(undefined);
+            requestAnimationFrame(() => libraryButton.current?.focus());
+          }}
+        />
+      )}
     </section>
   );
 }

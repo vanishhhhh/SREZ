@@ -11,6 +11,15 @@ export function assertIsolatedLiveTarget(url: string) {
 }
 const baseURL = process.env.SREZ_E2E_BASE_URL || 'http://localhost:5175';
 assertIsolatedLiveTarget(baseURL);
+const browser = process.env.SREZ_QA_BROWSER || 'chromium';
+if (browser !== 'chromium' && browser !== 'firefox' && browser !== 'webkit') {
+  throw Error('SREZ_QA_BROWSER must be chromium, firefox, or webkit');
+}
+const desktop = {
+  chromium: 'Desktop Chrome',
+  firefox: 'Desktop Firefox',
+  webkit: 'Desktop Safari',
+}[browser];
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -22,8 +31,9 @@ export default defineConfig({
     baseURL,
     actionTimeout: 15000,
     navigationTimeout: 20000,
-    ...devices['Desktop Chrome'],
-    channel: 'chrome',
+    ...devices[desktop],
+    browserName: browser,
+    channel: browser === 'chromium' ? process.env.SREZ_QA_BROWSER_CHANNEL || 'chrome' : undefined,
     headless: true,
     trace: 'off',
     screenshot: 'only-on-failure',

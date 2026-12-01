@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { account, requireMVP, qaOrigin, mvpPassword } from './mvp-fixtures';
+import { account, requireMVP, qaOrigin, mvpPassword, qaProject } from './mvp-fixtures';
 import { resetMessage, verificationMessage } from './verification-fixture';
 
 test.beforeEach(({ baseURL }) => requireMVP(baseURL));
@@ -11,16 +11,16 @@ function fixtureSQL(sql: string) {
       'inspect',
       '--format',
       '{{index .Config.Labels "com.docker.compose.project"}}',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
     ],
     { encoding: 'utf8' },
   );
-  expect(label.stdout.trim()).toBe('srez-mvp-qa');
+  expect(label.stdout.trim()).toBe(qaProject);
   const result = spawnSync(
     'docker',
     [
       'exec',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
       'psql',
       '-U',
       'srez',

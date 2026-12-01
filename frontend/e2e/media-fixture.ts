@@ -1,10 +1,8 @@
 import { deflateSync } from 'node:zlib';
 import type { APIRequestContext } from '@playwright/test';
 import { expect } from '@playwright/test';
-export function fixturePNG(tone = 35): Buffer {
-  const width = 320,
-    height = 400,
-    raw = Buffer.alloc((width * 3 + 1) * height);
+export function fixturePNG(tone = 35, { width, height } = { width: 320, height: 400 }): Buffer {
+  const raw = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
     const offset = y * (width * 3 + 1);
     for (let x = 0; x < width; x++) {
@@ -46,8 +44,9 @@ export async function uploadFixture(
   token: string,
   target: Record<string, unknown>,
   tone = 35,
+  dimensions?: { width: number; height: number },
 ) {
-  const bytes = fixturePNG(tone);
+  const bytes = fixturePNG(tone, dimensions);
   const headers = { Authorization: 'Bearer ' + token };
   const create = await api.post('/api/media/uploads', {
     headers,

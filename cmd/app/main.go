@@ -74,7 +74,7 @@ func main() {
 	if notice := os.Getenv("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE"); notice != "" {
 		version, e := strconv.Atoi(notice)
 		if e != nil || management.LimitBrandPageWrites(version) != nil {
-			log.Fatal("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE must be 1, 2 or 3")
+			log.Fatal("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE must be between 1 and 4")
 		}
 	}
 	h.SetManagement(management)

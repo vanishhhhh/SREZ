@@ -1,3 +1,4 @@
+import { addStudioBlock, openStudioBlockActions, stylePanel } from './studio-fixtures';
 import { expect, test } from '@playwright/test';
 import { account, login, noOverflow, requireMVP, seedCatalog } from './mvp-fixtures';
 import { uploadFixture } from './media-fixture';
@@ -26,17 +27,22 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(studioPath);
-    await expect(page.getByRole('heading', { name: 'Оформление страницы' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Открыть предпросмотр' })).toBeHidden();
     await page.getByRole('combobox', { name: 'Композиция блока «Обложка»' }).selectOption('split');
+    const productsRow = page.locator('[data-editor-block=products]');
+    const contactsRow = page.locator('[data-editor-block=contacts]');
+    await openStudioBlockActions(productsRow);
     const moveProducts = page.getByRole('button', { name: /Переместить блок .*Товары.*выше/ });
     await moveProducts.focus();
     await expect(moveProducts).toBeFocused();
     await page.keyboard.press('Enter');
+    await openStudioBlockActions(contactsRow);
     await page.getByRole('button', { name: /Удалить блок .*Контакты/ }).click();
-    await expect(page.getByRole('button', { name: 'Добавить контакты' })).toBeVisible();
-    await page.getByRole('button', { name: 'Добавить контакты' }).click();
+    await addStudioBlock(page, 'contacts');
+    await openStudioBlockActions(contactsRow);
     await page.getByRole('button', { name: /Удалить блок .*Контакты/ }).click();
+    await stylePanel(page);
     const backgroundPicker = page.getByLabel('Выбрать цвет «Фон»', { exact: true });
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');
     await backgroundPicker.fill('#8a604c');
@@ -54,7 +60,10 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
       'data-brand-block',
       'products',
     );
-    await page.locator('header').getByRole('link', { name: 'Каталог' }).click();
+    await page
+      .getByRole('link', { name: /Studio/ })
+      .first()
+      .click();
     await expect(
       page.getByRole('dialog', { name: 'Остались несохранённые изменения' }),
     ).toBeVisible();
@@ -65,6 +74,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     expect(await getPublic()).not.toHaveProperty('page');
     await page.reload();
+    await stylePanel(page);
     await expect(page.getByRole('textbox', { name: 'Фон', exact: true })).toHaveValue('#151515cf');
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
     await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
