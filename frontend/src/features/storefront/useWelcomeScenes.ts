@@ -2,12 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
-export const welcomeScenes = ['welcome-intro', 'welcome-brands', 'welcome-things'] as const;
-export const guestScenes = ['welcome-intro', 'welcome-discover'] as const;
+export interface WelcomeScene {
+  id: string;
+  label: string;
+}
 
-function sceneForHash(scenes: readonly string[], hash: string) {
+export const welcomeScenes = [
+  { id: 'welcome-intro', label: 'Начало' },
+  { id: 'welcome-brands', label: 'Бренды' },
+  { id: 'welcome-things', label: 'Вещи' },
+] as const;
+export const guestScenes = [
+  { id: 'welcome-intro', label: 'Что такое SREZ' },
+  { id: 'welcome-discover', label: 'Возможности' },
+] as const;
+
+function sceneForHash(scenes: readonly WelcomeScene[], hash: string) {
   const id = hash.slice(1);
-  if (scenes.includes(id)) return id;
+  if (scenes.some((scene) => scene.id === id)) return id;
 
   // Preserve saved links and fragments from the other session state.
   if (scenes === welcomeScenes && (id === 'welcome-discover' || id === 'welcome-character'))
@@ -19,11 +31,11 @@ function sceneForHash(scenes: readonly string[], hash: string) {
     return 'welcome-discover';
 }
 
-export function useWelcomeScenes(scenes: readonly string[]) {
+export function useWelcomeScenes(scenes: readonly WelcomeScene[]) {
   const root = useRef<HTMLDivElement>(null);
   const previousLocation = useRef<{ key: string; hash: string }>(null);
   const scenePosition = useRef<{ section: HTMLElement; top: number; scrollY: number }>(null);
-  const [active, setActive] = useState(scenes[0]);
+  const [active, setActive] = useState(scenes[0].id);
   const { hash, key, pathname, search } = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -46,7 +58,7 @@ export function useWelcomeScenes(scenes: readonly string[]) {
       navigationType === 'POP' && !!previous && (previous.key !== key || previous.hash !== hash);
     const scene =
       sceneForHash(scenes, hash) ||
-      (!hash && historyTraversal && sceneForHash(scenes, previous.hash) ? scenes[0] : undefined);
+      (!hash && historyTraversal && sceneForHash(scenes, previous.hash) ? scenes[0].id : undefined);
     if (!scene) return;
 
     // Run after the shared route effects and browser history restoration.
@@ -60,15 +72,15 @@ export function useWelcomeScenes(scenes: readonly string[]) {
     const container = root.current;
     if (!container) return;
     const nav = container.querySelector('.welcome-nav');
+    if (!nav) return;
     const sections = [...container.querySelectorAll<HTMLElement>('[data-welcome-scene]')];
 
     let frame = 0;
     const updateActive = () => {
       frame = 0;
-      if (!nav) return;
-      // Track the current scene just below the signed-in sticky navigation.
+      // Track the current scene just below the sticky navigation.
       const readingLine = nav.getBoundingClientRect().bottom + 24;
-      let current = scenes[0];
+      let current = scenes[0].id;
       for (const section of sections) {
         if (section.getBoundingClientRect().top > readingLine) break;
         current = section.id;
@@ -76,7 +88,7 @@ export function useWelcomeScenes(scenes: readonly string[]) {
       setActive(current);
     };
     function scheduleUpdate() {
-      if (nav && !frame) frame = requestAnimationFrame(updateActive);
+      if (!frame) frame = requestAnimationFrame(updateActive);
     }
     function onScroll() {
       if (scenePosition.current?.scrollY !== window.scrollY) scenePosition.current = null;

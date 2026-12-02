@@ -35,8 +35,7 @@ export function Layout() {
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
   const home = location.pathname === '/';
-  const guestWelcome = home && auth.status === 'anonymous';
-  const showAppNavigation = !home || auth.status === 'authenticated';
+  const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
   const storefront = useMatches().some((match) => match.handle === 'storefront');
   const [menu, setMenu] = useState(false);
   const [brandHeader, setBrandHeader] = useState<BrandHeader | null>(null);
@@ -71,11 +70,7 @@ export function Layout() {
   }, [location.pathname, showAppNavigation]);
 
   return (
-    <div
-      className={guestWelcome ? 'site-layout site-layout--guest-welcome' : 'site-layout'}
-      id="site-top"
-      tabIndex={-1}
-    >
+    <div className="site-layout" id="site-top" tabIndex={-1}>
       <a
         className="skip-link"
         href="#main"

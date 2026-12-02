@@ -1,30 +1,26 @@
 import type { MouseEvent } from 'react';
-import { welcomeScenes } from './useWelcomeScenes';
-
-const sceneLabels: Record<(typeof welcomeScenes)[number], string> = {
-  'welcome-intro': 'Начало',
-  'welcome-brands': 'Бренды',
-  'welcome-things': 'Вещи',
-};
+import type { WelcomeScene } from './useWelcomeScenes';
 
 export function WelcomeNavigation({
   active,
   selectScene,
+  scenes,
 }: {
   active: string;
   selectScene: (event: MouseEvent<HTMLAnchorElement>, id: string) => void;
+  scenes: readonly WelcomeScene[];
 }) {
   return (
     <nav className="welcome-nav" aria-label="Сцены знакомства с SREZ">
-      {welcomeScenes.map((id, index) => (
+      {scenes.map((scene, index) => (
         <a
-          key={id}
-          href={'#' + id}
-          aria-current={active === id ? 'location' : undefined}
-          onClick={(event) => selectScene(event, id)}
+          key={scene.id}
+          href={'#' + scene.id}
+          aria-current={active === scene.id ? 'location' : undefined}
+          onClick={(event) => selectScene(event, scene.id)}
         >
           <span aria-hidden="true">0{index + 1}</span>
-          {sceneLabels[id]}
+          {scene.label}
         </a>
       ))}
     </nav>

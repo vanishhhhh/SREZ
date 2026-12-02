@@ -54,8 +54,8 @@ function DiscoveryWelcomePage() {
   );
 
   return (
-    <div className="home welcome welcome-member" ref={root}>
-      <WelcomeNavigation active={active} selectScene={selectScene} />
+    <div className="home welcome" ref={root}>
+      <WelcomeNavigation active={active} selectScene={selectScene} scenes={welcomeScenes} />
       <section
         id="welcome-intro"
         className="welcome-scene welcome-intro"
