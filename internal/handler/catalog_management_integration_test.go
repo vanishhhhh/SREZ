@@ -18,7 +18,7 @@ import (
 	"srez/internal/config"
 	"srez/internal/entities"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"srez/migrations"
 )
@@ -63,9 +63,9 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	brands := storage.NewBrands(db)
-	h := New(usecase.NewUsers(storage.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(storage.NewProducts(db), brands))
-	h.SetManagement(usecase.NewManagement(storage.NewManagement(db)))
+	brands := postgresql.NewBrands(db)
+	h := New(usecase.NewUsers(postgresql.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(postgresql.NewProducts(db), brands))
+	h.SetManagement(usecase.NewManagement(postgresql.NewManagement(db)))
 	if e = h.EnableAuth(authWithTestInbox(t, h, db, security.NewPasswords(2), tokens), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 20}); e != nil {
 		t.Fatal(e)
 	}

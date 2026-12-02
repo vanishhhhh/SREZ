@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"srez/internal/config"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/testsupport"
 	"srez/internal/usecase"
 	"strings"
@@ -26,7 +26,7 @@ func TestPostgresHTTPPasswordRecovery(t *testing.T) {
 	if e = inbox.Verify(ctx, v, u.Email()); e != nil {
 		t.Fatal(e)
 	}
-	h := NewWithUsers(usecase.NewUsers(storage.NewUsers(db)))
+	h := NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	if e = h.EnableAuth(auth, tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 100}); e != nil {
 		t.Fatal(e)
 	}
