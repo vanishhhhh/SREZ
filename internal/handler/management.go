@@ -22,35 +22,6 @@ func (h *Handler) managementReady(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Next()
 }
-func (h *Handler) managementRoutes(x *authHTTP) {
-	add := func(method, path string, fn gin.HandlerFunc) {
-		h.router.Handle(method, path, x.bearer, h.managementReady, fn)
-	}
-	add("POST", "/brands", h.createBrand)
-	add("GET", "/me/brands", h.myBrands)
-	add("GET", "/me/brand-invitations", h.myInvitations)
-	// Gin requires identical wildcard names within the GET /brands tree.
-	// These private paths parse :slug as a numeric brand ID.
-	add("GET", "/brands/:slug/manage", h.manageBrand)
-	add("GET", "/brands/:slug/page/manage", h.getBrandPage)
-	add("PUT", "/brands/:id/page/draft", h.saveBrandPage)
-	add("POST", "/brands/:id/page/publish", h.publishBrandPage)
-	add("GET", "/brands/:slug/members", h.members)
-	add("GET", "/brands/:slug/products/manage", h.manageProducts)
-	add("PATCH", "/brands/:id", h.patchBrand)
-	add("POST", "/brands/:id/publish", h.publishBrand)
-	add("POST", "/brands/:id/unpublish", h.unpublishBrand)
-	add("POST", "/brands/:id/invitations", h.invite)
-	add("POST", "/brands/:id/invitations/accept", h.acceptInvitation)
-	add("POST", "/brands/:id/invitations/decline", h.declineInvitation)
-	add("DELETE", "/brands/:id/members/:user_id", h.revoke)
-	add("POST", "/products", h.CreateProduct)
-	add("PATCH", "/products/:id", h.patchProduct)
-	add("POST", "/products/:id/publish", h.publishProduct)
-	add("POST", "/products/:id/hide", h.hideProduct)
-	add("POST", "/products/:id/unpublish", h.unpublishProduct)
-	h.variantRoutes(add)
-}
 func actor(c *gin.Context) int64 { return c.MustGet("auth_user_id").(int64) }
 func resourceID(c *gin.Context) (int64, bool) {
 	value := c.Param("id")

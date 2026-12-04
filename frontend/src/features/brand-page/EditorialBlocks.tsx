@@ -2,11 +2,20 @@ import { EditorialMedia } from './ResponsiveMedia';
 import { useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { CompositionPair } from './Composition';
+import type { PairColumns } from './Composition';
 import type { compositionAttributes } from './Composition';
 import { Button } from '../../components/ui';
 import type { BrandPageBlock, BrandPageImage } from '../../lib/brand-page';
 
-export function EditorialPhoto({ image, preview }: { image: BrandPageImage; preview: boolean }) {
+export function EditorialPhoto({
+  image,
+  preview,
+  index = 0,
+}: {
+  image: BrandPageImage;
+  preview: boolean;
+  index?: number;
+}) {
   const x = image.crop?.x ?? 0.5;
   const y = image.crop?.y ?? 0.5;
   const style = {
@@ -16,7 +25,12 @@ export function EditorialPhoto({ image, preview }: { image: BrandPageImage; prev
     '--mobile-y': (image.mobile_crop?.y ?? y) * 100 + '%',
   } as CSSProperties;
   return (
-    <div className="editorial-photo" data-ratio={image.ratio || undefined} style={style}>
+    <div
+      className="editorial-photo"
+      data-ratio={image.ratio || undefined}
+      style={style}
+      data-studio-photo={preview ? index : undefined}
+    >
       <EditorialMedia
         src={'/media/assets/' + image.media_id + '/content'}
         alt={image.alt || ''}
@@ -38,7 +52,7 @@ export function EditorialBlock({
   const content = block.content;
   const images = content.images ?? [];
   const photos = images.map((image, index) => (
-    <EditorialPhoto key={index} image={image} preview={preview} />
+    <EditorialPhoto key={index} image={image} preview={preview} index={index} />
   ));
   const rail = useRef<HTMLDivElement>(null);
   const title = content.title ? <h2>{content.title}</h2> : null;
@@ -49,6 +63,10 @@ export function EditorialBlock({
     'data-gap': content.gap || undefined,
     'data-align': content.align || undefined,
     'data-columns': content.columns || undefined,
+    'data-photo-columns': block.photo_grid?.columns,
+    'data-photo-mirror': block.photo_grid?.mirror || undefined,
+    'data-photo-align': block.photo_grid?.align,
+    'data-photo-offset': block.photo_grid?.offset,
   };
   function scrollGallery(direction: number) {
     const node = rail.current;
@@ -91,11 +109,7 @@ export function EditorialBlock({
                     ? 'text-first'
                     : 'visual-first'
             }
-            columns={
-              content.columns === 'wide-photo' || content.columns === 'wide-text'
-                ? content.columns
-                : 'equal'
-            }
+            columns={content.columns as PairColumns | undefined}
           />
         </section>
       );
@@ -108,6 +122,7 @@ export function EditorialBlock({
               <Button
                 variant="outline"
                 aria-label="Предыдущие фотографии"
+                data-studio-gallery-step={preview ? -1 : undefined}
                 onClick={() => scrollGallery(-1)}
               >
                 ←
@@ -115,6 +130,7 @@ export function EditorialBlock({
               <Button
                 variant="outline"
                 aria-label="Следующие фотографии"
+                data-studio-gallery-step={preview ? 1 : undefined}
                 onClick={() => scrollGallery(1)}
               >
                 →
@@ -123,6 +139,7 @@ export function EditorialBlock({
           </div>
           <div
             className="brand-editorial__photos"
+            data-studio-gallery={preview || undefined}
             ref={rail}
             tabIndex={0}
             role="region"

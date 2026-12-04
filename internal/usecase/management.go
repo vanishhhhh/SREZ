@@ -122,33 +122,7 @@ func (m *Management) ChangeBrand(ctx context.Context, uid, id int64, p BrandPatc
 		case "unpublish":
 			e = b.Unpublish(now)
 		case "patch":
-			count := 0
-			for _, v := range []struct {
-				value  *string
-				change func(string, time.Time) error
-			}{{p.Name, b.ChangeName}, {p.Slug, b.ChangeSlug}, {p.Description, b.ChangeDescription}, {p.LogoURL, b.ChangeLogo}, {p.BannerURL, b.ChangeBanner}} {
-				if v.value != nil {
-					count++
-					if e = v.change(*v.value, now); e != nil {
-						return e
-					}
-				}
-			}
-			if p.Contacts != nil {
-				count++
-				if e = b.ChangeContacts(*p.Contacts, now); e != nil {
-					return e
-				}
-			}
-			if p.Appearance != nil {
-				count++
-				if e = b.ChangeAppearance(*p.Appearance, now); e != nil {
-					return e
-				}
-			}
-			if count == 0 {
-				return entities.ErrInvalidValue
-			}
+			e = applyBrandPatch(b, p, now)
 		default:
 			return entities.ErrInvalidValue
 		}
@@ -162,6 +136,38 @@ func (m *Management) ChangeBrand(ctx context.Context, uid, id int64, p BrandPatc
 		return nil
 	})
 	return result, e
+}
+
+func applyBrandPatch(b *entities.Brand, p BrandPatch, now time.Time) error {
+	count := 0
+	for _, v := range []struct {
+		value  *string
+		change func(string, time.Time) error
+	}{{p.Name, b.ChangeName}, {p.Slug, b.ChangeSlug}, {p.Description, b.ChangeDescription}, {p.LogoURL, b.ChangeLogo}, {p.BannerURL, b.ChangeBanner}} {
+		if v.value == nil {
+			continue
+		}
+		count++
+		if err := v.change(*v.value, now); err != nil {
+			return err
+		}
+	}
+	if p.Contacts != nil {
+		count++
+		if err := b.ChangeContacts(*p.Contacts, now); err != nil {
+			return err
+		}
+	}
+	if p.Appearance != nil {
+		count++
+		if err := b.ChangeAppearance(*p.Appearance, now); err != nil {
+			return err
+		}
+	}
+	if count == 0 {
+		return entities.ErrInvalidValue
+	}
+	return nil
 }
 func (m *Management) Members(ctx context.Context, uid, id int64) ([]entities.BrandMembership, error) {
 	var result []entities.BrandMembership
@@ -312,39 +318,7 @@ func (m *Management) ChangeProduct(ctx context.Context, uid, id int64, p Product
 		case "unpublish":
 			e = product.Unpublish(now)
 		case "patch":
-			count := 0
-			for _, v := range []struct {
-				value  *string
-				change func(string, time.Time) error
-			}{{p.Name, product.ChangeName}, {p.Description, product.ChangeDescription}} {
-				if v.value != nil {
-					count++
-					if e = v.change(*v.value, now); e != nil {
-						return e
-					}
-				}
-			}
-			if p.PriceKopecks != nil {
-				count++
-				if e = product.ChangePrice(*p.PriceKopecks, now); e != nil {
-					return e
-				}
-			}
-			if p.Category != nil {
-				count++
-				if e = product.ChangeCategory(*p.Category, now); e != nil {
-					return e
-				}
-			}
-			if p.Materials != nil {
-				count++
-				if e = product.ChangeMaterials(*p.Materials, now); e != nil {
-					return e
-				}
-			}
-			if count == 0 {
-				return entities.ErrInvalidValue
-			}
+			e = applyProductPatch(product, p, now)
 		default:
 			return entities.ErrInvalidValue
 		}
@@ -358,4 +332,42 @@ func (m *Management) ChangeProduct(ctx context.Context, uid, id int64, p Product
 		return nil
 	})
 	return result, e
+}
+
+func applyProductPatch(product *entities.Product, p ProductPatch, now time.Time) error {
+	count := 0
+	for _, v := range []struct {
+		value  *string
+		change func(string, time.Time) error
+	}{{p.Name, product.ChangeName}, {p.Description, product.ChangeDescription}} {
+		if v.value == nil {
+			continue
+		}
+		count++
+		if err := v.change(*v.value, now); err != nil {
+			return err
+		}
+	}
+	if p.PriceKopecks != nil {
+		count++
+		if err := product.ChangePrice(*p.PriceKopecks, now); err != nil {
+			return err
+		}
+	}
+	if p.Category != nil {
+		count++
+		if err := product.ChangeCategory(*p.Category, now); err != nil {
+			return err
+		}
+	}
+	if p.Materials != nil {
+		count++
+		if err := product.ChangeMaterials(*p.Materials, now); err != nil {
+			return err
+		}
+	}
+	if count == 0 {
+		return entities.ErrInvalidValue
+	}
+	return nil
 }

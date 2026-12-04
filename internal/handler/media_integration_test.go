@@ -18,13 +18,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"srez/internal/objectstorage"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
+	srezs3 "srez/internal/storage/s3"
 	"srez/internal/usecase"
 )
 
 type mediaS3Recorder struct {
-	*objectstorage.S3
+	*srezs3.S3
 	puts          atomic.Int64
 	failure       bool
 	deleteFailure bool
@@ -70,7 +70,7 @@ func TestPostgresMediaSeaweedFlow(t *testing.T) {
 	}
 	h, db := newPVMHTTP(t)
 	ctx := context.Background()
-	s3, e := objectstorage.New(objectstorage.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "srez-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")})
+	s3, e := srezs3.New(srezs3.Config{Endpoint: endpoint, PublicEndpoint: endpoint, Region: "us-east-1", Bucket: "srez-media", AccessKey: os.Getenv("SREZ_S3_ACCESS_KEY"), SecretKey: os.Getenv("SREZ_S3_SECRET_KEY")})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -78,7 +78,7 @@ func TestPostgresMediaSeaweedFlow(t *testing.T) {
 		t.Fatal(e)
 	}
 	// Positive signing control: prove the same SDK signing/header flow works.
-	proofKey, _ := objectstorage.Key("signature-control")
+	proofKey, _ := srezs3.Key("signature-control")
 	proof, e := s3.Presign(ctx, proofKey, "image/jpeg")
 	if e != nil {
 		t.Fatal(e)
@@ -98,7 +98,7 @@ func TestPostgresMediaSeaweedFlow(t *testing.T) {
 	if e = s3.Delete(ctx, proofKey); e != nil {
 		t.Fatal(e)
 	}
-	retiredKey, _ := objectstorage.Key("staging")
+	retiredKey, _ := srezs3.Key("staging")
 	retired, e := s3.Presign(ctx, retiredKey, "image/jpeg")
 	if e != nil {
 		t.Fatal(e)
@@ -122,7 +122,7 @@ func TestPostgresMediaSeaweedFlow(t *testing.T) {
 		t.Fatal("revoked legacy PUT stored data")
 	}
 	objects := &mediaS3Recorder{S3: s3}
-	media := usecase.NewMedia(storage.NewMedia(db), objects, "srez-media", h.management)
+	media := usecase.NewMedia(postgresql.NewMedia(db), objects, "srez-media", h.management)
 	h.SetMedia(media)
 	owner, ownerID := pvmAccount(t, h, "media_owner")
 	editor, editorID := pvmAccount(t, h, "media_editor")

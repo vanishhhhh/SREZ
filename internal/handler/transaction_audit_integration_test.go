@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 	"srez/internal/devseed"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 )
 
@@ -38,15 +38,15 @@ func httpAuditState(t *testing.T, db *sqlx.DB) string {
 func auditHTTP(t *testing.T) (*Handler, *sqlx.DB, pvmHTTPClient, pvmHTTPClient, int64, int64) {
 	t.Helper()
 	h, db := newPVMHTTP(t)
-	h.SetShopping(usecase.NewShopping(storage.NewShopping(db)))
-	h.SetOrders(usecase.NewOrders(storage.NewOrders(db)))
+	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
+	h.SetOrders(usecase.NewOrders(postgresql.NewOrders(db)))
 	buyer, _ := pvmAccount(t, h, "audit_buyer")
 	other, _ := pvmAccount(t, h, "audit_other")
 	if err := devseed.Apply(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
 	products := pvmDecode[[]productCardResponse](t, buyer.call("GET", "/products", "", 200))
-	detail, err := storage.NewProducts(db).GetPublic(context.Background(), products[0].ID)
+	detail, err := postgresql.NewProducts(db).GetPublic(context.Background(), products[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestPostgresHTTPAuditCancellationOwnershipDeadlineAndReservationReturn(t *t
 	if !strings.Contains(w.Body.String(), "contact support") || before != httpAuditState(t, db) {
 		t.Fatal("expired cancellation mutated data")
 	}
-	if _, err := usecase.NewOrders(storage.NewOrders(db)).Expire(context.Background(), time.Now().UTC(), 100); err != nil {
+	if _, err := usecase.NewOrders(postgresql.NewOrders(db)).Expire(context.Background(), time.Now().UTC(), 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Get(&stockAfter, `SELECT stock FROM product_variants WHERE id=$1`, variant); err != nil {

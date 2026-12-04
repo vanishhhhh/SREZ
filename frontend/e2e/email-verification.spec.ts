@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { verificationMessage } from './verification-fixture';
-import { requireMVP, suffix } from './mvp-fixtures';
+import { requireMVP, suffix, qaProject } from './mvp-fixtures';
 
 test.beforeEach(({ baseURL }) => requireMVP(baseURL));
 const origin = 'http://localhost:5175';
@@ -14,16 +14,16 @@ function isolatedSQL(sql: string) {
       'inspect',
       '--format',
       '{{index .Config.Labels "com.docker.compose.project"}}',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
     ],
     { encoding: 'utf8' },
   );
-  expect(label.stdout.trim()).toBe('srez-mvp-qa');
+  expect(label.stdout.trim()).toBe(qaProject);
   const r = spawnSync(
     'docker',
     [
       'exec',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
       'psql',
       '-U',
       'srez',
@@ -188,13 +188,13 @@ test('email links: cooldown, rotation, expiry, generic resend and concurrent one
 test('SMTP outage keeps the account; restarting isolated Mailpit permits resend', async ({
   request,
 }) => {
-  const name = 'srez-mvp-qa-mailpit-1';
+  const name = `${qaProject}-mailpit-1`;
   const label = spawnSync(
     'docker',
     ['inspect', '--format', '{{index .Config.Labels "com.docker.compose.project"}}', name],
     { encoding: 'utf8' },
   );
-  expect(label.stdout.trim()).toBe('srez-mvp-qa');
+  expect(label.stdout.trim()).toBe(qaProject);
   try {
     expect(spawnSync('docker', ['stop', name], { stdio: 'ignore' }).status).toBe(0);
     const user = await register(request);

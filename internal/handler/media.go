@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,40 +11,37 @@ import (
 )
 
 func (h *Handler) SetMedia(m *usecase.Media) { h.media = m }
-func (h *Handler) mediaRoutes(x *authHTTP) {
-	ready := func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		if h.media == nil {
-			c.AbortWithStatusJSON(503, errorResponse{"media unavailable"})
-			return
-		}
-		c.Next()
+
+func (h *Handler) mediaReady(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	if h.media == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"media unavailable"})
+		return
 	}
-	h.router.POST("/media/uploads", x.bearer, ready, h.createMediaUpload)
-	h.router.PUT("/media/uploads/:id/content", x.bearer, ready, h.uploadMediaContent)
-	h.router.POST("/media/uploads/:id/complete", x.bearer, func(c *gin.Context) { c.JSON(410, errorResponse{"direct S3 uploads are retired"}) })
-	optionalBearer := func(c *gin.Context) {
-		if strings.TrimSpace(c.GetHeader("Authorization")) != "" {
-			x.bearer(c)
-		} else {
-			c.Next()
-		}
-	}
-	h.router.GET("/media/assets/:id/content", optionalBearer, ready, h.readMediaContent)
-	h.router.DELETE("/profile/avatar", x.bearer, ready, func(c *gin.Context) { h.deleteMediaTarget(c, usecase.MediaTarget{Purpose: "user_avatar"}) })
-	h.router.DELETE("/brands/:id/media/:purpose", x.bearer, ready, func(c *gin.Context) {
-		id, ok := resourceID(c)
-		if !ok {
-			return
-		}
-		purpose := c.Param("purpose")
-		if purpose != "brand_logo" && purpose != "brand_banner" {
-			c.JSON(400, errorResponse{"invalid media purpose"})
-			return
-		}
-		h.deleteMediaTarget(c, usecase.MediaTarget{Purpose: purpose, BrandID: id})
-	})
+	c.Next()
 }
+
+func retiredUpload(c *gin.Context) {
+	c.JSON(410, errorResponse{"direct S3 uploads are retired"})
+}
+
+func (h *Handler) deleteAvatar(c *gin.Context) {
+	h.deleteMediaTarget(c, usecase.MediaTarget{Purpose: "user_avatar"})
+}
+
+func (h *Handler) deleteBrandMedia(c *gin.Context) {
+	id, ok := resourceID(c)
+	if !ok {
+		return
+	}
+	purpose := c.Param("purpose")
+	if purpose != "brand_logo" && purpose != "brand_banner" {
+		c.JSON(400, errorResponse{"invalid media purpose"})
+		return
+	}
+	h.deleteMediaTarget(c, usecase.MediaTarget{Purpose: purpose, BrandID: id})
+}
+
 func mediaHTTPError(c *gin.Context, e error) {
 	switch {
 	case errors.Is(e, usecase.ErrMediaFormat):

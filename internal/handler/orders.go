@@ -9,20 +9,13 @@ import (
 )
 
 func (h *Handler) SetOrders(orders *usecase.Orders) { h.orders = orders }
-func (h *Handler) orderRoutes(x *authHTTP) {
-	add := func(method, path string, fn gin.HandlerFunc) {
-		h.router.Handle(method, path, x.bearer, func(c *gin.Context) {
-			if h.orders == nil {
-				c.AbortWithStatusJSON(503, errorResponse{"orders unavailable"})
-				return
-			}
-			c.Next()
-		}, fn)
+
+func (h *Handler) ordersReady(c *gin.Context) {
+	if h.orders == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"orders unavailable"})
+		return
 	}
-	add("POST", "/orders", h.checkout)
-	add("GET", "/orders", h.ordersList)
-	add("GET", "/orders/:id", h.order)
-	add("POST", "/orders/:id/cancel", h.cancelOrder)
+	c.Next()
 }
 
 type orderLineResponse struct {

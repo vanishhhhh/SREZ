@@ -1,7 +1,14 @@
+import {
+  startStudioUpload,
+  finishStudioUpload,
+  stylePanel,
+  propertyPanel,
+  openStudioBlockActions,
+} from './studio-fixtures';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { account, login, requireMVP, seedCatalog } from './mvp-fixtures';
-import { fixturePNG, uploadFixture } from './media-fixture';
+import { uploadFixture } from './media-fixture';
 
 const submit = { name: 'Сохранить черновик', exact: true };
 const publish = { name: 'Опубликовать оформление', exact: true };
@@ -14,15 +21,6 @@ function gate() {
     release = resolve;
   });
   return { waiting, release };
-}
-
-async function choosePhoto(story: Locator, tone: number) {
-  await story.locator('input[type=file]').setInputFiles({
-    name: 'audit-photo.png',
-    mimeType: 'image/png',
-    buffer: fixturePNG(tone),
-  });
-  await story.getByRole('button', { name: 'Загрузить фотографию' }).click();
 }
 
 test('pending uploads gate writes and late save responses preserve local edits', async ({
@@ -42,6 +40,8 @@ test('pending uploads gate writes and late save responses preserve local edits',
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
     const story = page.locator('[data-editor-block="story"]');
     await story.getByRole('button', { name: /Настроить блок/ }).click();
+    const selectStory = () => story.getByRole('button', { name: /Настроить блок/ }).click();
+    const selected = propertyPanel(page).getByRole('button', { name: /^Библиотека фото 1,/ });
     const started = gate(),
       deliver = gate();
     unblock.push(deliver.release);
@@ -56,16 +56,14 @@ test('pending uploads gate writes and late save responses preserve local edits',
       { times: 1 },
     );
 
-    await choosePhoto(story, 50);
+    let picker = await startStudioUpload(page, selected, 50);
     await started.waiting;
     await expect(page.getByRole('button', submit)).toBeDisabled();
     await expect(
-      page.getByText('Дождитесь завершения загрузки фотографий', { exact: false }),
+      page.getByText('Загружаем фотографии. Сохранение станет доступно', { exact: false }),
     ).toBeVisible();
     deliver.release();
-    const selected = story.getByLabel(/Фото 1 из библиотеки/);
-    await expect(selected).toHaveValue(/^[1-9]\d*$/);
-    const imageID = await selected.inputValue();
+    const imageID = String(await finishStudioUpload(picker, selected));
 
     const saved = gate(),
       deliverSave = gate();
@@ -82,11 +80,13 @@ test('pending uploads gate writes and late save responses preserve local edits',
     );
     await page.getByRole('button', submit).click();
     await saved.waiting;
+    await stylePanel(page);
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#abcdef');
     deliverSave.release();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Фон', exact: true })).toHaveValue('#abcdef');
-    await expect(selected).toHaveValue(imageID);
+    await selectStory();
+    await expect(selected).toHaveAttribute('data-current-media-id', imageID);
     await expect(
       page.getByText('Есть несохранённые правки.', { exact: false }).first(),
     ).toBeVisible();
@@ -105,13 +105,15 @@ test('pending uploads gate writes and late save responses preserve local edits',
       },
       { times: 1 },
     );
-    await choosePhoto(story, 55);
+    picker = await startStudioUpload(page, selected, 55);
     await publishBlocked.waiting;
     await expect(page.getByRole('button', publish)).toBeDisabled();
-    await story.getByRole('button', { name: 'Отменить загрузку' }).click();
+    await picker.getByRole('button', { name: 'Отменить загрузку' }).click();
+    await picker.getByRole('button', { name: 'Закрыть', exact: true }).click();
     releaseCancel.release();
     await expect(page.getByRole('button', publish)).toBeEnabled();
-    await expect(selected).toHaveValue(imageID);
+    await selectStory();
+    await expect(selected).toHaveAttribute('data-current-media-id', imageID);
 
     await page.route(
       uploads,
@@ -122,14 +124,13 @@ test('pending uploads gate writes and late save responses preserve local edits',
         }),
       { times: 1 },
     );
-    await choosePhoto(story, 60);
-    await expect(story.getByText('Сервер недоступен', { exact: false })).toBeVisible();
+    picker = await startStudioUpload(page, selected, 60);
+    await expect(picker.getByText('Сервер недоступен', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', publish)).toBeEnabled();
 
-    await choosePhoto(story, 70);
-    await expect(selected).not.toHaveValue(imageID);
+    picker = await startStudioUpload(page, selected, 70);
+    const changed = String(await finishStudioUpload(picker, selected, imageID));
     await expect(page.getByRole('button', submit)).toBeEnabled();
-    const changed = await selected.inputValue();
     await page.getByRole('button', submit).click();
     await expect(page.getByRole('button', publish)).toBeEnabled();
     const state = await (await api.get(path + '/manage', { headers: owner.headers })).json();
@@ -153,13 +154,10 @@ test('pending uploads gate writes and late save responses preserve local edits',
       },
       { times: 1 },
     );
-    await choosePhoto(story, 80);
+    picker = await startStudioUpload(page, selected, 80);
     await beforeSwitch.waiting;
-    await page.getByLabel('Активный бренд').selectOption(String(next.id));
-    await page.getByRole('button', { name: 'Продолжить без сохранения' }).click();
-    await expect(page).toHaveURL(new RegExp('/studio/brands/' + next.id + '$'));
+    await page.goto(`/studio/brands/${next.id}?tab=page`);
     afterSwitch.release();
-    await page.getByRole('tab', { name: 'Оформление страницы' }).click();
     await expect(frame(page).locator('[data-brand-block="story"] .editorial-photo')).toHaveCount(0);
   } finally {
     unblock.forEach((release) => release());
@@ -180,6 +178,7 @@ test('save and publish reconcile committed snapshots after response loss', async
     const endpoint = `/api/brands/${brand.id}/page`;
     await login(page, owner);
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
+    await stylePanel(page);
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#def');
     for (const [operation, button, status] of [
       ['draft', submit, 'Черновик сохранён'],
@@ -218,6 +217,157 @@ test('save and publish reconcile committed snapshots after response loss', async
       (await (await api.get(endpoint + '/manage', { headers: owner.headers })).json())
         .published_revision,
     ).toBe(state.published_revision);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('a late conflict reload cannot apply a fresh revision to older local edits', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const api = await playwright.request.newContext({ baseURL });
+  const started = gate();
+  const deliver = gate();
+  try {
+    const owner = await account(api, 'reload');
+    const { brand } = await seedCatalog(api, owner, 1);
+    const endpoint = `/api/brands/${brand.id}/page`;
+    const headers = owner.headers;
+    const snapshot = async () => await (await api.get(endpoint + '/manage', { headers })).json();
+    const base = await snapshot();
+    await login(page, owner);
+    await page.goto(`/studio/brands/${brand.id}?tab=page`);
+    await stylePanel(page);
+    const background = page.getByRole('textbox', { name: 'Фон', exact: true });
+    await background.fill('#d9d9d9');
+
+    const remoteConfig = {
+      ...base.draft,
+      appearance: { ...base.draft.appearance, text_color: '#251933' },
+    };
+    const remote = await api.put(endpoint + '/draft', {
+      headers,
+      data: { config: remoteConfig, revision: base.revision },
+    });
+    expect(remote.status()).toBe(200);
+    const remoteSnapshot = await snapshot();
+    const save = page.getByRole('button', submit);
+    const reload = page.getByRole('button', { name: 'Загрузить актуальный черновик' });
+    await save.click();
+    await expect(reload).toBeVisible();
+    await page.route(
+      '**' + endpoint + '/manage',
+      async (route) => {
+        const response = await route.fetch();
+        started.release();
+        await deliver.waiting;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await reload.click();
+    await page.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await started.waiting;
+    await background.fill('#ddccee');
+    deliver.release();
+    await expect(
+      page
+        .locator('.studio-workspace__messages')
+        .getByRole('alert')
+        .filter({ hasText: 'Во время загрузки появились новые правки.' }),
+    ).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(background).toHaveValue('#ddccee');
+    expect(await snapshot()).toEqual(remoteSnapshot);
+
+    await reload.click();
+    await page.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await expect(reload).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Текст', exact: true })).toHaveValue('#251933');
+  } finally {
+    deliver.release();
+    await api.dispose();
+  }
+});
+
+test('session expiry keeps local Studio changes in the tab without overwriting a newer revision', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const api = await playwright.request.newContext({ baseURL });
+  try {
+    const owner = await account(api, 'expire');
+    const { brand, headers } = await seedCatalog(api, owner, 1);
+    const endpoint = `/api/brands/${brand.id}/page`;
+    const editorPath = `/studio/brands/${brand.id}?tab=page`;
+    const manage = async () => await (await api.get(endpoint + '/manage', { headers })).json();
+    const draftRoute = '**' + endpoint + '/draft';
+    const refreshRoute = '**/api/auth/refresh';
+    const background = page.getByRole('textbox', { name: 'Фон', exact: true });
+    await login(page, owner);
+    await page.goto(editorPath);
+
+    async function expireDuringSave(local: string) {
+      await stylePanel(page);
+      await background.fill(local);
+      await page.route(draftRoute, (route) =>
+        route.fulfill({ status: 401, json: { error: 'invalid access token' } }),
+      );
+      await page.route(refreshRoute, (route) =>
+        route.fulfill({ status: 401, json: { error: 'invalid credentials' } }),
+      );
+      await page.getByRole('button', submit).click();
+      await expect(page).toHaveURL(/\/login$/);
+      await expect(
+        page.getByText('Сессия завершилась. Войдите снова.', { exact: true }),
+      ).toBeVisible();
+      await page.unroute(draftRoute);
+      await page.unroute(refreshRoute);
+    }
+    async function reauthenticate() {
+      await page.getByLabel('Email или имя пользователя', { exact: true }).fill(owner.username);
+      await page.getByLabel('Пароль', { exact: true }).fill(owner.password);
+      await page.getByRole('button', { name: 'Войти', exact: true }).click();
+      await expect(page).toHaveURL(new URL(editorPath, baseURL).href);
+      await stylePanel(page);
+      await expect(
+        page.getByText('Несохранённые правки восстановлены после повторного входа.'),
+      ).toBeVisible();
+    }
+
+    const initial = await manage();
+    await expireDuringSave('#eceae4');
+    expect(await manage()).toEqual(initial);
+    await reauthenticate();
+    await expect(background).toHaveValue('#eceae4');
+    await page.getByRole('button', submit).click();
+    await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+    const firstSave = await manage();
+    expect(firstSave.draft.appearance.background_color).toBe('#eceae4');
+
+    await expireDuringSave('#e6d5bd');
+    const otherWrite = await api.put(endpoint + '/draft', {
+      headers,
+      data: {
+        revision: firstSave.revision,
+        config: {
+          ...firstSave.draft,
+          appearance: { ...firstSave.draft.appearance, text_color: '#251933' },
+        },
+      },
+    });
+    expect(otherWrite.status()).toBe(200);
+    const remote = await manage();
+    await reauthenticate();
+    await expect(background).toHaveValue('#e6d5bd');
+    await expect(page.getByRole('button', submit)).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Загрузить актуальный черновик' })).toBeVisible();
+    expect(await manage()).toEqual(remote);
   } finally {
     await api.dispose();
   }
@@ -363,9 +513,15 @@ test('preview reproduces published geometry and transfers focus on a phone', asy
           await expect(publicTile.getByRole('button', { name: /в вишлист/ })).toBeEnabled();
           await favorite.click({ force: true });
           await wishlist.click({ force: true });
-          await previewTile.getByRole('link').focus();
-          await page.keyboard.press('Tab');
-          await expect(previewTiles.nth(1).getByRole('link')).toBeFocused();
+          const previewLink = previewTile.locator('a');
+          await expect(previewLink).toHaveAttribute('inert', '');
+          expect(
+            await previewLink.evaluate((link) => {
+              (link as HTMLElement).focus();
+              return link.ownerDocument.activeElement === link;
+            }),
+          ).toBe(false);
+          await expect(publicTile.getByRole('link')).not.toHaveAttribute('inert', '');
           await expect(page.getByRole('dialog')).toHaveCount(0);
         }
         const publishedGeometry = await measure(visitor.locator(selector));
@@ -391,14 +547,16 @@ test('preview reproduces published geometry and transfers focus on a phone', asy
     await page.setViewportSize({ width: 390, height: 844 });
     const first = page.locator('[data-editor-id="visual-3"]');
     const second = page.locator('[data-editor-id="visual-4"]');
+    await openStudioBlockActions(first);
     const trigger = first.getByRole('button', { name: /Открыть блок 6, Фотография/ });
-    await expect(second.getByRole('button', { name: /Открыть блок 7, Фотография/ })).toBeVisible();
+    await expect(second.locator('summary')).toHaveAccessibleName(/Действия: блок 7, Фотография/);
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(preview.locator('[data-block-id="visual-3"]')).toBeFocused();
     await page.screenshot({ path: info.outputPath('preview-390.png') });
     await page.getByRole('button', { name: 'К редактированию' }).click();
     await expect(trigger).toBeFocused();
+    await openStudioBlockActions(first);
     const up = first.getByRole('button', { name: /Переместить блок 6, Фотография.*выше/ });
     await up.focus();
     await page.keyboard.press('Enter');

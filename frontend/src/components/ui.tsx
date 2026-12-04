@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, initials, money, statusName } from '../lib/format';
 import type { ProductCard } from '../lib/types';
@@ -103,6 +103,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   variant?: 'solid' | 'outline' | 'ghost' | 'danger';
 }) {
   return (
@@ -240,22 +241,27 @@ export function Status({ value }: { value: string }) {
     </span>
   );
 }
+export const PreviewMediaContext = createContext(false);
+
 export function Media({
   src,
   alt,
   className = '',
   eager = false,
   authenticated = false,
+  retryKey,
 }: {
   src?: string;
   alt: string;
   className?: string;
   eager?: boolean;
   authenticated?: boolean;
+  retryKey?: number;
 }) {
+  const preview = useContext(PreviewMediaContext);
   const placeholder = useRef<HTMLDivElement>(null);
   const [nearViewport, setNearViewport] = useState(false);
-  const loaded = useImage(src, authenticated, eager || nearViewport, eager);
+  const loaded = useImage(src, authenticated, eager || nearViewport, eager, retryKey);
   useEffect(() => {
     const node = placeholder.current;
     if (!node || eager || nearViewport || !loaded.loading) return;
@@ -291,6 +297,7 @@ export function Media({
       alt={alt}
       className={className}
       eager={eager}
+      preview={preview}
     />
   );
 }
@@ -301,6 +308,7 @@ function MediaFrame({
   alt,
   className,
   eager,
+  preview,
 }: {
   src?: string;
   original?: string;
@@ -308,19 +316,35 @@ function MediaFrame({
   alt: string;
   className: string;
   eager: boolean;
+  preview: boolean;
 }) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const photo = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const image = photo.current;
+    if (!preview || !image) return;
+    // WebKit decodes Blob images in the sandbox but suppresses their DOM events.
+    let active = true;
+    void image.decode().then(
+      () => active && setState('ready'),
+      () => active && setState('error'),
+    );
+    return () => {
+      active = false;
+    };
+  }, [preview, src]);
   return (
     <div className={`media ${className}`} data-media-src={original}>
       {src && state !== 'error' ? (
         <>
           {state === 'loading' && <span className="media__loading skeleton" aria-hidden="true" />}
           <img
+            ref={photo}
             src={src}
             alt={alt}
-            loading={eager ? 'eager' : 'lazy'}
-            onLoad={() => setState('ready')}
-            onError={() => setState('error')}
+            loading={eager || preview ? 'eager' : 'lazy'}
+            onLoad={preview ? undefined : () => setState('ready')}
+            onError={preview ? undefined : () => setState('error')}
             referrerPolicy="no-referrer"
           />
         </>

@@ -395,7 +395,8 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
     frame.locator('header').getByRole('img', { name: 'КОНТУР', exact: true }),
   ).toBeVisible();
   await logoRequest;
-  await expect(page.locator('.header .wordmark')).toBeVisible();
+  await expect(page.locator('.studio-workspace__toolbar .wordmark')).toBeVisible();
+  await expect(page.locator('.site-layout > .header')).toBeHidden();
   await expect(page.locator('.header .brand-wordmark')).toHaveCount(0);
   await expect(frame.locator('main').getByRole('img', { name: /КОНТУР/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Использовать логотип', exact: true })).toHaveCount(
@@ -404,8 +405,9 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
   await page.screenshot({ path: testInfo.outputPath('studio-preview.png'), fullPage: true });
   await page.getByRole('button', { name: 'Телефон', exact: true }).click();
   await expect(frame.locator('header .brand-wordmark')).toHaveCSS('width', '120px');
-  await frame.locator('.brand-wordmark').click();
+  await expect(frame.locator('.brand-wordmark')).toHaveAttribute('inert', '');
   await expect(page).toHaveURL(/\/studio\/brands\/1\?tab=page$/);
+  await page.getByRole('link', { name: 'Вернуться в Studio' }).click();
   await page.getByRole('tab', { name: 'Настройки бренда', exact: true }).click();
   await expect(page.getByLabel('Загрузить логотип', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Удалить логотип', exact: true })).toBeVisible();

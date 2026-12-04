@@ -72,12 +72,15 @@ export function useImage(
   authenticated: boolean,
   visible = true,
   priority = false,
+  retryKey?: number,
 ) {
   const auth = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const resolved = mediaURL(src);
   const managed = !!resolved?.startsWith('/media/assets/');
   const allowed = !authenticated || auth.status === 'authenticated';
-  const key = managed ? `${authenticated ? auth.user?.id || 0 : 'public'}:${resolved}` : '';
+  const key = managed
+    ? `${authenticated ? auth.user?.id || 0 : 'public'}:${resolved}${retryKey ? `:thumbnail-retry-${retryKey}` : ''}`
+    : '';
   const [image, setImage] = useState<{ key: string; url?: string; failed?: boolean } | null>(null);
   useEffect(() => {
     if (!managed || !resolved || !allowed || !visible) return;

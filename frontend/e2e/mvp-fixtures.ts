@@ -5,6 +5,10 @@ type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 import { randomBytes } from 'node:crypto';
 import { fixturePNG, uploadFixture } from './media-fixture';
 import { redactWishlistLinks } from '../scripts/redact-logs';
+export const qaProject = process.env.SREZ_QA_PROJECT || 'srez-mvp-qa';
+if (!/^srez-[a-z0-9]+(?:-[a-z0-9]+)*-qa$/.test(qaProject)) {
+  throw new Error('Expected an isolated SREZ Compose QA project');
+}
 export const qaOrigin = 'http://localhost:5175';
 export const mvpPassword = 'SREZ local MVP test 123';
 export function requireMVP(baseURL?: string) {
