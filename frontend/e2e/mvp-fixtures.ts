@@ -5,6 +5,10 @@ type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 import { randomBytes } from 'node:crypto';
 import { fixturePNG, uploadFixture } from './media-fixture';
 import { redactWishlistLinks } from '../scripts/redact-logs';
+export const qaProject = process.env.SREZ_QA_PROJECT || 'srez-mvp-qa';
+if (!/^srez-[a-z0-9]+(?:-[a-z0-9]+)*-qa$/.test(qaProject)) {
+  throw new Error('Expected an isolated SREZ Compose QA project');
+}
 export const qaOrigin = 'http://localhost:5175';
 export const mvpPassword = 'SREZ local MVP test 123';
 export function requireMVP(baseURL?: string) {
@@ -30,6 +34,8 @@ export async function account(api: APIRequestContext, label = 'test'): Promise<A
       email: username + '@example.test',
       display_name: 'MVP ' + label,
       password: mvpPassword,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
     },
   });
   expect(registered.status()).toBe(201);
@@ -54,6 +60,7 @@ export async function registerInUI(
   await page.getByLabel('Имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(mvpPassword);
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email\/pending$/);
   const { link } = await verificationMessage(api, email);

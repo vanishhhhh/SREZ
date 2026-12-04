@@ -11,6 +11,7 @@ import { FavoriteButton, useBuyer } from '../buyer/Buyer';
 import { buyerStore } from '../buyer/store';
 import { WishlistButton } from '../wishlists/Picker';
 import { DetailSkeleton, Missing } from './shared';
+import { Reviews } from '../reviews/Reviews';
 
 export function ProductPage() {
   const { productId = '' } = useParams();
@@ -273,6 +274,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           )}
         </div>
       </div>
+      <Reviews key={`${p.id}-${auth.status}-${auth.user?.id ?? ''}`} productId={p.id} />
     </div>
   );
 }

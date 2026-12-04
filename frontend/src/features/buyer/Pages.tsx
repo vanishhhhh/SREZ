@@ -17,6 +17,8 @@ import {
 import { useBuyer } from './Buyer';
 import { buyerStore } from './store';
 import { buyerAPI } from './api';
+import { PaymentPanel } from './PaymentPanel';
+import { OrderReviewLink } from './OrderReviewLink';
 import type { CartLine, Order } from './types';
 import { money } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -206,9 +208,7 @@ export function CartPage() {
               <strong>{money(cart.total_kopecks)}</strong>
             </div>
             <p>Сумма рассчитана сервером. Перед оформлением мы обновим цены и доступность.</p>
-            <Notice>
-              Это резерв на 15 минут. Деньги не списываются — настоящая оплата пока не подключена.
-            </Notice>
+            <Notice>После оформления товар резервируется на 15 минут.</Notice>
             {invalid && (
               <Notice error>
                 Резерв недоступен, пока в корзине есть проблемные позиции. Итог включает только
@@ -245,9 +245,12 @@ export function CartPage() {
   );
 }
 export const orderStatus = (status: Order['status']) =>
-  ({ unpaid: 'Неоплаченный резерв', cancelled: 'Резерв отменён', expired: 'Срок резерва истёк' })[
-    status
-  ];
+  ({
+    unpaid: 'Неоплаченный резерв',
+    cancelled: 'Резерв отменён',
+    expired: 'Срок резерва истёк',
+    paid: 'Оплачен в тестовом режиме',
+  })[status];
 export const orderDate = (value: string) =>
   new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
@@ -313,9 +316,7 @@ export function OrdersPage() {
   const now = useOrderClock(!!orders.data?.some((o) => o.status === 'unpaid'), orders.reload);
   return (
     <div className="container page">
-      <PageTitle title="Мои заказы">
-        Здесь можно посмотреть заказы и их статусы. Оплата пока не подключена.
-      </PageTitle>
+      <PageTitle title="Мои заказы">Здесь можно посмотреть заказы и их статусы.</PageTitle>
       {buyer.checkoutUncertain && (
         <Notice>
           Результат последнего оформления был неизвестен. Проверьте новые заказы перед повторным
@@ -372,7 +373,7 @@ export function OrdersPage() {
     </div>
   );
 }
-export function OrderPage() {
+export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }) {
   const { orderId = '' } = useParams();
   const order = useLoad((signal) => buyerAPI.order(orderId, signal), [orderId]);
   const action = useAction();
@@ -415,7 +416,7 @@ export function OrderPage() {
       <div className="cart-layout">
         <section>
           <div className="order-lines">
-            {value.items.map((line) => (
+            {value.items.map((line, index) => (
               <article key={line.product_variant_id}>
                 <div>
                   <h2>{line.product_name}</h2>
@@ -425,6 +426,13 @@ export function OrderPage() {
                   <p>{money(line.unit_price_kopecks)} за штуку</p>
                 </div>
                 <strong>{money(line.subtotal_kopecks)}</strong>
+                {value.items.findIndex((item) => item.product_id === line.product_id) === index && (
+                  <OrderReviewLink
+                    status={value.status}
+                    productId={line.product_id}
+                    productName={line.product_name}
+                  />
+                )}
               </article>
             ))}
           </div>
@@ -440,9 +448,13 @@ export function OrderPage() {
             <span>Итого</span>
             <strong>{money(value.total_kopecks)}</strong>
           </div>
-          <Notice>
-            Деньги не списаны. Это неоплаченный резерв, настоящая оплата пока не подключена.
-          </Notice>
+          <PaymentPanel
+            key={value.id}
+            order={value}
+            returned={paymentReturn}
+            reserveLive={canCancel}
+            reloadOrder={order.reload}
+          />
           <Reservation order={value} now={now} />
           <Notice error>{action.error}</Notice>
           {canCancel && (

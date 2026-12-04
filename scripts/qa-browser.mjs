@@ -11,16 +11,28 @@ const redact = text => text.replace(/((?:\/api)?\/wishlists\/shared\/|\/w\/)[A-Z
   .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-jwt]')
   .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[redacted-secret]')
   .replace(/((?:authorization|set-cookie|cookie):)[^\r\n]*/gi, '$1 [redacted]');
-const env = { ...process.env, CI: '1', SREZ_E2E_BASE_URL: 'http://localhost:5175', SREZ_PUBLIC_E2E_URL: 'http://localhost:5175', SREZ_AUTH_E2E_LIVE: '1', SREZ_PUBLIC_E2E_LIVE: '1', SREZ_BUYER_E2E_LIVE: '1', SREZ_MVP_E2E_LIVE: '1', SREZ_EXPIRY_DB: 'srez-mvp-qa-db-1' };
+const qaProject = process.env.SREZ_QA_PROJECT || 'srez-mvp-qa';
+if (!/^srez-[a-z0-9]+(?:-[a-z0-9]+)*-qa$/.test(qaProject)) throw Error('Expected an isolated SREZ Compose QA project');
+const env = { ...process.env, SREZ_QA_PROJECT: qaProject, CI: '1', SREZ_E2E_BASE_URL: 'http://localhost:5175', SREZ_PUBLIC_E2E_URL: 'http://localhost:5175', SREZ_AUTH_E2E_LIVE: '1', SREZ_PUBLIC_E2E_LIVE: '1', SREZ_BUYER_E2E_LIVE: '1', SREZ_MVP_E2E_LIVE: '1', SREZ_EXPIRY_DB: `${qaProject}-db-1` };
 const cli = resolve(frontend, 'node_modules/@playwright/test/cli.js');
-async function restartQAApp() {
-  const container = 'srez-mvp-qa-app-1';
-  const inspected = spawnSync('docker', ['inspect', '--format', '{{json .Config.Labels}}', container], { encoding: 'utf8', timeout: 10000 });
-  if (inspected.status !== 0) throw Error('Isolated QA app is unavailable; no service was restarted');
-  const labels = JSON.parse(inspected.stdout);
-  if (labels['com.docker.compose.project'] !== 'srez-mvp-qa' || labels['com.docker.compose.service'] !== 'app') {
-    throw Error('QA app identity mismatch; no service was restarted');
+function qaContainer(service, port) {
+  const name = `${qaProject}-${service}-1`;
+  const inspected = spawnSync('docker', ['inspect', name], { encoding: 'utf8', timeout: 10000 });
+  if (inspected.status !== 0) throw Error(`Isolated QA ${service} is unavailable`);
+  const [{ Config: { Labels: labels }, NetworkSettings: { Ports: ports }, State }] = JSON.parse(inspected.stdout);
+  if (labels['com.docker.compose.project'] !== qaProject || labels['com.docker.compose.service'] !== service || !State.Running) {
+    throw Error(`QA ${service} identity mismatch`);
   }
+  if (port && !Object.values(ports).flat().some(binding => binding?.HostIp === '127.0.0.1' && binding.HostPort === port)) {
+    throw Error(`QA ${service} does not own loopback port ${port} in ${qaProject}`);
+  }
+  return name;
+}
+qaContainer('frontend', '5175');
+qaContainer('mailpit', '18025');
+qaContainer('db');
+async function restartQAApp() {
+  const container = qaContainer('app');
   // Each spec gets its own in-memory auth/IP window. Keep the actual limiter,
   // all account/IP quotas in PostgreSQL, sessions, media and volumes intact.
   // A container restart retains its address and avoids recreating DB/services.

@@ -11,7 +11,7 @@ import (
 
 	"srez/internal/config"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/testsupport"
 	"srez/internal/usecase"
 )
@@ -29,15 +29,15 @@ func TestPostgresHTTPEmailVerification(t *testing.T) {
 	old, db := newPVMHTTP(t)
 	_ = old
 	inbox := &testsupport.Inbox{}
-	repo := storage.NewAuth(db)
+	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("verify http jwt"), security.Digest("verify http csrf"), "srez", "api")
 	verification := usecase.NewEmailVerification(repo, inbox, "http://127.0.0.1:8080", security.Digest("verify http ip"), usecase.DefaultVerificationPolicy())
-	h := NewWithUsers(usecase.NewUsers(storage.NewUsers(db)))
+	h := NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	if e := h.EnableAuth(usecase.NewAuth(repo, security.NewPasswords(1), tokens, verification), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 100}); e != nil {
 		t.Fatal(e)
 	}
 	call := pvmHTTPClient{t: t, h: h}
-	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password"}`, 201)
+	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
 	if bytes.Contains(reg.Body.Bytes(), []byte("access_token")) || len(reg.Result().Cookies()) != 0 || !bytes.Contains(reg.Body.Bytes(), []byte(`"email_delivery_status":"sent"`)) {
 		t.Fatal("unexpected registration credentials/status")
 	}
@@ -91,15 +91,15 @@ func TestPostgresHTTPEmailVerification(t *testing.T) {
 }
 func TestPostgresHTTPEmailSMTPFailureKeepsAccount(t *testing.T) {
 	_, db := newPVMHTTP(t)
-	repo := storage.NewAuth(db)
+	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("mail fail jwt"), security.Digest("mail fail csrf"), "srez", "api")
 	v := usecase.NewEmailVerification(repo, failingVerificationMail{}, "http://127.0.0.1:8080", security.Digest("mail fail ip"), usecase.VerificationPolicy{IPMinute: 1, IPHour: 2, AccountHour: 5})
-	h := NewWithUsers(usecase.NewUsers(storage.NewUsers(db)))
+	h := NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	if e := h.EnableAuth(usecase.NewAuth(repo, security.NewPasswords(1), tokens, v), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 100}); e != nil {
 		t.Fatal(e)
 	}
 	c := pvmHTTPClient{t: t, h: h}
-	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123"}`, 201)
+	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
 	if !strings.Contains(r.Body.String(), `"email_delivery_status":"unavailable"`) {
 		t.Fatal("SMTP failure presented as sent")
 	}

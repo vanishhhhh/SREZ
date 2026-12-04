@@ -52,12 +52,23 @@ const list = {
   share_path: null,
   items: [item],
 };
+const shared = {
+  title: list.title,
+  description: '',
+  updated_at: stamp,
+  owner_name: 'Публичное имя',
+  is_owner: false,
+  item_count: 1,
+  items: [{ ...item, reservation: 'available' }],
+};
 afterEach(() => vi.restoreAllMocks());
 describe('wishlist contracts', () => {
   it('accepts an owner tombstone but rejects a public hidden-product leak', () => {
     const hidden = { ...item, product: null, variant: null };
     expect(readWishlist({ ...list, items: [hidden] }).items[0].product).toBeNull();
-    expect(() => readSharedWishlist({ ...list, items: [hidden] })).toThrow();
+    expect(() =>
+      readSharedWishlist({ ...shared, items: [{ ...hidden, reservation: 'available' }] }),
+    ).toThrow();
   });
   it('rejects unsafe or mismatched card, variant and money data', () => {
     for (const invalid of [
@@ -87,13 +98,33 @@ describe('wishlist contracts', () => {
       expect(() => readWishlist({ ...list, visibility: 'public', share_path })).toThrow();
     expect(() => readWishlist({ ...list, share_path: path })).toThrow();
   });
-  it('public reads never attach bearer auth and preserve the DTO', async () => {
-    const request = vi
-      .spyOn(session, 'request')
-      .mockResolvedValue({ title: list.title, description: '', updated_at: stamp, items: [item] });
-    await wishlistAPI.shared('a'.repeat(43));
-    expect(request).toHaveBeenCalledWith('/wishlists/shared/' + 'a'.repeat(43), {
-      signal: undefined,
+  it('shows reservation states only in the public visitor contract', () => {
+    expect(readSharedWishlist(shared).items[0].reservation).toBe('available');
+    const owner = { ...shared, is_owner: true, items: [item] };
+    expect(readSharedWishlist(owner).items[0]).not.toHaveProperty('reservation');
+    expect(() => readSharedWishlist({ ...shared, is_owner: true })).toThrow();
+    expect(() => readSharedWishlist({ ...shared, items: [item] })).toThrow();
+    expect(() => readSharedWishlist({ ...shared, item_count: 2 })).toThrow();
+  });
+  it('uses the viewer session for personalized reads and authenticated writes', async () => {
+    const request = vi.spyOn(session, 'request').mockResolvedValue(shared);
+    const token = 'a'.repeat(43);
+    const url = '/wishlists/shared/' + token;
+    await wishlistAPI.shared(token, false);
+    expect(request).toHaveBeenLastCalledWith(url, { auth: false, signal: undefined });
+    await wishlistAPI.shared(token, true);
+    expect(request).toHaveBeenLastCalledWith(url, { auth: true, signal: undefined });
+    await wishlistAPI.setReservation(token, readSharedWishlist(shared).items[0], true);
+    expect(request).toHaveBeenLastCalledWith(url + '/items/3/reservation', {
+      method: 'PUT',
+      auth: true,
+      body: { product_variant_id: 8 },
+    });
+    await wishlistAPI.setReservation(token, readSharedWishlist(shared).items[0], false);
+    expect(request).toHaveBeenLastCalledWith(url + '/items/3/reservation', {
+      method: 'DELETE',
+      auth: true,
+      body: undefined,
     });
   });
   it('item writes contain IDs only and support clearing a variant', async () => {

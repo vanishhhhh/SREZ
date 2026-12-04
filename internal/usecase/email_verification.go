@@ -29,7 +29,7 @@ type MailSender interface {
 	SendPasswordReset(context.Context, string, string) error
 }
 type EmailVerificationRepository interface {
-	RegisterUnverified(context.Context, entities.User, []byte, []byte, VerificationPolicy) (*entities.User, error)
+	RegisterUnverified(context.Context, entities.User, []byte, []byte, VerificationPolicy, string) (*entities.User, error)
 	RotateVerification(context.Context, string, []byte, []byte, VerificationPolicy) (*entities.User, error)
 	VerifyEmail(context.Context, []byte) error
 }
@@ -77,9 +77,9 @@ func (v *EmailVerification) deliver(ctx context.Context, email, raw string) erro
 	}
 	return nil
 }
-func (v *EmailVerification) register(ctx context.Context, u entities.User, ip string) (*entities.User, error) {
+func (v *EmailVerification) register(ctx context.Context, u entities.User, ip, version string) (*entities.User, error) {
 	raw := security.Random()
-	saved, err := v.repo.RegisterUnverified(ctx, u, security.Digest(raw), v.ipHash(ip), v.policy)
+	saved, err := v.repo.RegisterUnverified(ctx, u, security.Digest(raw), v.ipHash(ip), v.policy, version)
 	if err != nil {
 		return nil, err
 	}

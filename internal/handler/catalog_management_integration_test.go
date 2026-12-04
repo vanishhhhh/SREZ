@@ -18,7 +18,7 @@ import (
 	"srez/internal/config"
 	"srez/internal/entities"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"srez/migrations"
 )
@@ -48,7 +48,7 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	q := u.Query()
-	q.Set("search_path", schema)
+	q.Set("search_path", schema+",public")
 	u.RawQuery = q.Encode()
 	db, e := sqlx.Connect("postgres", u.String())
 	if e != nil {
@@ -63,9 +63,9 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	brands := storage.NewBrands(db)
-	h := New(usecase.NewUsers(storage.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(storage.NewProducts(db), brands))
-	h.SetManagement(usecase.NewManagement(storage.NewManagement(db)))
+	brands := postgresql.NewBrands(db)
+	h := New(usecase.NewUsers(postgresql.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(postgresql.NewProducts(db), brands))
+	h.SetManagement(usecase.NewManagement(postgresql.NewManagement(db)))
 	if e = h.EnableAuth(authWithTestInbox(t, h, db, security.NewPasswords(2), tokens), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 20}); e != nil {
 		t.Fatal(e)
 	}
@@ -102,7 +102,7 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 	}
 	registerLogin := func(name string) (publicUserResponse, usecase.AuthResult, *http.Cookie) {
 		t.Helper()
-		body := fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"cross feature test password"}`, name, name, name)
+		body := fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"cross feature test password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, name, name, name)
 		var user publicUserResponse
 		decode(call("POST", "/auth/register", body, "", "", nil, 201), &user)
 		verifyTestAccount(t, h, name+"@example.com")

@@ -1,0 +1,19 @@
+# Use with compose.integration.yaml and an independent ignored .env.payments-sandbox.
+name: srez-payments-sandbox
+services:
+  app:
+    environment:
+      DATABASE_URL: "postgres://srez:${POSTGRES_PASSWORD:?set sandbox database password}@db:5432/srez_payments_sandbox?sslmode=disable"
+      SREZ_AUTH_LOCAL_COOKIE_SCOPE: sandbox
+      SREZ_PAYMENTS_ENABLED: "${SREZ_PAYMENTS_ENABLED:-false}"
+      SREZ_PAYMENTS_MODE: test
+      SREZ_PAYMENT_PROVIDER: yookassa
+      SREZ_YOOKASSA_SHOP_ID: "${SREZ_YOOKASSA_SHOP_ID:-}"
+      SREZ_YOOKASSA_SECRET_KEY: "${SREZ_YOOKASSA_SECRET_KEY:-}"
+      SREZ_YOOKASSA_RETURN_ORIGIN: "http://localhost:${SREZ_FRONTEND_PORT:-5174}"
+      SREZ_PAYMENT_OPERATOR_TOKEN: "${SREZ_PAYMENT_OPERATOR_TOKEN:-}"
+  db:
+    environment:
+      POSTGRES_DB: srez_payments_sandbox
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U srez -d srez_payments_sandbox"]

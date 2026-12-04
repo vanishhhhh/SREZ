@@ -14,7 +14,7 @@ import (
 	"srez/internal/devseed"
 	"srez/internal/entities"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 )
 
@@ -40,7 +40,7 @@ func wishlistCall(t *testing.T, c pvmHTTPClient, method, path, body string, want
 func TestPostgresHTTPWishlists(t *testing.T) {
 	h, db := newPVMHTTP(t)
 	links, _ := security.NewWishlistLinks(bytes.Repeat([]byte{1}, 32))
-	service := usecase.NewWishlists(storage.NewWishlists(db), links)
+	service := usecase.NewWishlists(postgresql.NewWishlists(db), links)
 	h.SetWishlists(service)
 	owner, _ := pvmAccount(t, h, "wishlist_owner")
 	other, _ := pvmAccount(t, h, "wishlist_other")
@@ -53,8 +53,8 @@ func TestPostgresHTTPWishlists(t *testing.T) {
 	}
 	products := pvmDecode[[]productCardResponse](t, owner.call("GET", "/products", "", 200))
 	p1, p2 := products[0], products[1]
-	d1, _ := storage.NewProducts(db).GetPublic(context.Background(), p1.ID)
-	d2, _ := storage.NewProducts(db).GetPublic(context.Background(), p2.ID)
+	d1, _ := postgresql.NewProducts(db).GetPublic(context.Background(), p1.ID)
+	d2, _ := postgresql.NewProducts(db).GetPublic(context.Background(), p2.ID)
 	v1, v2 := d1.Publication.Variants[0].ID(), d2.Publication.Variants[0].ID()
 	call(guest, "GET", "/wishlists", "", 401)
 	call(guest, "GET", "/wishlists/shared/not-a-valid-token", "", 404)
@@ -110,7 +110,7 @@ func TestPostgresHTTPWishlists(t *testing.T) {
 	if err := json.Unmarshal(public.Body.Bytes(), &fields); err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 4 || fields["title"] == nil || fields["description"] == nil || fields["updated_at"] == nil || fields["items"] == nil {
+	if len(fields) != 7 || fields["title"] == nil || fields["description"] == nil || fields["updated_at"] == nil || fields["items"] == nil || string(fields["owner_name"]) != `"wishlist_owner"` || string(fields["is_owner"]) != "false" || string(fields["item_count"]) != "2" {
 		t.Fatal("public response leaked extra fields")
 	}
 	if public.Header().Get("Cache-Control") != "no-store" || public.Header().Get("Referrer-Policy") != "no-referrer" {
@@ -172,7 +172,7 @@ func TestPostgresHTTPWishlists(t *testing.T) {
 func TestPostgresWishlistConcurrentLimitsAndReorder(t *testing.T) {
 	h, db := newPVMHTTP(t)
 	links, _ := security.NewWishlistLinks(bytes.Repeat([]byte{2}, 32))
-	service := usecase.NewWishlists(storage.NewWishlists(db), links)
+	service := usecase.NewWishlists(postgresql.NewWishlists(db), links)
 	h.SetWishlists(service)
 	_, uid := pvmAccount(t, h, "wishlist_limits")
 	ctx := context.Background()
@@ -253,7 +253,7 @@ func TestPostgresWishlistConcurrentLimitsAndReorder(t *testing.T) {
 func TestPostgresWishlistVariantIntegrityAndDeletion(t *testing.T) {
 	h, db := newPVMHTTP(t)
 	links, _ := security.NewWishlistLinks(bytes.Repeat([]byte{3}, 32))
-	s := usecase.NewWishlists(storage.NewWishlists(db), links)
+	s := usecase.NewWishlists(postgresql.NewWishlists(db), links)
 	h.SetWishlists(s)
 	_, uid := pvmAccount(t, h, "wishlist_fk")
 	ctx := context.Background()
@@ -294,11 +294,11 @@ func TestPostgresWishlistVariantIntegrityAndDeletion(t *testing.T) {
 func TestPostgresWishlistItemLimitIsAtomic(t *testing.T) {
 	h, db := newPVMHTTP(t)
 	links, _ := security.NewWishlistLinks(bytes.Repeat([]byte{4}, 32))
-	s := usecase.NewWishlists(storage.NewWishlists(db), links)
+	s := usecase.NewWishlists(postgresql.NewWishlists(db), links)
 	h.SetWishlists(s)
 	_, uid := pvmAccount(t, h, "wishlist_item_limit")
 	ctx := context.Background()
-	m := usecase.NewManagement(storage.NewManagement(db))
+	m := usecase.NewManagement(postgresql.NewManagement(db))
 	brand, err := m.CreateBrand(ctx, uid, "Limits Brand", "wishlist-limits-brand")
 	if err != nil {
 		t.Fatal(err)

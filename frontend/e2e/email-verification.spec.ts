@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { verificationMessage } from './verification-fixture';
-import { requireMVP, suffix } from './mvp-fixtures';
+import { requireMVP, suffix, qaProject } from './mvp-fixtures';
 
 test.beforeEach(({ baseURL }) => requireMVP(baseURL));
 const origin = 'http://localhost:5175';
@@ -14,16 +14,16 @@ function isolatedSQL(sql: string) {
       'inspect',
       '--format',
       '{{index .Config.Labels "com.docker.compose.project"}}',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
     ],
     { encoding: 'utf8' },
   );
-  expect(label.stdout.trim()).toBe('srez-mvp-qa');
+  expect(label.stdout.trim()).toBe(qaProject);
   const r = spawnSync(
     'docker',
     [
       'exec',
-      'srez-mvp-qa-db-1',
+      `${qaProject}-db-1`,
       'psql',
       '-U',
       'srez',
@@ -45,7 +45,14 @@ async function register(api: APIRequestContext) {
     email = username + '@example.test';
   const r = await api.post('/api/auth/register', {
     headers: { Origin: origin },
-    data: { email, username, display_name: 'Email QA', password },
+    data: {
+      email,
+      username,
+      display_name: 'Email QA',
+      password,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
+    },
   });
   expect(r.status()).toBe(201);
   const body = await r.json();
@@ -65,6 +72,7 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
   await page.getByLabel('Имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email\/pending$/);
   await expect(page.getByRole('heading', { name: 'Проверьте почту.' })).toBeVisible();
@@ -188,13 +196,13 @@ test('email links: cooldown, rotation, expiry, generic resend and concurrent one
 test('SMTP outage keeps the account; restarting isolated Mailpit permits resend', async ({
   request,
 }) => {
-  const name = 'srez-mvp-qa-mailpit-1';
+  const name = `${qaProject}-mailpit-1`;
   const label = spawnSync(
     'docker',
     ['inspect', '--format', '{{index .Config.Labels "com.docker.compose.project"}}', name],
     { encoding: 'utf8' },
   );
-  expect(label.stdout.trim()).toBe('srez-mvp-qa');
+  expect(label.stdout.trim()).toBe(qaProject);
   try {
     expect(spawnSync('docker', ['stop', name], { stdio: 'ignore' }).status).toBe(0);
     const user = await register(request);

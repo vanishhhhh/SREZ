@@ -29,29 +29,6 @@ type authHTTP struct {
 	attempts map[string]attempt
 }
 
-func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Auth) error {
-	if err := h.router.SetTrustedProxies(cfg.Proxies); err != nil {
-		return err
-	}
-	x := &authHTTP{auth: a, tokens: t, cfg: cfg, attempts: map[string]attempt{}}
-	h.router.POST("/auth/register", x.source, x.limit, x.register)
-	h.router.POST("/auth/login", x.source, x.limit, x.login)
-	h.router.POST("/auth/verify-email", x.source, x.limit, x.verifyEmail)
-	h.router.POST("/auth/resend-verification", x.source, x.limit, x.resendVerification)
-	h.router.POST("/auth/forgot-password", x.source, x.limit, x.forgotPassword)
-	h.router.POST("/auth/reset-password", x.source, x.limit, x.resetPassword)
-	h.router.GET("/auth/csrf", x.csrfSource, x.csrf)
-	h.router.POST("/auth/refresh", x.source, x.refresh)
-	h.router.POST("/auth/logout", x.source, x.logout)
-	h.router.GET("/profile", x.bearer, h.profile)
-	h.router.PATCH("/profile", x.bearer, h.patchProfile)
-	h.managementRoutes(x)
-	h.shoppingRoutes(x)
-	h.orderRoutes(x)
-	h.mediaRoutes(x)
-	h.wishlistRoutes(x)
-	return nil
-}
 func (x *authHTTP) source(c *gin.Context) {
 	x.checkSource(c, false)
 }
@@ -154,10 +131,12 @@ func authError(c *gin.Context, err error) {
 }
 func (x *authHTTP) register(c *gin.Context) {
 	var r struct {
-		Email       string `json:"email"`
-		Username    string `json:"username"`
-		DisplayName string `json:"display_name"`
-		Password    string `json:"password"`
+		Email             string `json:"email"`
+		Username          string `json:"username"`
+		DisplayName       string `json:"display_name"`
+		Password          string `json:"password"`
+		AgreementAccepted bool   `json:"agreement_accepted"`
+		AgreementVersion  string `json:"agreement_version"`
 	}
 	if !decodeUserRequest(c, &r) {
 		return
@@ -166,7 +145,7 @@ func (x *authHTTP) register(c *gin.Context) {
 		c.JSON(400, errorResponse{"password must contain at least 8 characters and at most 1024 bytes"})
 		return
 	}
-	u, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP())
+	u, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP(), r.AgreementAccepted, r.AgreementVersion)
 	if e != nil && !(u != nil && errors.Is(e, usecase.ErrMailDelivery)) {
 		authError(c, e)
 		return
@@ -266,6 +245,14 @@ func (x *authHTTP) rotate(c *gin.Context, logout bool) {
 	x.cookie(c, result.Refresh, result.ExpiresAt)
 	c.JSON(200, result)
 }
+func (x *authHTTP) optionalBearer(c *gin.Context) {
+	if strings.TrimSpace(c.GetHeader("Authorization")) == "" {
+		c.Next()
+		return
+	}
+	x.bearer(c)
+}
+
 func (x *authHTTP) bearer(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	parts := strings.Fields(c.GetHeader("Authorization"))

@@ -5,6 +5,7 @@ import "regexp"
 const BrandPageVersion = 1
 const BrandPageEditorialVersion = 2
 const BrandPageCompositionVersion = 3
+const BrandPageVisualIdentityVersion = 4
 const MaxBrandPageRevision = 9007199254740991
 
 type BrandPageBlockType string
@@ -36,14 +37,20 @@ type BrandComposition struct {
 }
 
 type BrandPageBlock struct {
-	Composition *BrandComposition  `json:"composition,omitempty"`
-	ID          string             `json:"id"`
-	Type        BrandPageBlockType `json:"type"`
-	Layout      BrandPageLayout    `json:"layout"`
-	Content     BrandPageContent   `json:"content"`
+	PhotoGrid    *BrandPhotoGrid    `json:"photo_grid,omitempty"`
+	SectionStyle *BrandSectionStyle `json:"section_style,omitempty"`
+	Campaign     *BrandPageCampaign `json:"campaign,omitempty"`
+	Catalog      *BrandPageCatalog  `json:"catalog,omitempty"`
+	Composition  *BrandComposition  `json:"composition,omitempty"`
+	ID           string             `json:"id"`
+	Type         BrandPageBlockType `json:"type"`
+	Layout       BrandPageLayout    `json:"layout"`
+	Content      BrandPageContent   `json:"content"`
 }
 
 type BrandPageConfig struct {
+	Typography    *BrandTypography `json:"typography,omitempty"`
+	Header        *BrandPageHeader `json:"header,omitempty"`
 	SchemaVersion int              `json:"schema_version"`
 	Blocks        []BrandPageBlock `json:"blocks"`
 	Appearance    BrandAppearance  `json:"appearance"`
@@ -62,8 +69,15 @@ func DefaultBrandPage(appearance BrandAppearance) BrandPageConfig {
 var brandPageBlockID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
 func (p BrandPageConfig) Validate() error {
-	if p.SchemaVersion != BrandPageVersion && p.SchemaVersion != BrandPageEditorialVersion && p.SchemaVersion != BrandPageCompositionVersion {
+	if p.SchemaVersion < BrandPageVersion || p.SchemaVersion > BrandPageVisualIdentityVersion {
 		return invalid("page.schema_version")
+	}
+	identity := p.SchemaVersion == BrandPageVisualIdentityVersion
+	if p.Typography != nil && (!identity || !p.Typography.valid()) {
+		return invalid("page.typography")
+	}
+	if p.Header != nil && (!identity || !p.Header.valid()) {
+		return invalid("page.header")
 	}
 	minBlocks, maxBlocks := 3, 4
 	if p.SchemaVersion >= BrandPageEditorialVersion {
@@ -71,6 +85,9 @@ func (p BrandPageConfig) Validate() error {
 	}
 	if p.SchemaVersion == BrandPageCompositionVersion {
 		minBlocks = 2
+	}
+	if identity {
+		minBlocks = 1
 	}
 	if len(p.Blocks) < minBlocks || len(p.Blocks) > maxBlocks {
 		return invalid("page.blocks")
@@ -89,7 +106,7 @@ func (p BrandPageConfig) Validate() error {
 		}
 		ids[block.ID], types[block.Type] = true, true
 	}
-	if !types[BrandPageHero] || !types[BrandPageProducts] || (p.SchemaVersion < BrandPageCompositionVersion && !types[BrandPageStory]) {
+	if (!identity && !types[BrandPageHero]) || !types[BrandPageProducts] || (p.SchemaVersion < BrandPageCompositionVersion && !types[BrandPageStory]) {
 		return invalid("page.required_blocks")
 	}
 	return nil
@@ -111,6 +128,7 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
+	MaxWriteVersion   int              `json:"max_write_version"`
 	MediaIDs          []int64          `json:"media_ids"`
 	Draft             BrandPageConfig  `json:"draft"`
 	Published         *BrandPageConfig `json:"published"`
