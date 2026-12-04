@@ -45,8 +45,8 @@ export function useWelcomeScenes(signedIn: boolean) {
   }, [hash, key, navigation, search, signedIn]);
 
   useEffect(() => {
-    const sections = root.current?.querySelectorAll('[data-welcome-scene]');
-    if (!sections) return;
+    const page = root.current;
+    if (!page) return;
     const resize = new ResizeObserver(() => {
       const saved = position.current;
       // Keep a restored anchor aligned if earlier sections grow on load.
@@ -65,12 +65,30 @@ export function useWelcomeScenes(signedIn: boolean) {
     const onScroll = () => {
       if (position.current?.scrollY !== scrollY) position.current = null;
     };
-    sections.forEach((section) => resize.observe(section));
+    resize.observe(page);
+    page.querySelectorAll('[data-welcome-scene]').forEach((section) => resize.observe(section));
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       resize.disconnect();
       window.removeEventListener('scroll', onScroll);
     };
+  }, []);
+
+  useEffect(() => {
+    const sections = root.current?.querySelectorAll('[data-home-reveal]');
+    if (!sections || typeof IntersectionObserver === 'undefined') return;
+    const reveal = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('home-revealed');
+          reveal.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.04 },
+    );
+    sections.forEach((section) => reveal.observe(section));
+    return () => reveal.disconnect();
   }, []);
 
   return root;

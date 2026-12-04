@@ -25,7 +25,7 @@ test('first buyer: guest catalog to verified account, wishlist and unpaid reserv
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page
-    .locator('#welcome-intro')
+    .locator('#welcome-discover')
     .getByRole('link', { name: 'Открыть каталог', exact: true })
     .click();
   await page.getByRole('button', { name: /^Фильтры/ }).click();
