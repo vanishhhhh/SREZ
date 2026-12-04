@@ -308,6 +308,26 @@ try {
   const bearer = { Authorization: 'Bearer ' + (await loggedIn.json()).access_token };
   await request('/api/profile', 200, { headers: bearer });
   await request('/api/wishlists', 200, { headers: bearer });
+  const createdBrand = await request('/api/brands', 201, {
+    body: { name: 'Volta V4 QA', slug: 'volta-v4-qa' },
+    headers: bearer,
+  });
+  const pagePath = '/api/brands/' + (await createdBrand.json()).id + '/page';
+  const editor = await (await request(pagePath + '/manage', 200, { headers: bearer })).json();
+  check(editor.max_write_version === 4, 'Production Compose must enable brand page V4 writes');
+  const savedPage = await request(pagePath + '/draft', 200, {
+    method: 'PUT',
+    headers: bearer,
+    body: {
+      revision: editor.revision,
+      config: {
+        ...editor.draft,
+        schema_version: 4,
+        blocks: editor.draft.blocks.filter((block) => block.type === 'products'),
+      },
+    },
+  });
+  check((await savedPage.json()).draft.schema_version === 4, 'Brand page V4 draft was not saved');
   const session = { Cookie: cookie.split(';')[0] };
   await request('/api/auth/refresh', 403, { body: {}, headers: session });
   const csrf = async (headers) =>
