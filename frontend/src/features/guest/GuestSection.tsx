@@ -5,77 +5,72 @@ import studioCover from '../storefront/editorial/fashion-cover.webp';
 import studioCoverMobile from '../storefront/editorial/fashion-cover-mobile.webp';
 import './guest-section.css';
 
-const sections = {
+const buyerSections = {
   wishlists: {
     title: 'Вишлисты',
-    description: 'Собирайте вещи в отдельные списки и делитесь ими по ссылке.',
-    register: 'Создать аккаунт',
-    login: 'Войти',
-    benefits: [
-      ['heart', 'Сохраняйте вещи', 'Добавляйте товары в список прямо из каталога.'],
-      ['bookmark', 'Создавайте подборки', 'Разделяйте находки по поводам или планам на покупки.'],
-      [
-        'copy',
-        'Делитесь ссылкой',
-        'Открывайте доступ к выбранному списку и закрывайте его в любой момент.',
-      ],
-    ],
+    description: 'Зарегистрируйтесь или войдите, чтобы пользоваться вишлистами.',
   },
   orders: {
-    title: 'История заказов',
-    description: 'Войдите, чтобы посмотреть свои заказы и проверить, когда истекает резерв.',
-    register: 'Создать аккаунт',
-    login: 'Войти',
-    benefits: [
-      ['bag', 'Ваши заказы', 'Открывайте текущие и завершённые заказы.'],
-      ['check', 'Статус резерва', 'Проверяйте срок действия и отменяйте активный резерв.'],
-      ['bookmark', 'Состав заказа', 'Смотрите стоимость, количество, размеры и цвета вещей.'],
-    ],
+    title: 'Мои заказы',
+    description: 'Зарегистрируйтесь или войдите, чтобы смотреть заказы и сроки резервов.',
   },
-  studio: {
-    title: 'Твой бренд. Твоя студия.',
+  favorites: {
+    title: 'Избранное',
+    description: 'Зарегистрируйтесь или войдите, чтобы сохранять понравившиеся вещи.',
+  },
+  cart: {
+    title: 'Корзина',
     description:
-      'Создавай и развивай свой бренд на SREZ. Управляй каталогом, оформляй карточки товаров и представляй свои коллекции покупателям.',
-    register: 'Начать работу со SREZ',
-    login: 'Войти в аккаунт',
-    benefits: [
-      ['bag', 'Управляй каталогом', 'Создавай и редактируй карточки товаров своего бренда.'],
-      [
-        'image',
-        'Настраивай товары',
-        'Управляй вариантами товаров: размерами, цветами, фотографиями и остатками.',
-      ],
-      [
-        'user',
-        'Развивай свой бренд',
-        'Представляй коллекции и знакомь покупателей со своей продукцией.',
-      ],
-    ],
+      'Зарегистрируйтесь или войдите, чтобы добавлять вещи в корзину и оформлять заказы.',
   },
 };
 
-export function GuestSection({ section }: { section: keyof typeof sections }) {
+const studio = {
+  title: 'Твой бренд. Твоя студия.',
+  description:
+    'Создавай и развивай свой бренд на SREZ. Управляй каталогом, оформляй карточки товаров и представляй свои коллекции покупателям.',
+  benefits: [
+    ['bag', 'Управляй каталогом', 'Создавай и редактируй карточки товаров своего бренда.'],
+    [
+      'image',
+      'Настраивай товары',
+      'Управляй вариантами товаров: размерами, цветами, фотографиями и остатками.',
+    ],
+    [
+      'user',
+      'Развивай свой бренд',
+      'Представляй коллекции и знакомь покупателей со своей продукцией.',
+    ],
+  ],
+};
+
+export function GuestSection({ section }: { section: keyof typeof buyerSections | 'studio' }) {
   const { pathname, search, hash } = useLocation();
   const state = { from: validReturnPath(pathname + search + hash) };
-  const content = sections[section];
+  const isStudio = section === 'studio';
+  const content = isStudio ? studio : buyerSections[section];
   return (
-    <div className={`guest-section guest-section--${section}`}>
+    <div
+      className={
+        isStudio ? 'guest-section guest-section--studio' : 'guest-section guest-section--compact'
+      }
+    >
       <section className="guest-section__hero" aria-labelledby="guest-section-title">
         <div className="container guest-section__inner">
           <div className="guest-section__copy">
-            {section === 'studio' && <p className="guest-section__label">Студия бренда</p>}
+            {isStudio && <p className="guest-section__label">Студия бренда</p>}
             <h1 id="guest-section-title">{content.title}</h1>
             <p className="guest-section__description">{content.description}</p>
             <div className="guest-section__actions">
               <Link className="button button--solid" to="/register" state={state}>
-                {content.register}
+                {isStudio ? 'Начать работу со SREZ' : 'Зарегистрироваться'}
               </Link>
               <Link className="text-link" to="/login" state={state}>
-                {content.login}
+                {isStudio ? 'Войти в аккаунт' : 'Войти'}
               </Link>
             </div>
           </div>
-          {section === 'studio' && (
+          {isStudio && (
             <picture className="guest-section__image">
               <source media="(max-width: 720px)" srcSet={studioCoverMobile} />
               <img src={studioCover} alt="" />
@@ -83,15 +78,17 @@ export function GuestSection({ section }: { section: keyof typeof sections }) {
           )}
         </div>
       </section>
-      <ul className="container guest-section__benefits">
-        {content.benefits.map(([icon, title, description]) => (
-          <li key={title}>
-            <Icon name={icon} size={28} />
-            <h2>{title}</h2>
-            <p>{description}</p>
-          </li>
-        ))}
-      </ul>
+      {isStudio && (
+        <ul className="container guest-section__benefits">
+          {studio.benefits.map(([icon, title, description]) => (
+            <li key={title}>
+              <Icon name={icon} size={28} />
+              <h2>{title}</h2>
+              <p>{description}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

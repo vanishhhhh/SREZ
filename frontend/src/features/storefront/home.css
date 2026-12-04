@@ -191,6 +191,14 @@ html:has(.welcome) {
     padding-left: 0;
   }
 }
+@media (min-width: 851px) and (max-width: 1024px) {
+  .header--guest-home {
+    column-gap: 16px;
+  }
+  .header--guest-home > .main-nav {
+    gap: 16px;
+  }
+}
 @media (max-width: 1080px) {
   .home-arrivals .product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

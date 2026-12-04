@@ -14,7 +14,11 @@ const headerLinks = [
   ['/brands', 'Бренды'],
   ['/wishlists', 'Вишлисты'],
   ['/orders', 'Мои заказы'],
-  ['/studio', 'Студия бренда'],
+];
+const studioLink = ['/studio', 'Студия бренда'];
+const guestShoppingLinks = [
+  ['/favorites', 'Избранное'],
+  ['/cart', 'Корзина'],
 ];
 
 export function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -44,7 +48,13 @@ export function SiteHeader({
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
   const home = !preview && location.pathname === '/';
-  const guestHome = home && auth.status === 'anonymous';
+  const guest = !preview && auth.status === 'anonymous';
+  const guestHome = home && guest;
+  const links = [
+    ...headerLinks,
+    ...(guest ? guestShoppingLinks : []),
+    ...(guestHome ? [] : [studioLink]),
+  ];
   const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
   const navigationID = preview ? 'preview-navigation' : 'main-navigation';
   const style = brandHeaderStyle(config);
@@ -109,10 +119,12 @@ export function SiteHeader({
           <nav
             ref={navigation}
             id={navigationID}
-            className={menu ? 'main-nav main-nav--open' : 'main-nav'}
+            className={['main-nav', menu && 'main-nav--open', guest && 'main-nav--guest']
+              .filter(Boolean)
+              .join(' ')}
             aria-label="Основная навигация"
           >
-            {(guestHome ? headerLinks.slice(0, 2) : headerLinks).map(([path, label]) =>
+            {links.map(([path, label]) =>
               preview ? (
                 <Link
                   key={path}
@@ -153,22 +165,26 @@ export function SiteHeader({
               </>
             ) : (
               <>
-                <Link
-                  className="header-counter"
-                  to="/favorites"
-                  aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
-                >
-                  <Icon name="heart" />
-                  {favorites > 0 && <span>{favorites}</span>}
-                </Link>
-                <Link
-                  className="header-counter"
-                  to="/cart"
-                  aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
-                >
-                  <Icon name="bag" />
-                  {cartCount > 0 && <span>{cartCount}</span>}
-                </Link>
+                {(preview || auth.status === 'authenticated') && (
+                  <>
+                    <Link
+                      className="header-counter"
+                      to="/favorites"
+                      aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
+                    >
+                      <Icon name="heart" />
+                      {favorites > 0 && <span>{favorites}</span>}
+                    </Link>
+                    <Link
+                      className="header-counter"
+                      to="/cart"
+                      aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
+                    >
+                      <Icon name="bag" />
+                      {cartCount > 0 && <span>{cartCount}</span>}
+                    </Link>
+                  </>
+                )}
                 {auth.status === 'authenticated' && auth.user ? (
                   <Link to="/account" className="account-link" aria-label="Мой профиль">
                     <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
