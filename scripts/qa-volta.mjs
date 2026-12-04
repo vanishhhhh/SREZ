@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,7 +190,12 @@ try {
       production.services.app.environment.SREZ_AUTH_LOCAL_HTTP === 'false',
     'Unsafe production config',
   );
+  check(
+    production.services.app.environment.SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE === '3',
+    'Production Compose must default to V3 until the V4 rollout is approved',
+  );
   console.log('Production Compose topology validated');
+  appendFileSync(envFile, 'SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE=4\n');
   cleanup = true;
   run(
     'docker',
@@ -309,7 +314,7 @@ try {
   await request('/api/profile', 200, { headers: bearer });
   await request('/api/wishlists', 200, { headers: bearer });
   const createdBrand = await request('/api/brands', 201, {
-    body: { name: 'Volta V4 QA', slug: 'volta-v4-qa' },
+    body: { name: 'Volta V4 QA', slug: project },
     headers: bearer,
   });
   const pagePath = '/api/brands/' + (await createdBrand.json()).id + '/page';

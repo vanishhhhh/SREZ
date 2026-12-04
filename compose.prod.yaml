@@ -48,7 +48,7 @@ services:
       SREZ_PUBLIC_ORIGIN: https://srez.remz.biz
       SREZ_FRONTEND_BASE_URL: https://srez.remz.biz
       SREZ_AUTH_LOCAL_HTTP: 'false'
-      SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "4"
+      SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "${SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE:-3}"
       SREZ_TRUSTED_PROXIES: ${SREZ_FRONTEND_PROXY_IP:?set the frontend proxy address}
       SREZ_JWT_KEY: ${SREZ_JWT_KEY:?set stable JWT key}
       SREZ_CSRF_KEY: ${SREZ_CSRF_KEY:?set stable CSRF key}
