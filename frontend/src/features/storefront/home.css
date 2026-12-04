@@ -17,6 +17,7 @@ html:has(.welcome) {
   overflow-wrap: anywhere;
 }
 .home-landscape {
+  position: relative;
   background: #a6ad9d;
 }
 .home-landscape img {
@@ -26,13 +27,35 @@ html:has(.welcome) {
   object-fit: cover;
   object-position: center 53%;
 }
-.home-introduction,
+.home-landscape__caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding-block: clamp(56px, 11svh, 108px) clamp(26px, 4.4vw, 62px);
+  color: #f7f5ee;
+  background: linear-gradient(
+    to top,
+    rgb(20 24 16 / 88%),
+    rgb(20 24 16 / 73%) 53%,
+    rgb(20 24 16 / 37%) 80%,
+    transparent
+  );
+}
+.welcome .home-landscape__caption:focus-visible {
+  outline-color: #f7f5ee;
+}
+.home-landscape h1 {
+  max-width: 29ch;
+  margin: 0;
+  font-size: clamp(24px, 3.05vw, 44px);
+  font-weight: 620;
+  letter-spacing: -0.036em;
+  line-height: 1.18;
+}
 .home-account,
 .home-section,
 .home-studio {
   padding-block: var(--home-space);
 }
-.home-introduction__inner,
 .home-section-heading,
 .home-actions {
   display: flex;
@@ -40,16 +63,8 @@ html:has(.welcome) {
   flex-wrap: wrap;
   gap: 14px 28px;
 }
-.home-introduction__inner,
 .home-section-heading {
   justify-content: space-between;
-}
-.home-introduction h1 {
-  font-size: clamp(19px, 2vw, 29px);
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: -0.025em;
-  margin: 0;
 }
 .home-section,
 .home-studio,

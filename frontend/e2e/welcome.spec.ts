@@ -262,11 +262,22 @@ for (const width of [390, 1440, 1920]) {
     await expect(photo).toBeVisible();
     await expect(photo).toHaveCSS('object-fit', 'cover');
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1536);
-    await expect(main.locator('#welcome-intro').getByRole('link')).toHaveCount(0);
-    await expect(main.getByRole('heading', { level: 1, name: guestTitle })).toBeVisible();
-    const catalog = main.getByRole('link', { name: 'Открыть каталог', exact: true });
-    await expect(catalog).toHaveCount(1);
-    await expect(catalog).toHaveAttribute('href', '/catalog');
+    const hero = main.locator('#welcome-intro');
+    await expect(hero.getByRole('link')).toHaveCount(0);
+    const heading = hero.getByRole('heading', { level: 1, name: guestTitle });
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveCSS('font-family', /Manrope/);
+    await expect(hero.locator('#welcome-discover')).toHaveCSS(
+      'background-image',
+      /linear-gradient/,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const imageBox = (await photo.boundingBox())!;
+    const titleBox = (await heading.boundingBox())!;
+    expect(titleBox.y).toBeGreaterThan(imageBox.y + imageBox.height / 2);
+    expect(titleBox.y + titleBox.height).toBeLessThan(imageBox.y + imageBox.height);
+    if (width === 390) expect(titleBox.height).toBeGreaterThan(35);
+    await expect(main.getByRole('link', { name: 'Открыть каталог', exact: true })).toHaveCount(0);
     await expect(main.getByRole('link', { name: 'Весь каталог' })).toHaveAttribute(
       'href',
       '/catalog',
@@ -274,18 +285,12 @@ for (const width of [390, 1440, 1920]) {
     await expect(main.locator('#latest .product-tile')).toHaveCount(6);
     await expect(main.getByRole('region', { name: 'Новые бренды' })).toBeVisible();
     await expect(main.locator('.home-brand-list li')).toHaveCount(5);
-    await expect(main.locator('.welcome > *')).toHaveCount(5);
+    await expect(main.locator('.welcome > *')).toHaveCount(4);
     expect(
       await main
         .locator('.welcome > *')
         .evaluateAll((nodes) => nodes.map((node) => node.id || node.getAttribute('aria-label'))),
-    ).toEqual([
-      'welcome-intro',
-      'welcome-discover',
-      'welcome-things',
-      'welcome-brands',
-      'Вход и регистрация',
-    ]);
+    ).toEqual(['welcome-intro', 'welcome-things', 'welcome-brands', 'Вход и регистрация']);
     const entry = main.getByRole('navigation', { name: 'Вход и регистрация' });
     await expect(entry.getByRole('link', { name: 'Войти' })).toHaveAttribute('href', '/login');
     await expect(entry.getByRole('link', { name: 'Зарегистрироваться' })).toHaveAttribute(
@@ -654,17 +659,17 @@ test('reveals run once and leave contents visible and scroll position native', a
   await page.setViewportSize({ width: 1440, height: 750 });
   await fixtures(page, { signedIn: false, userID: 1 }, 6);
   await page.goto('/');
-  const section = page.locator('#welcome-things');
+  const section = page.locator('#welcome-brands');
+  const heading = section.getByRole('heading', { name: 'Новые бренды' });
+  await expect(heading).toBeVisible();
   await expect(section).not.toHaveClass(/home-revealed/);
   const top = (await section.boundingBox())!.y;
   await page.mouse.move(700, 600);
   await page.mouse.wheel(0, top + 20);
   await expect(section).toHaveClass(/home-revealed/);
-  await expect(section.getByRole('heading', { name: 'Новые поступления' })).toHaveCSS(
-    'opacity',
-    '1',
-  );
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(top);
+  await expect(heading).toBeInViewport();
+  await expect(heading).toHaveCSS('opacity', '1');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await page.keyboard.press('Home');
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(section).toHaveClass(/home-revealed/);
@@ -676,6 +681,7 @@ test.describe('touch landscape browsing', () => {
     test.skip(browserName !== 'chromium', 'Native gesture injection uses Chromium CDP.');
     await fixtures(page, { signedIn: false, userID: 1 }, 6);
     await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: guestTitle })).toBeVisible();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
@@ -690,7 +696,7 @@ test.describe('touch landscape browsing', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(150);
     await expect(page).toHaveURL(/\/$/);
-    await page.getByRole('main').getByRole('link', { name: 'Открыть каталог' }).tap();
+    await page.getByRole('main').getByRole('link', { name: 'Весь каталог' }).tap();
     await expect(page).toHaveURL(/\/catalog$/);
   });
 });
