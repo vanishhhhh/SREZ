@@ -114,8 +114,22 @@ const router = createBrowserRouter(
           <Route path="w/:token" element={<SharedWishlistPage />} />
         </Route>
         <Route path="account" element={protect(<AccountPage />)} />
-        <Route path="favorites" element={protect(<FavoritesPage />)} />
-        <Route path="cart" element={protect(<CartPage />)} />
+        <Route
+          path="favorites"
+          element={
+            <RequireAuth guest={{ path: '/favorites', page: <GuestSection section="favorites" /> }}>
+              <FavoritesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="cart"
+          element={
+            <RequireAuth guest={{ path: '/cart', page: <GuestSection section="cart" /> }}>
+              <CartPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="orders"
           element={

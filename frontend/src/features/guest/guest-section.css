@@ -115,33 +115,30 @@
   }
 }
 
-:is(.guest-section--wishlists, .guest-section--orders) .guest-section__inner {
+.guest-section--compact .guest-section__inner {
   padding-block: clamp(32px, 5vw, 70px);
 }
-:is(.guest-section--wishlists, .guest-section--orders) h1 {
+.guest-section--compact h1 {
   max-width: none;
-  font-size: clamp(34px, 5vw, 72px);
+  font-size: clamp(32px, 4vw, 52px);
   line-height: 1.08;
 }
-:is(.guest-section--wishlists, .guest-section--orders) .guest-section__description {
+.guest-section--compact .guest-section__description {
   margin-top: 16px;
   font-size: clamp(16px, 1.4vw, 20px);
 }
-:is(.guest-section--wishlists, .guest-section--orders) .guest-section__actions {
+.guest-section--compact .guest-section__actions {
   margin-top: 24px;
 }
-:is(.guest-section--wishlists, .guest-section--orders) .guest-section__actions .text-link {
+.guest-section--compact .guest-section__actions .text-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-:is(.guest-section--wishlists, .guest-section--orders) .guest-section__benefits {
-  padding-block: clamp(24px, 4vw, 52px);
-}
 @media (max-width: 440px) {
-  :is(.guest-section--wishlists, .guest-section--orders) .guest-section__actions {
+  .guest-section--compact .guest-section__actions {
     align-items: center;
     flex-direction: row;
     gap: 8px 20px;

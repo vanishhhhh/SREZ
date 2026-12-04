@@ -1951,6 +1951,10 @@ select:disabled {
     display: flex;
     flex-direction: column;
   }
+  .main-nav--guest.main-nav--open {
+    max-height: calc(100dvh - var(--site-header-height));
+    overflow-y: auto;
+  }
   .main-nav > a {
     min-height: 40px;
     font-size: 15px;
