@@ -5,7 +5,7 @@ import type { Profile } from '../../lib/types';
 import { Button, Notice } from '../../components/ui';
 import { useWelcomeScenes } from './useWelcomeScenes';
 import { GuestWelcomePage } from './GuestWelcomePage';
-import { HomeAccount } from './HomeAccount';
+import { HomeAccount, HomeStudio } from './HomeAccount';
 import { HomeDiscovery } from './HomeDiscovery';
 import './home.css';
 
@@ -45,23 +45,19 @@ function Welcome({ user }: { user: Profile | null }) {
     <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
       {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
       <HomeDiscovery />
-      {!user && (
-        <section className="home-section home-account-invite" aria-labelledby="home-invite-title">
-          <div className="container home-editorial-columns">
-            <h2 id="home-invite-title">С аккаунтом</h2>
-            <div>
-              <p>Сохраняйте вещи в избранном, собирайте вишлисты и оформляйте заказы из корзины.</p>
-              <div className="home-actions">
-                <Link className="text-link" to="/login" state={{ from: '/' }}>
-                  Войти
-                </Link>
-                <Link className="text-link" to="/register" state={{ from: '/' }}>
-                  Создать аккаунт
-                </Link>
-              </div>
-            </div>
+      {user ? (
+        <HomeStudio userID={user.id} />
+      ) : (
+        <nav className="home-entry" aria-label="Вход и регистрация" data-home-reveal>
+          <div className="container home-actions home-reveal-content">
+            <Link className="text-link" to="/login" state={{ from: '/' }}>
+              Войти
+            </Link>
+            <Link className="text-link" to="/register" state={{ from: '/' }}>
+              Зарегистрироваться
+            </Link>
           </div>
-        </section>
+        </nav>
       )}
     </div>
   );

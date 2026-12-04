@@ -255,7 +255,10 @@ export const orderDate = (value: string) =>
   new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
   );
-function useOrderClock(active: boolean, reload: () => Promise<void>) {
+export const isActiveReservation = (order: Order, now: number) =>
+  order.status === 'unpaid' && now < Date.parse(order.cancel_before);
+
+export function useOrderClock(active: boolean, reload: () => Promise<void>) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let inFlight = false;
@@ -270,7 +273,9 @@ function useOrderClock(active: boolean, reload: () => Promise<void>) {
     window.addEventListener('focus', refresh);
     window.addEventListener('srez-shopping-updated', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const clock = active ? setInterval(() => setNow(Date.now()), 1000) : undefined;
+    const tick = () => setNow(Date.now());
+    if (active) tick();
+    const clock = active ? setInterval(tick, 1000) : undefined;
     const poll = active ? setInterval(refresh, 5000) : undefined;
     return () => {
       clearInterval(clock);
@@ -403,7 +408,7 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
         <LoadError message={order.error || 'Заказ недоступен.'} retry={order.reload} />
       </div>
     );
-  const canCancel = value.status === 'unpaid' && now < Date.parse(value.cancel_before);
+  const canCancel = isActiveReservation(value, now);
   return (
     <div className="container page">
       <Link className="text-link" to="/orders">
