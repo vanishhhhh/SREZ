@@ -123,14 +123,15 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
             </div>
           ) : (
             <Empty
-              title="Здесь начинается твой бренд"
+              title="У вас пока нет бренда"
               action={
-                <Link className="button button--solid" to="/studio/brands/new">
-                  Создать первый бренд
+                <Link className="button button--outline" to="/studio/invitations">
+                  Приглашения в команду
                 </Link>
               }
             >
-              Придумай имя, добавь вещи и расскажи свою историю.
+              Здесь управляют витриной и товарами бренда. Создайте свой бренд или попросите
+              владельца существующего бренда пригласить вас по имени пользователя.
             </Empty>
           )}
         </>

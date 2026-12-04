@@ -151,38 +151,29 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await login(page, await account(request, 'welcome'));
     await page.goto('/');
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
-    await expect(page.getByRole('heading', { level: 1, name: /Своя/ })).toBeVisible();
-    await expect(page.locator('.welcome-intro img')).toHaveAttribute('fetchpriority', 'high');
-    await expect
-      .poll(() =>
-        page
-          .locator('.welcome-intro img')
-          .evaluate((image: HTMLImageElement) => image.naturalWidth),
-      )
-      .toBeGreaterThan(0);
-    const storefront = page.getByRole('navigation', { name: 'Разделы витрины' });
-    await expect(
-      storefront.getByRole('link', { name: 'Смотреть каталог', exact: true }),
-    ).toHaveAttribute('href', '/catalog');
-    await expect(
-      storefront.getByRole('link', { name: 'Смотреть бренды', exact: true }),
-    ).toHaveAttribute('href', '/brands');
-    await expect(page.locator('#latest .product-tile')).toHaveCount(4);
-    await expect(page.locator('[data-welcome-scene]')).toHaveCount(3);
-    await expect(
-      page.getByRole('heading', { name: 'Новые поступления', exact: true }),
-    ).toBeVisible();
-    const brandCards = page.getByRole('link').and(page.locator('.brand-tile'));
-    await expect(brandCards.first()).toHaveAttribute('href', /^\/brands\//);
+    await expect(page.getByRole('heading', { level: 1, name: /здравствуйте/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Корзина', exact: true })).toBeVisible();
+    await expect(page.locator('#latest .product-tile')).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: 'Новые вещи', exact: true })).toBeVisible();
+    const brandLinks = page.locator('.home-brand-list').getByRole('link');
+    await expect(brandLinks.first()).toHaveAttribute('href', /^\/brands\//);
     const footer = page.getByRole('contentinfo');
     await expect(footer.getByRole('link')).toHaveCount(1);
     await footer.getByRole('link', { name: 'Наверх' }).click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await page
-      .locator('.category-links')
+      .getByRole('navigation', { name: 'Категории новых вещей' })
       .getByRole('link', { name: 'Футболки', exact: true })
       .click();
     await expect(page).toHaveURL(/category=tshirt/);
+    const homeCategory = await request.get('/api/products?category=tshirt&sort=newest&limit=6');
+    expect(homeCategory.status()).toBe(200);
+    const homeItems = await homeCategory.json();
+    await expect(page.locator('#latest .product-tile h3')).toHaveText(
+      homeItems.map((item: { name: string }) => item.name),
+    );
+    await page.getByRole('main').getByRole('link', { name: 'Весь каталог' }).click();
+    await expect(page).toHaveURL(/\/catalog\?category=tshirt$/);
     const categoryResponse = await request.get(
       '/api/products?category=tshirt&sort=newest&limit=12',
     );

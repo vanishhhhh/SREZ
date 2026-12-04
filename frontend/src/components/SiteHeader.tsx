@@ -44,6 +44,7 @@ export function SiteHeader({
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
   const home = !preview && location.pathname === '/';
+  const guestHome = home && auth.status === 'anonymous';
   const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
   const navigationID = preview ? 'preview-navigation' : 'main-navigation';
   const style = brandHeaderStyle(config);
@@ -80,7 +81,9 @@ export function SiteHeader({
   return (
     <header
       ref={header}
-      className={style ? 'header header--brand-identity' : 'header'}
+      className={
+        style ? 'header header--brand-identity' : guestHome ? 'header header--guest-home' : 'header'
+      }
       style={style}
       aria-label={preview ? 'Шапка витрины' : undefined}
       onBlur={(event) => {
@@ -109,7 +112,7 @@ export function SiteHeader({
             className={menu ? 'main-nav main-nav--open' : 'main-nav'}
             aria-label="Основная навигация"
           >
-            {headerLinks.map(([path, label]) =>
+            {(guestHome ? headerLinks.slice(0, 2) : headerLinks).map(([path, label]) =>
               preview ? (
                 <Link
                   key={path}
@@ -135,36 +138,53 @@ export function SiteHeader({
             )}
           </nav>
           <div className="header__right">
-            <Link
-              className="header-counter"
-              to="/favorites"
-              aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
-            >
-              <Icon name="heart" />
-              {favorites > 0 && <span>{favorites}</span>}
-            </Link>
-            <Link
-              className="header-counter"
-              to="/cart"
-              aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
-            >
-              <Icon name="bag" />
-              {cartCount > 0 && <span>{cartCount}</span>}
-            </Link>
-            {auth.status === 'authenticated' && auth.user ? (
-              <Link to="/account" className="account-link" aria-label="Мой профиль">
-                <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
-                <span>{auth.user.username}</span>
-              </Link>
+            {guestHome ? (
+              <>
+                <Link className="home-header-login" to="/login" state={{ from: '/' }}>
+                  Войти
+                </Link>
+                <Link
+                  className="button button--outline home-header-register"
+                  to="/register"
+                  state={{ from: '/' }}
+                >
+                  Создать аккаунт
+                </Link>
+              </>
             ) : (
-              <Link
-                to={auth.status === 'unavailable' ? '/unavailable' : '/login'}
-                className="account-link"
-                aria-label={signInLabel}
-              >
-                <Icon name="user" size={18} />
-                <span>{signInLabel}</span>
-              </Link>
+              <>
+                <Link
+                  className="header-counter"
+                  to="/favorites"
+                  aria-label={favorites ? 'Избранное: ' + favorites : 'Избранное'}
+                >
+                  <Icon name="heart" />
+                  {favorites > 0 && <span>{favorites}</span>}
+                </Link>
+                <Link
+                  className="header-counter"
+                  to="/cart"
+                  aria-label={cartCount ? 'Корзина: ' + cartCount : 'Корзина'}
+                >
+                  <Icon name="bag" />
+                  {cartCount > 0 && <span>{cartCount}</span>}
+                </Link>
+                {auth.status === 'authenticated' && auth.user ? (
+                  <Link to="/account" className="account-link" aria-label="Мой профиль">
+                    <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
+                    <span>{auth.user.username}</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to={auth.status === 'unavailable' ? '/unavailable' : '/login'}
+                    className="account-link"
+                    aria-label={signInLabel}
+                  >
+                    <Icon name="user" size={18} />
+                    <span>{signInLabel}</span>
+                  </Link>
+                )}
+              </>
             )}
             <button
               ref={menuButton}
