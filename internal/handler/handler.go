@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"srez/internal/config"
+	"srez/internal/payments"
 	"srez/internal/security"
 	"srez/internal/usecase"
 )
@@ -19,6 +20,7 @@ type Handler struct {
 	management *usecase.Management
 	shopping   *usecase.Shopping
 	orders     *usecase.Orders
+	payments   *payments.Service
 	media      *usecase.Media
 	wishlists  *usecase.Wishlists
 }
@@ -147,6 +149,9 @@ func (h *Handler) orderRoutes(x *authHTTP) {
 	routes.GET("/orders", h.ordersList)
 	routes.GET("/orders/:id", h.order)
 	routes.POST("/orders/:id/cancel", h.cancelOrder)
+	routes.GET("/orders/:id/payment", h.paymentView)
+	routes.POST("/orders/:id/payment", func(c *gin.Context) { h.paymentMutation(c, false) })
+	routes.POST("/orders/:id/payment/cancel", func(c *gin.Context) { h.paymentMutation(c, true) })
 }
 
 func (h *Handler) mediaRoutes(x *authHTTP) {

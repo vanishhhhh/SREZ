@@ -37,11 +37,21 @@ export interface OrderLine {
 }
 export interface Order {
   id: number;
-  status: 'unpaid' | 'cancelled' | 'expired';
+  status: 'unpaid' | 'cancelled' | 'expired' | 'paid';
   total_kopecks: number;
   created_at: string;
   cancel_before: string;
   cancelled_at: string | null;
   expired_at: string | null;
   items: OrderLine[];
+}
+export interface OrderPayment {
+  enabled: boolean;
+  test: boolean;
+  can_pay: boolean;
+  status: string;
+  confirmation_url?: string;
+  refunded_kopecks: number;
+  refund_pending: boolean;
+  refund_failed: boolean;
 }

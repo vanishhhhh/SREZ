@@ -113,8 +113,9 @@ func (s *Shopping) WithinCart(ctx context.Context, uid int64, fn func(usecase.Ca
 }
 
 type cartTx struct {
-	tx     *sqlx.Tx
-	userID int64
+	paymentSandbox bool
+	tx             *sqlx.Tx
+	userID         int64
 }
 
 var _ usecase.CartTx = (*cartTx)(nil)

@@ -1,7 +1,7 @@
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
 import { readProductCard } from '../../lib/public-data';
-import type { Cart, Favorite, Order } from './types';
+import type { Cart, Favorite, Order, OrderPayment } from './types';
 const obj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown, min = 0): v is number =>
@@ -64,7 +64,7 @@ export function readOrder(v: unknown): Order {
   ensure(
     obj(v) &&
       num(v.id, 1) &&
-      ['unpaid', 'cancelled', 'expired'].includes(String(v.status)) &&
+      ['unpaid', 'cancelled', 'expired', 'paid'].includes(String(v.status)) &&
       num(v.total_kopecks) &&
       date(v.created_at) &&
       date(v.cancel_before) &&
@@ -93,11 +93,44 @@ export function readOrder(v: unknown): Order {
   ensure(total === v.total_kopecks);
   return v as unknown as Order;
 }
+export function readPayment(v: unknown): OrderPayment {
+  ensure(
+    obj(v) &&
+      typeof v.enabled === 'boolean' &&
+      typeof v.test === 'boolean' &&
+      typeof v.can_pay === 'boolean' &&
+      typeof v.status === 'string' &&
+      typeof v.refund_pending === 'boolean' &&
+      typeof v.refund_failed === 'boolean' &&
+      num(v.refunded_kopecks),
+  );
+  ensure(!v.enabled || v.test);
+  if (v.confirmation_url !== undefined) {
+    ensure(typeof v.confirmation_url === 'string');
+    let url: URL;
+    try {
+      url = new URL(v.confirmation_url);
+    } catch {
+      throw new ApiError(502, 'invalid response');
+    }
+    ensure(
+      url.protocol === 'https:' &&
+        !url.port &&
+        !url.username &&
+        !url.password &&
+        ['yoomoney.ru', 'yookassa.ru', 'checkout.yookassa.ru'].includes(url.hostname),
+    );
+  }
+  return v as unknown as OrderPayment;
+}
 const get = <T>(path: string, read: (v: unknown) => T, signal?: AbortSignal) =>
   session.request<unknown>(path, { auth: true, signal }).then(read);
 const write = <T>(path: string, method: string, body: unknown, read: (v: unknown) => T) =>
   session.request<unknown>(path, { auth: true, method, body }).then(read);
 export const buyerAPI = {
+  payment: (id: number, signal?: AbortSignal) =>
+    get('/orders/' + id + '/payment', readPayment, signal),
+  pay: (id: number) => write('/orders/' + id + '/payment', 'POST', {}, readPayment),
   favorites: (signal?: AbortSignal) => get('/favorites', readFavorites, signal),
   favorite: (id: number, add: boolean) =>
     session.request<void>(`/favorites/${id}`, { method: add ? 'POST' : 'DELETE', auth: true }),

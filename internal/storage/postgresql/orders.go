@@ -12,15 +12,23 @@ import (
 	"srez/internal/usecase"
 )
 
-type Orders struct{ db *sqlx.DB }
+type Orders struct {
+	db      *sqlx.DB
+	sandbox bool
+}
 
-func NewOrders(db *sqlx.DB) *Orders { return &Orders{db} }
+func NewOrders(db *sqlx.DB) *Orders        { return &Orders{db: db} }
+func NewSandboxOrders(db *sqlx.DB) *Orders { return &Orders{db: db, sandbox: true} }
 
 var _ usecase.OrderRepository = (*Orders)(nil)
 var _ usecase.CheckoutTx = (*cartTx)(nil)
 
 func (s *Orders) WithinCheckout(ctx context.Context, uid int64, fn func(usecase.CheckoutTx) error) error {
-	return NewShopping(s.db).WithinCart(ctx, uid, func(tx usecase.CartTx) error { return fn(tx.(*cartTx)) })
+	return NewShopping(s.db).WithinCart(ctx, uid, func(tx usecase.CartTx) error {
+		cart := tx.(*cartTx)
+		cart.paymentSandbox = s.sandbox
+		return fn(cart)
+	})
 }
 
 // Lock all brands before any product/cart rows. Management locks just one brand;
@@ -64,7 +72,7 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	}
 	state := order.State()
 	var saved orderRow
-	if err := t.tx.GetContext(ctx, &saved, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before) VALUES($1,'unpaid',$2,$3,$4) RETURNING id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at`, t.userID, order.TotalKopecks(), order.CreatedAt(), order.CancelBefore()); err != nil {
+	if err := t.tx.GetContext(ctx, &saved, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox) VALUES($1,'unpaid',$2,$3,$4,$5) RETURNING id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at`, t.userID, order.TotalKopecks(), order.CreatedAt(), order.CancelBefore(), t.paymentSandbox); err != nil {
 		return nil, err
 	}
 	state.ID, state.CreatedAt, state.CancelBefore = saved.ID, saved.CreatedAt, saved.CancelBefore
@@ -119,6 +127,7 @@ type orderRow struct {
 	CreatedAt    time.Time  `db:"created_at"`
 	CancelBefore time.Time  `db:"cancel_before"`
 	CancelledAt  *time.Time `db:"cancelled_at"`
+	PaidAt       *time.Time `db:"paid_at"`
 	ExpiredAt    *time.Time `db:"expired_at"`
 }
 
@@ -129,7 +138,7 @@ func (s *Orders) readOrders(ctx context.Context, uid, id int64) ([]entities.Orde
 	}
 	defer tx.Rollback()
 	var rows []orderRow
-	if err = tx.SelectContext(ctx, &rows, `SELECT id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at FROM orders
+	if err = tx.SelectContext(ctx, &rows, `SELECT id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at FROM orders
  WHERE user_id=$1 AND ($2::bigint=0 OR id=$2) ORDER BY id DESC`, uid, id); err != nil {
 		return nil, err
 	}
@@ -146,7 +155,7 @@ func (s *Orders) readOrders(ctx context.Context, uid, id int64) ([]entities.Orde
 	}
 
 	for _, row := range rows {
-		order, err := entities.RestoreOrder(entities.OrderState{ID: row.ID, UserID: row.UserID, Status: row.Status, TotalKopecks: row.TotalKopecks, CreatedAt: row.CreatedAt, CancelBefore: row.CancelBefore, CancelledAt: row.CancelledAt, ExpiredAt: row.ExpiredAt, Lines: byOrder[row.ID]})
+		order, err := entities.RestoreOrder(entities.OrderState{ID: row.ID, UserID: row.UserID, Status: row.Status, TotalKopecks: row.TotalKopecks, CreatedAt: row.CreatedAt, CancelBefore: row.CancelBefore, CancelledAt: row.CancelledAt, ExpiredAt: row.ExpiredAt, PaidAt: row.PaidAt, Lines: byOrder[row.ID]})
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +204,7 @@ func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64]
 }
 
 // Reservation release follows catalog -> owned order -> reservations.
-// A future payment path must coordinate with the same order/hold locks.
+// The payment path takes the order and hold locks without changing catalog stock.
 func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entities.Order) error) (*entities.Order, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -206,7 +215,7 @@ func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entiti
 		return nil, err
 	}
 	var row orderRow
-	err = tx.GetContext(ctx, &row, `SELECT id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, uid)
+	err = tx.GetContext(ctx, &row, `SELECT id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, usecase.ErrResourceHidden
 	}
@@ -217,7 +226,7 @@ func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entiti
 	if err != nil {
 		return nil, err
 	}
-	order, err := entities.RestoreOrder(entities.OrderState{ID: row.ID, UserID: row.UserID, Status: row.Status, TotalKopecks: row.TotalKopecks, CreatedAt: row.CreatedAt, CancelBefore: row.CancelBefore, CancelledAt: row.CancelledAt, ExpiredAt: row.ExpiredAt, Lines: lines[id]})
+	order, err := entities.RestoreOrder(entities.OrderState{ID: row.ID, UserID: row.UserID, Status: row.Status, TotalKopecks: row.TotalKopecks, CreatedAt: row.CreatedAt, CancelBefore: row.CancelBefore, CancelledAt: row.CancelledAt, ExpiredAt: row.ExpiredAt, PaidAt: row.PaidAt, Lines: lines[id]})
 	if err != nil {
 		return nil, err
 	}
