@@ -89,6 +89,7 @@ export const HeroSize = ({
 );
 
 type Props = {
+  spacingFallback?: string;
   block: BrandPageBlock;
   brandID: number;
   blockLabel: string;
@@ -102,6 +103,7 @@ type Props = {
 
 export function EditorialSettings({
   block,
+  spacingFallback,
   brandID,
   blockLabel,
   visualComposition,
@@ -252,7 +254,11 @@ export function EditorialSettings({
           change={(section_style) => change({ ...block, section_style })}
         />
       )}
-      <CompositionControls block={block} change={(next) => change(next, 3)} />
+      <CompositionControls
+        block={block}
+        change={(next) => change(next, 3)}
+        spacingFallback={spacingFallback}
+      />
       {brandStory && max > 0 && (
         <p className="field__hint">Без выбранного фото отображается только текст истории.</p>
       )}

@@ -238,12 +238,44 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
       expect(await assertFrameIntact()).toBe(true);
     }
 
-    const position = await select('feature');
+    for (const [source, target, targetWidth] of [
+      ['Компьютер', 'Телефон', 390],
+      ['Телефон', 'Компьютер', 1440],
+    ] as const) {
+      await page.getByRole('button', { name: source, exact: true }).click();
+      const before = await select('contacts');
+      const switcher = page.getByRole('button', { name: target, exact: true });
+      await switcher.focus();
+      await switcher.press('Enter');
+      await expect(iframe).toHaveCSS('width', targetWidth + 'px');
+      await expect
+        .poll(async () => (await canvasState(iframe, 'contacts')).visible)
+        .toBeGreaterThan(24);
+      const after = await canvasState(iframe, 'contacts');
+      expect(after.marked).toBe(true);
+      expect(after.outerY).toBe(before.outerY);
+      await expect(switcher).toBeFocused();
+      expect(await assertFrameIntact()).toBe(true);
+    }
+
+    await select('contacts');
+    await page.setViewportSize({ width: 1440, height: 720 });
+    await expect
+      .poll(async () => (await canvasState(iframe, 'contacts')).visible)
+      .toBeGreaterThan(24);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await select('feature');
+    const scrollRegion = page.getByRole('region', { name: 'Прокрутка холста' });
+    await scrollRegion.focus();
+    await scrollRegion.press('End');
+    const freeScroll = await canvasState(iframe, 'feature');
+    expect(freeScroll.visible).toBe(0);
     await stylePanel(page);
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#e3dace');
-    expect(Math.abs((await canvasState(iframe, 'feature')).innerY - position.innerY)).toBeLessThan(
-      5,
-    );
+    expect(
+      Math.abs((await canvasState(iframe, 'feature')).innerY - freeScroll.innerY),
+    ).toBeLessThan(5);
     await page.getByRole('button', { name: 'На весь экран', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: previewTitle, exact: true });
     await expect(dialog).toBeVisible();

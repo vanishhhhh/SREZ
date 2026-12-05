@@ -1,14 +1,22 @@
+import type { resolveBlockStyle } from '../../lib/brand-global-style';
 import type { ReactNode } from 'react';
 import { photoTextColumns } from '../../lib/brand-page';
 import type { BrandPageBlock } from '../../lib/brand-page';
 import type { CSSProperties } from 'react';
 
-export function compositionAttributes(block: BrandPageBlock, selectedID?: string) {
+export function compositionAttributes(
+  block: BrandPageBlock,
+  selectedID?: string,
+  style?: ReturnType<typeof resolveBlockStyle>,
+) {
   return {
     'data-block-id': block.id,
     'data-brand-block': block.type,
     'data-layout': block.layout,
-    'data-spacing': block.composition?.spacing,
+    'data-spacing': style?.spacing || block.composition?.spacing,
+    'data-mobile-spacing': style?.mobileSpacing,
+    'data-button-style': style?.button,
+    'data-mobile-button-style': style?.mobileButton,
     'data-vertical': block.composition?.vertical,
     'data-text-width': block.composition?.text_width,
     'data-align': block.content.align || undefined,

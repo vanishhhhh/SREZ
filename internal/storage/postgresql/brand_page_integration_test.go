@@ -122,3 +122,65 @@ func TestPostgresBrandPageRevisionAndMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPostgresBrandPageV5RolloutAndRevision(t *testing.T) {
+	f := newPVMFixture(t, true)
+	ctx := t.Context()
+	editor := managedUser(t, usecase.NewUsers(postgresql.NewUsers(f.db)), "style_editor")
+	_, err := f.m.Invite(ctx, f.owner, f.brand, "style_editor")
+	pvmCheck(t, err)
+	_, err = f.m.Invitation(ctx, editor, f.brand, true)
+	pvmCheck(t, err)
+	pvmCheck(t, f.m.LimitBrandPageWrites(4))
+	legacy := entities.DefaultBrandPage(entities.BrandAppearance{BackgroundColor: "#f6f5f1"})
+	legacy.SchemaVersion = 4
+	legacy.Blocks[0].Layout = "typographic"
+	legacy.Blocks[0].Content.Source = "campaign"
+	legacy.Blocks[0].Campaign = &entities.BrandPageCampaign{Heading: "brand"}
+	legacy.Blocks[1].Composition = &entities.BrandComposition{Spacing: "compact"}
+	draft, err := f.m.SaveBrandPage(ctx, f.owner, f.brand, 0, legacy)
+	pvmCheck(t, err)
+	live, err := f.m.PublishBrandPage(ctx, f.owner, f.brand, draft.Revision)
+	pvmCheck(t, err)
+
+	next := legacy
+	next.Blocks = append([]entities.BrandPageBlock(nil), legacy.Blocks...)
+	next.SchemaVersion = 5
+	if _, err := f.m.SaveBrandPage(ctx, editor, f.brand, live.Revision, next); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatal("V4 writer accepted V5", err)
+	}
+	pvmCheck(t, f.m.LimitBrandPageWrites(5))
+	draft, err = f.m.SaveBrandPage(ctx, editor, f.brand, live.Revision, next)
+	pvmCheck(t, err)
+	if draft.Draft.SchemaVersion != 5 || draft.Published.SchemaVersion != 4 ||
+		*draft.PublishedRevision != *live.PublishedRevision || draft.Draft.Blocks[1].Composition.Spacing != "compact" {
+		t.Fatal("conversion changed live or existing block settings")
+	}
+	if _, err := f.m.PublishBrandPage(ctx, editor, f.brand, draft.Revision); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatal("editor published V5", err)
+	}
+	if _, err := f.m.SaveBrandPage(ctx, f.owner, f.brand, live.Revision, next); !errors.Is(err, usecase.ErrConflict) {
+		t.Fatal("stale revision accepted", err)
+	}
+
+	next.Style = &entities.BrandGlobalStyle{Spacing: "spacious", Button: "filled"}
+	next.Blocks[2].Style = &entities.BrandBlockStyle{Button: "outline", Mobile: &entities.BrandGlobalStyle{Spacing: "default", Button: "soft"}}
+	draft, err = f.m.SaveBrandPage(ctx, editor, f.brand, draft.Revision, next)
+	pvmCheck(t, err)
+	live, err = f.m.PublishBrandPage(ctx, f.owner, f.brand, draft.Revision)
+	pvmCheck(t, err)
+	pvmCheck(t, f.m.LimitBrandPageWrites(4))
+	read, err := f.m.EditBrandPage(ctx, f.owner, f.brand)
+	pvmCheck(t, err)
+	if read.MaxWriteVersion != 4 || read.Published.SchemaVersion != 5 ||
+		read.Published.Style.Spacing != "spacious" || read.Published.Blocks[2].Style.Mobile.Button != "soft" {
+		t.Fatal("V5 compatible reader lost published values")
+	}
+	if _, err := f.m.PublishBrandPage(ctx, f.owner, f.brand, live.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatal("publish bypassed write limit", err)
+	}
+	pvmCheck(t, f.m.LimitBrandPageWrites(5))
+	if _, err := f.m.SaveBrandPage(ctx, editor, f.brand, live.Revision, legacy); !errors.Is(err, usecase.ErrConflict) {
+		t.Fatal("downgrade allowed", err)
+	}
+}

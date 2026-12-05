@@ -1,6 +1,12 @@
+import { resolveBlockStyle } from '../../lib/brand-global-style';
 import { HeroMedia } from './ResponsiveMedia';
 import { CampaignHero } from './CampaignHero';
-import { brandCatalogStyle, brandSectionStyle, typographyAttributes } from './IdentityStyles';
+import {
+  brandCatalogStyle,
+  brandSectionStyle,
+  typographyAttributes,
+  storefrontButtonColors,
+} from './IdentityStyles';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/ui';
@@ -66,7 +72,7 @@ export function BrandPageRenderer({
   }
   return (
     <div className="brand-page-content" style={style} {...typographyAttributes(config.typography)}>
-      {config.schema_version === 4 && (
+      {config.schema_version >= 4 && (
         <div className="brand-page-return">
           <div className="container">
             <Link className="text-link" to="/brands">
@@ -79,7 +85,13 @@ export function BrandPageRenderer({
         </div>
       )}
       {config.blocks.map((block) => {
-        const attributes = compositionAttributes(block, preview ? selectedID : undefined);
+        const tokens = resolveBlockStyle(config, block);
+        const attributes = {
+          ...compositionAttributes(block, preview ? selectedID : undefined, tokens),
+          ...((tokens.button || tokens.mobileButton) && {
+            style: storefrontButtonColors(block, config, palette),
+          }),
+        };
         switch (block.type) {
           case 'hero': {
             if (block.campaign) {
@@ -153,7 +165,7 @@ export function BrandPageRenderer({
                 <ProductCollection {...products} preview={!!preview} />
                 {!products.loading &&
                   products.data &&
-                  (config.schema_version !== 4 || products.data.pages > 1) && (
+                  (config.schema_version < 4 || products.data.pages > 1) && (
                     <Pagination data={products.data} onPage={onPage} />
                   )}
                 {products.errorStatus === 400 && !preview && (

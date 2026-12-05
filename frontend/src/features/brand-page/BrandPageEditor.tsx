@@ -1,3 +1,5 @@
+import { spacingTokens } from '../../lib/brand-global-style';
+import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
 import { PreviewViewport } from './PreviewViewport';
 import { HeaderWordmark } from '../../components/HeaderWordmark';
 import { SiteHeader } from '../../components/SiteHeader';
@@ -265,7 +267,14 @@ function BrandPageForm({
   const paletteValid = validBrandAppearance(config.appearance);
   const palette = brandPalette(config.appearance);
   const validConfig = !!readBrandPageConfig(config);
-  const identity = config.schema_version === 4;
+  const identity = config.schema_version >= 4;
+  const globalStyle = config.schema_version === 5;
+  const canUpgradeStyle = config.schema_version === 4 && (saved.max_write_version ?? 3) >= 5;
+  const spacingFallback = globalStyle
+    ? config.style?.spacing
+      ? 'Из стиля страницы · ' + spacingTokens[config.style.spacing]
+      : 'Из стиля страницы · По умолчанию'
+    : undefined;
   const writeLimited = config.schema_version > (saved.max_write_version ?? 3);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
@@ -767,6 +776,15 @@ function BrandPageForm({
               </Button>
             </>
           )}
+          {canUpgradeStyle && (
+            <Button
+              variant="outline"
+              disabled={uploads > 0 || action.busy || conflict}
+              onClick={() => editConfig((current) => ({ ...current, schema_version: 5 }))}
+            >
+              Обновить черновик до V5
+            </Button>
+          )}
           {writeLimited && (
             <Notice>
               Запись этой версии временно отключена. Опубликованная страница доступна.
@@ -1009,6 +1027,7 @@ function BrandPageForm({
             device={device}
             fullscreen={fullscreen}
             focus={jump}
+            selectedID={selectedBlock?.id}
             crop={
               activeCrop
                 ? {
@@ -1101,6 +1120,12 @@ function BrandPageForm({
                   change={(typography) => editConfig((current) => ({ ...current, typography }))}
                 />
               )}
+              {globalStyle && (
+                <GlobalStyleSettings
+                  value={config.style}
+                  change={(style) => editConfig((current) => ({ ...current, style }))}
+                />
+              )}
               <div className="brand-builder__palette">
                 <h3>Палитра</h3>
                 <p className="field__hint">Нажмите на образец, чтобы выбрать цвет.</p>
@@ -1191,8 +1216,19 @@ function BrandPageForm({
                 {block.type !== 'story' &&
                   block.content.source !== 'editorial' &&
                   block.content.source !== 'campaign' && (
-                    <CompositionControls block={block} change={(next) => changeBlock(next, 3)} />
+                    <CompositionControls
+                      block={block}
+                      change={(next) => changeBlock(next, 3)}
+                      spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
+                    />
                   )}
+                {globalStyle && (
+                  <BlockStyleSettings
+                    block={block}
+                    global={config.style}
+                    change={(style) => changeBlock({ ...block, style })}
+                  />
+                )}
                 {identity && block.campaign && (
                   <CampaignSettings
                     block={block}
@@ -1214,6 +1250,7 @@ function BrandPageForm({
                 {(block.type === 'story' || block.content.source === 'editorial') && (
                   <EditorialSettings
                     block={block}
+                    spacingFallback={spacingFallback}
                     brandID={brand.id}
                     visualComposition={identity}
                     library={library}

@@ -6,6 +6,7 @@ const BrandPageVersion = 1
 const BrandPageEditorialVersion = 2
 const BrandPageCompositionVersion = 3
 const BrandPageVisualIdentityVersion = 4
+const BrandPageGlobalStyleVersion = 5
 const MaxBrandPageRevision = 9007199254740991
 
 type BrandPageBlockType string
@@ -37,6 +38,7 @@ type BrandComposition struct {
 }
 
 type BrandPageBlock struct {
+	Style        *BrandBlockStyle   `json:"style,omitempty"`
 	PhotoGrid    *BrandPhotoGrid    `json:"photo_grid,omitempty"`
 	SectionStyle *BrandSectionStyle `json:"section_style,omitempty"`
 	Campaign     *BrandPageCampaign `json:"campaign,omitempty"`
@@ -49,11 +51,12 @@ type BrandPageBlock struct {
 }
 
 type BrandPageConfig struct {
-	Typography    *BrandTypography `json:"typography,omitempty"`
-	Header        *BrandPageHeader `json:"header,omitempty"`
-	SchemaVersion int              `json:"schema_version"`
-	Blocks        []BrandPageBlock `json:"blocks"`
-	Appearance    BrandAppearance  `json:"appearance"`
+	Style         *BrandGlobalStyle `json:"style,omitempty"`
+	Typography    *BrandTypography  `json:"typography,omitempty"`
+	Header        *BrandPageHeader  `json:"header,omitempty"`
+	SchemaVersion int               `json:"schema_version"`
+	Blocks        []BrandPageBlock  `json:"blocks"`
+	Appearance    BrandAppearance   `json:"appearance"`
 }
 
 // The array is the visual order. IDs are independent of placement and layout.
@@ -69,10 +72,13 @@ func DefaultBrandPage(appearance BrandAppearance) BrandPageConfig {
 var brandPageBlockID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
 func (p BrandPageConfig) Validate() error {
-	if p.SchemaVersion < BrandPageVersion || p.SchemaVersion > BrandPageVisualIdentityVersion {
+	if p.SchemaVersion < BrandPageVersion || p.SchemaVersion > BrandPageGlobalStyleVersion {
 		return invalid("page.schema_version")
 	}
-	identity := p.SchemaVersion == BrandPageVisualIdentityVersion
+	identity := p.SchemaVersion >= BrandPageVisualIdentityVersion
+	if p.Style != nil && (p.SchemaVersion < BrandPageGlobalStyleVersion || !p.Style.valid()) {
+		return invalid("page.style")
+	}
 	if p.Typography != nil && (!identity || !p.Typography.valid()) {
 		return invalid("page.typography")
 	}

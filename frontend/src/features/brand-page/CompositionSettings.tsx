@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { spacingTokens } from '../../lib/brand-global-style';
 import { Field } from '../../components/ui';
 import { brandPageBlocks } from '../../lib/brand-page';
 import type { BrandComposition, BrandPageBlock } from '../../lib/brand-page';
@@ -62,11 +63,6 @@ export function LayoutCards({
   );
 }
 
-const spacing: Record<NonNullable<BrandComposition['spacing']>, string> = {
-  compact: 'Компактные',
-  default: 'Стандартные',
-  spacious: 'Просторные',
-};
 const widths: Record<NonNullable<BrandComposition['text_width']>, string> = {
   narrow: 'Узкая',
   regular: 'Средняя',
@@ -83,10 +79,12 @@ function Preset<K extends string>({
   options,
   value,
   change,
+  fallback,
 }: {
   label: string;
   options: Record<K, string>;
   value?: K;
+  fallback?: string;
   change: (value: K | undefined) => void;
 }) {
   return (
@@ -95,7 +93,7 @@ function Preset<K extends string>({
         value={value || ''}
         onChange={(e) => change((e.target.value || undefined) as K | undefined)}
       >
-        <option value="">По умолчанию</option>
+        <option value="">{fallback || 'По умолчанию'}</option>
         {Object.keys(options).map((key) => (
           <option key={key} value={key}>
             {options[key as K]}
@@ -109,9 +107,11 @@ function Preset<K extends string>({
 export function CompositionControls({
   block,
   change,
+  spacingFallback,
 }: {
   block: BrandPageBlock;
   change: (block: BrandPageBlock) => void;
+  spacingFallback?: string;
 }) {
   const text = ['story', 'photo-text', 'text'].includes(block.type);
   const split = [
@@ -144,7 +144,8 @@ export function CompositionControls({
       )}
       <Preset
         label="Отступы секции"
-        options={spacing}
+        options={spacingTokens}
+        fallback={spacingFallback}
         value={block.composition?.spacing}
         change={(value) => patch({ spacing: value })}
       />
