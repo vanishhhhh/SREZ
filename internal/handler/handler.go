@@ -108,6 +108,7 @@ func (h *Handler) managementRoutes(x *authHTTP) {
 	add("POST", "/brands/:id/invitations/accept", h.acceptInvitation)
 	add("POST", "/brands/:id/invitations/decline", h.declineInvitation)
 	add("DELETE", "/brands/:id/members/:user_id", h.revoke)
+	add("PUT", "/brands/:id/members/:user_id/grants", h.changeMemberGrants)
 	add("POST", "/products", h.CreateProduct)
 	add("PATCH", "/products/:id", h.patchProduct)
 	add("POST", "/products/:id/publish", h.publishProduct)

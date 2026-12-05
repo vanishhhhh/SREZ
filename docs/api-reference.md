@@ -56,18 +56,20 @@ JWT только в JS памяти, refresh HttpOnly. No-store; sensitive ст�
 | Метод и URL                          | Доступ    | JSON                                      | Успех / ограничения                                                              |
 | ------------------------------------ | --------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
 | POST /brands                         | B         | name,slug                                 | 201 draft Brand + owner в SQL                                                    |
-| GET /me/brands                       | B         | —                                         | 200 [{brand,role}], только свои active                                           |
+| GET /me/brands                       | B         | —                                         | 200 [{brand,role,grants,permissions}], только свои active                                           |
 | GET /me/brand-invitations            | B         | —                                         | 200 свои pending invitations                                                     |
-| GET /brands/:id/manage               | E         | —                                         | 200 Brand, включая draft                                                         |
+| GET /brands/:id/manage               | active         | —                                         | 200 Brand, включая draft                                                         |
 | PATCH /brands/:id                    | O         | name,slug,description,contacts,appearance | 200 Brand; logo_url/banner_url запрещены, contacts/appearance заменяются целиком |
 | POST /brands/:id/publish             | O         | {}                                        | 200 Brand; 409 неполные данные                                                   |
 | POST /brands/:id/unpublish           | O         | {}                                        | 200 Brand; опубликованные товары теряют публичную доступность                    |
 | GET /brands/:id/members              | O         | —                                         | 200 membership DTO[]                                                             |
-| POST /brands/:id/invitations         | O         | username                                  | 201 приглашение существующего пользователя                                       |
+| POST /brands/:id/invitations         | O         | username, grants?                                  | 201 приглашение существующего пользователя                                       |
 | POST /brands/:id/invitations/accept  | адресат B | {}                                        | 200 membership; нельзя принять чужое приглашение                                 |
 | POST /brands/:id/invitations/decline | адресат B | {}                                        | 200 membership                                                                   |
 | DELETE /brands/:id/members/:user_id  | O         | —                                         | 204; owner отозвать нельзя, editor теряет права на новые операции                |
 | GET /brands/:id/products/manage      | E         | —                                         | 200 Product[], включая draft/hidden                                              |
+
+Owner меняет наборы сотрудника через `PUT /brands/:id/members/:user_id/grants` с непустым массивом `grants` из `editor` и `support`. Пропущенный набор при приглашении означает `editor`. Отзыв всего доступа использует прежний DELETE. История сохраняет инициатора и наборы до и после. В JSON поле `role` сохраняет прежний формат, поэтому полномочия определяются по `permissions`, а наборы сотрудника передаются в `grants`. У ожидающих приглашений `permissions` пуст. При переходе на 021 нужно остановить старые backend-процессы. Роль сотрудника в БД меняется на `staff`, чтобы старый бинарник не мог наследовать права Editor через прежнюю проверку.
 
 Внутренний wildcard GET назван :slug из-за Gin routing tree, но private endpoints выше принимают числовой ID. Чужой private ресурс даёт404, owner-only операция для editor —403, конфликт slug/перехода —409. Передача owner не реализована.
 
@@ -75,11 +77,11 @@ JWT только в JS памяти, refresh HttpOnly. No-store; sensitive ст�
 
 | Метод и URL | Доступ | JSON запроса | Успех |
 | --- | --- | --- | --- |
-| GET /brands/:id/page/manage | O | — | 200 состояние редактора |
-| PUT /brands/:id/page/draft | O | `{revision, config}` | 200 сохранённый черновик и новая ревизия |
+| GET /brands/:id/page/manage | E | — | 200 состояние редактора |
+| PUT /brands/:id/page/draft | E | `{revision, config}` | 200 сохранённый черновик и новая ревизия |
 | POST /brands/:id/page/publish | O | `{revision}` | 200 опубликованный снимок и новая ревизия |
 
-Состояние редактора содержит `draft`, `published`, `revision` и `published_revision`. До первого сохранения GET возвращает стартовый черновик с ревизией 0, а опубликованные поля равны `null`. Для публикации нужен сохранённый черновик. Устаревшая ревизия возвращает 409, некорректная конфигурация 400, тело больше 128 КиБ 413. Маршруты используют действующую JWT-аутентификацию и `Cache-Control: no-store`. Активный editor и владелец приостановленного бренда получают 403. Чужой бренд и отозванный доступ дают 404.
+Состояние редактора содержит `draft`, `published`, `revision` и `published_revision`. До первого сохранения GET возвращает стартовый черновик с ревизией 0, а опубликованные поля равны `null`. Для публикации нужен сохранённый черновик. Устаревшая ревизия возвращает 409, некорректная конфигурация 400, тело больше 128 КиБ 413. Маршруты используют действующую JWT-аутентификацию и `Cache-Control: no-store`. Editor может читать и сохранять черновик и загружать editorial media. Публикация, настройки бренда, логотип и баннер требуют Owner. Support без Editor получает 403 на Studio. Владелец приостановленного бренда также получает 403. Чужой бренд и отозванный доступ дают 404.
 
 Публичный `GET /brands/:slug` включает `page` только при наличии опубликованного снимка для активного бренда. Публикация оформления и статус бренда управляются отдельными операциями. [Исходная схема V1 и правила конфигурации](brand-page-builder-phase-1.md#architecture).
 

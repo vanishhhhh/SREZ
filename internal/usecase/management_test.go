@@ -39,13 +39,13 @@ func TestBrandRolePolicy(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, tt := range []struct {
-		name      string
-		member    *entities.BrandMembership
-		ownerOnly bool
-		want      error
-	}{{"owner", owner, true, nil}, {"editor", &active, false, nil}, {"editor settings", &active, true, ErrForbidden}, {"guest", nil, false, ErrResourceHidden}, {"invited", invited, false, ErrResourceHidden}, {"revoked", &revoked, false, ErrResourceHidden}, {"declined", &declined, false, ErrResourceHidden}} {
+		name       string
+		member     *entities.BrandMembership
+		permission BrandPermission
+		want       error
+	}{{"owner", owner, brandEdit, nil}, {"editor", &active, "", nil}, {"editor settings", &active, brandEdit, ErrForbidden}, {"guest", nil, "", ErrResourceHidden}, {"invited", invited, "", ErrResourceHidden}, {"revoked", &revoked, "", ErrResourceHidden}, {"declined", &declined, "", ErrResourceHidden}} {
 		t.Run(tt.name, func(t *testing.T) {
-			e := authorize(context.Background(), permissionTx{member: tt.member}, 1, tt.ownerOnly)
+			e := authorize(context.Background(), permissionTx{member: tt.member}, 1, tt.permission)
 			if !errors.Is(e, tt.want) {
 				t.Fatal(e)
 			}

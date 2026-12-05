@@ -145,9 +145,10 @@ func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.Medi
  (r.purpose='product_image' AND b.status='active' AND p.status='published') OR
  (r.purpose='brand_editorial_image' AND b.status='active' AND EXISTS(
  SELECT 1 FROM brand_page_media s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
- (r.purpose='brand_editorial_image' AND b.status<>'suspended' AND EXISTS(
- SELECT 1 FROM brand_memberships m WHERE m.brand_id=r.brand_id AND m.user_id=$2 AND m.status='active' AND m.role='owner')) OR
- (r.purpose NOT IN ('user_avatar','brand_editorial_image') AND b.status<>'suspended'  AND EXISTS(SELECT 1 FROM brand_memberships m WHERE m.brand_id=r.brand_id AND m.user_id=$2 AND m.status='active' AND m.role IN ('owner','editor')))))`, id, uid)
+ (r.purpose IN ('brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
+ SELECT 1 FROM brand_memberships m WHERE m.brand_id=r.brand_id AND m.user_id=$2 AND m.status='active'
+ AND (m.role='owner' OR EXISTS(
+ SELECT 1 FROM brand_membership_grants g WHERE g.user_id=m.user_id AND g.brand_id=m.brand_id AND g.grant_name='editor'))))))`, id, uid)
 	return &a, mediaMissing(e)
 }
 func (s *Media) Garbage(ctx context.Context) ([]usecase.MediaAsset, error) {

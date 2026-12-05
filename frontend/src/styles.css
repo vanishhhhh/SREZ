@@ -1434,7 +1434,7 @@ select:disabled {
   margin: 35px 0 28px;
   flex-wrap: wrap;
 }
-.tabs > button {
+.tabs > a:not(.tabs__public) {
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1446,10 +1446,10 @@ select:disabled {
   align-items: center;
   gap: 8px;
 }
-.tabs > button[aria-selected='true'] {
+.tabs > a:not(.tabs__public)[aria-current='page'] {
   border-bottom-color: var(--ink);
 }
-.tabs > button > span {
+.tabs > a:not(.tabs__public) > span {
   font-size: 9px;
   color: var(--muted);
 }
@@ -2479,7 +2479,7 @@ select:disabled {
     gap: 22px;
     margin-top: 28px;
   }
-  .tabs > button {
+  .tabs > a:not(.tabs__public) {
     font-size: var(--font-size-action);
     padding-bottom: 14px;
   }

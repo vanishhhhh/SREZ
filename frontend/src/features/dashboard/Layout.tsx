@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { workspaceRoleLabel } from '../../lib/studio';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { Icon } from '../../components/ui';
@@ -14,7 +15,8 @@ export function DashboardLayout() {
   const workbench =
     new URLSearchParams(location.search).get('tab') === 'page' &&
     /^\/studio\/brands\/\d+$/.test(location.pathname) &&
-    (!brand || (brand.role === 'owner' && brand.brand.status !== 'suspended'));
+    !!brand?.permissions?.includes('studio.edit') &&
+    brand.brand.status !== 'suspended';
   useEffect(() => {
     const refresh = () => void reload();
     window.addEventListener('focus', refresh);
@@ -32,7 +34,7 @@ export function DashboardLayout() {
       {!workbench && (
         <aside className="dashboard-sidebar" aria-label="Навигация студии">
           <div className="dashboard-sidebar__brand">
-            <h2>Studio</h2>
+            <h2>Кабинет бренда</h2>
           </div>
           <nav className="dashboard-nav">
             <NavLink end to="/studio">
@@ -68,7 +70,7 @@ export function DashboardLayout() {
                 <option value="">Выбрать бренд</option>
                 {feed.data?.map((item) => (
                   <option key={item.brand.id} value={item.brand.id}>
-                    {item.brand.name} · {item.role === 'owner' ? 'владелец' : 'редактор'}
+                    {item.brand.name} · {workspaceRoleLabel(item)}
                   </option>
                 ))}
               </select>
@@ -77,7 +79,7 @@ export function DashboardLayout() {
           {brand && (
             <>
               <p className="dashboard-role">
-                {brand.role === 'owner' ? 'Владелец' : 'Редактор'} /{' '}
+                {workspaceRoleLabel(brand)} /{' '}
                 {brand.brand.status === 'active'
                   ? 'Опубликован'
                   : brand.brand.status === 'suspended'

@@ -48,7 +48,7 @@ func (m *Management) withProduct(ctx context.Context, uid, id int64, write bool,
 	if err != nil {
 		return err
 	}
-	return m.brand(ctx, uid, brandID, false, func(tx ManagementTx, b *entities.Brand) error {
+	return m.brand(ctx, uid, brandID, productsManage, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}

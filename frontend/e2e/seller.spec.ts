@@ -41,7 +41,7 @@ test('seller: owner creates brand and product entirely in UI, publishes, invites
     await expect(
       page.getByRole('dialog', { name: 'Остались несохранённые изменения' }),
     ).not.toBeVisible();
-    await page.getByRole('tab', { name: 'Настройки бренда', exact: true }).click();
+    await page.getByRole('link', { name: 'Настройки бренда', exact: true }).click();
     await page
       .getByLabel('Описание бренда', { exact: true })
       .fill('Авторский streetwear. Плотные ткани, свободные силуэты и собственный голос.');
@@ -114,7 +114,7 @@ test('seller: owner creates brand and product entirely in UI, publishes, invites
       page.locator('.size-options').getByRole('button', { name: 'M', exact: true }),
     ).toBeEnabled();
     await page.goto('/studio/brands/' + brand + '?tab=team');
-    await page.getByLabel('Имя пользователя редактора', { exact: true }).fill(editor.username);
+    await page.getByLabel('Имя пользователя', { exact: true }).fill(editor.username);
     await page.getByRole('button', { name: 'Пригласить', exact: true }).click();
     await expect(page.locator('.member-row').filter({ hasText: 'Приглашение' })).toHaveCount(1);
     const editorPage = await editorContext.newPage();

@@ -166,7 +166,9 @@ export function NewProductPage() {
       </Link>
       <PageTitle eyebrow="НОВАЯ ВЕЩЬ" title="Начнём с идеи." />
       <section className="panel">
-        {context.data.brand.status === 'suspended' ? (
+        {!context.data.permissions.includes('products.manage') ? (
+          <Notice error>Этот раздел недоступен для вашей роли.</Notice>
+        ) : context.data.brand.status === 'suspended' ? (
           <Notice error>Бренд заблокирован. Создание товаров недоступно.</Notice>
         ) : (
           <>

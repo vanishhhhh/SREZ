@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,9 +91,10 @@ func (s *Management) MyBrands(ctx context.Context, uid int64, invitations bool) 
 	columns := "b." + strings.ReplaceAll(brandColumns, ", ", ", b.")
 	var rows []struct {
 		brandRow
-		Role entities.BrandRole `db:"membership_role"`
+		Role   entities.BrandRole `db:"membership_role"`
+		Grants pq.StringArray     `db:"grants"`
 	}
-	e := s.db.SelectContext(ctx, &rows, `SELECT `+columns+`,m.role AS membership_role FROM brands b JOIN brand_memberships m ON m.brand_id=b.id WHERE m.user_id=$1 AND m.status=$2 ORDER BY b.id`, uid, status)
+	e := s.db.SelectContext(ctx, &rows, `SELECT `+columns+`,CASE WHEN m.role='staff' THEN 'editor' ELSE m.role END AS membership_role,`+membershipGrants+` FROM brands b JOIN brand_memberships m ON m.brand_id=b.id WHERE m.user_id=$1 AND m.status=$2 ORDER BY b.id`, uid, status)
 	if e != nil {
 		return nil, e
 	}
@@ -102,7 +104,7 @@ func (s *Management) MyBrands(ctx context.Context, uid int64, invitations bool) 
 		if e != nil {
 			return nil, e
 		}
-		result = append(result, usecase.ManagedBrand{Brand: *b, Role: r.Role})
+		result = append(result, usecase.ManagedBrand{Brand: *b, Role: r.Role, Grants: r.Grants})
 	}
 	return result, nil
 }
@@ -112,6 +114,7 @@ type managementTx struct {
 	brandID int64
 }
 type membershipRow struct {
+	Grants    pq.StringArray            `db:"grants"`
 	UserID    int64                     `db:"user_id"`
 	BrandID   int64                     `db:"brand_id"`
 	Role      entities.BrandRole        `db:"role"`
@@ -124,14 +127,15 @@ type membershipRow struct {
 }
 
 func (r membershipRow) membership() (*entities.BrandMembership, error) {
-	return entities.RestoreBrandMembership(entities.BrandMembershipState{UserID: r.UserID, BrandID: r.BrandID, Role: r.Role, Status: r.Status, InvitedByUserID: r.InvitedBy, InvitedAt: r.InvitedAt, JoinedAt: r.JoinedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+	return entities.RestoreBrandMembership(entities.BrandMembershipState{UserID: r.UserID, BrandID: r.BrandID, Role: r.Role, Grants: r.Grants, Status: r.Status, InvitedByUserID: r.InvitedBy, InvitedAt: r.InvitedAt, JoinedAt: r.JoinedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
 }
 
-const membershipColumns = `user_id,brand_id,role,status,invited_by_user_id,invited_at,joined_at,created_at,updated_at`
+const membershipGrants = `ARRAY(SELECT grant_name FROM brand_membership_grants g WHERE g.brand_id=m.brand_id AND g.user_id=m.user_id ORDER BY grant_name) AS grants`
+const membershipColumns = `user_id,brand_id,CASE WHEN role='staff' THEN 'editor' ELSE role END AS role,status,invited_by_user_id,invited_at,joined_at,created_at,updated_at,` + membershipGrants
 
 func (t *managementTx) Membership(ctx context.Context, uid int64) (*entities.BrandMembership, error) {
 	var row membershipRow
-	e := t.tx.GetContext(ctx, &row, `SELECT `+membershipColumns+` FROM brand_memberships WHERE brand_id=$1 AND user_id=$2 FOR UPDATE`, t.brandID, uid)
+	e := t.tx.GetContext(ctx, &row, `SELECT `+membershipColumns+` FROM brand_memberships m WHERE brand_id=$1 AND user_id=$2 FOR UPDATE`, t.brandID, uid)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -145,7 +149,7 @@ func (t *managementTx) SaveMembership(ctx context.Context, m entities.BrandMembe
 		return usecase.ErrResourceHidden
 	}
 	s := m.State()
-	_, e := t.tx.ExecContext(ctx, `INSERT INTO brand_memberships(user_id,brand_id,role,status,invited_by_user_id,invited_at,joined_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(user_id,brand_id) DO UPDATE SET status=excluded.status,invited_by_user_id=excluded.invited_by_user_id,invited_at=excluded.invited_at,joined_at=excluded.joined_at,updated_at=excluded.updated_at`, s.UserID, s.BrandID, s.Role, s.Status, s.InvitedByUserID, s.InvitedAt, s.JoinedAt, s.CreatedAt, s.UpdatedAt)
+	_, e := t.tx.ExecContext(ctx, `INSERT INTO brand_memberships(user_id,brand_id,role,status,invited_by_user_id,invited_at,joined_at,created_at,updated_at) VALUES($1,$2,CASE WHEN $3='editor' THEN 'staff' ELSE $3 END,$4,$5,$6,$7,$8,$9) ON CONFLICT(user_id,brand_id) DO UPDATE SET status=excluded.status,invited_by_user_id=excluded.invited_by_user_id,invited_at=excluded.invited_at,joined_at=excluded.joined_at,updated_at=excluded.updated_at`, s.UserID, s.BrandID, s.Role, s.Status, s.InvitedByUserID, s.InvitedAt, s.JoinedAt, s.CreatedAt, s.UpdatedAt)
 	return e
 }
 func (t *managementTx) FindUser(ctx context.Context, username string) (int64, error) {
@@ -158,7 +162,7 @@ func (t *managementTx) FindUser(ctx context.Context, username string) (int64, er
 }
 func (t *managementTx) Members(ctx context.Context) ([]entities.BrandMembership, error) {
 	var rows []membershipRow
-	e := t.tx.SelectContext(ctx, &rows, `SELECT `+membershipColumns+` FROM brand_memberships WHERE brand_id=$1 ORDER BY user_id`, t.brandID)
+	e := t.tx.SelectContext(ctx, &rows, `SELECT `+membershipColumns+` FROM brand_memberships m WHERE brand_id=$1 ORDER BY user_id`, t.brandID)
 	if e != nil {
 		return nil, e
 	}
@@ -237,4 +241,22 @@ func (t *managementTx) InsertProduct(ctx context.Context, p entities.Product) (*
 	state := p.State()
 	state.ID = id
 	return entities.RestoreProduct(state)
+}
+
+func (t *managementTx) ReplaceGrants(ctx context.Context, actor int64, member entities.BrandMembership, grants []string) error {
+	if member.BrandID() != t.brandID || actor == member.UserID() || member.Role() != entities.BrandEditor {
+		return usecase.ErrForbidden
+	}
+	previous := append([]string{}, member.Grants()...)
+	if slices.Equal(previous, grants) {
+		return nil
+	}
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM brand_membership_grants WHERE brand_id=$1 AND user_id=$2`, t.brandID, member.UserID()); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `INSERT INTO brand_membership_grants (brand_id,user_id,grant_name) SELECT $1,$2,unnest($3::text[])`, t.brandID, member.UserID(), pq.Array(grants)); err != nil {
+		return err
+	}
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO brand_membership_grant_audit (brand_id,target_user_id,actor_user_id,previous_grants,new_grants) VALUES ($1,$2,$3,$4,$5)`, t.brandID, member.UserID(), actor, pq.Array(previous), pq.Array(grants))
+	return err
 }

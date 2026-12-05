@@ -20,14 +20,14 @@ func (m *Management) LimitBrandPageWrites(version int) error {
 }
 
 func (m *Management) EditBrandPage(ctx context.Context, uid, id int64) (entities.BrandPageEditorState, error) {
-	return m.brandPage(ctx, uid, id, nil)
+	return m.brandPage(ctx, uid, id, studioEdit, nil)
 }
 
 func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64, draft entities.BrandPageConfig) (entities.BrandPageEditorState, error) {
 	if err := draft.Validate(); err != nil {
 		return entities.BrandPageEditorState{}, err
 	}
-	return m.updateBrandPage(ctx, uid, id, revision, func(page *entities.BrandPageEditorState) error {
+	return m.updateBrandPage(ctx, uid, id, revision, studioEdit, func(page *entities.BrandPageEditorState) error {
 		if draft.SchemaVersion > m.brandPageWriteVersion || page.Draft.SchemaVersion > m.brandPageWriteVersion {
 			return ErrBrandPageWritesLimited
 		}
@@ -40,7 +40,7 @@ func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64,
 }
 
 func (m *Management) PublishBrandPage(ctx context.Context, uid, id, revision int64) (entities.BrandPageEditorState, error) {
-	return m.updateBrandPage(ctx, uid, id, revision, func(page *entities.BrandPageEditorState) error {
+	return m.updateBrandPage(ctx, uid, id, revision, studioPublish, func(page *entities.BrandPageEditorState) error {
 		if revision == 0 {
 			return ErrConflict
 		}
@@ -58,8 +58,8 @@ func (m *Management) PublishBrandPage(ctx context.Context, uid, id, revision int
 	})
 }
 
-func (m *Management) updateBrandPage(ctx context.Context, uid, id, revision int64, change func(*entities.BrandPageEditorState) error) (entities.BrandPageEditorState, error) {
-	return m.brandPage(ctx, uid, id, func(page *entities.BrandPageEditorState) error {
+func (m *Management) updateBrandPage(ctx context.Context, uid, id, revision int64, permission BrandPermission, change func(*entities.BrandPageEditorState) error) (entities.BrandPageEditorState, error) {
+	return m.brandPage(ctx, uid, id, permission, func(page *entities.BrandPageEditorState) error {
 		if page.Revision != revision || revision >= entities.MaxBrandPageRevision {
 			return ErrConflict
 		}
@@ -68,9 +68,9 @@ func (m *Management) updateBrandPage(ctx context.Context, uid, id, revision int6
 	})
 }
 
-func (m *Management) brandPage(ctx context.Context, uid, id int64, change func(*entities.BrandPageEditorState) error) (entities.BrandPageEditorState, error) {
+func (m *Management) brandPage(ctx context.Context, uid, id int64, permission BrandPermission, change func(*entities.BrandPageEditorState) error) (entities.BrandPageEditorState, error) {
 	var page entities.BrandPageEditorState
-	err := m.brand(ctx, uid, id, true, func(tx ManagementTx, brand *entities.Brand) error {
+	err := m.brand(ctx, uid, id, permission, func(tx ManagementTx, brand *entities.Brand) error {
 		if brand.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}

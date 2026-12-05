@@ -79,13 +79,19 @@ function pickerColor(color: string, fallback: readonly number[]) {
   return '#' + rgb;
 }
 
-export function BrandPageEditor({ brand }: { brand: Brand }) {
+export function BrandPageEditor({ brand, canPublish }: { brand: Brand; canPublish: boolean }) {
   const owner = useAuth().user?.id;
   const feed = useLoad((signal) => api.brandPageEditor(brand.id, signal), [brand.id]);
   if (feed.loading) return <Loading />;
   if (!feed.data) return <LoadError message={feed.error} retry={feed.reload} />;
   return owner ? (
-    <BrandPageForm key={brand.id} brand={brand} initial={feed.data} owner={owner} />
+    <BrandPageForm
+      key={brand.id}
+      brand={brand}
+      initial={feed.data}
+      owner={owner}
+      canPublish={canPublish}
+    />
   ) : null;
 }
 
@@ -93,10 +99,12 @@ function BrandPageForm({
   brand,
   initial,
   owner,
+  canPublish,
 }: {
   brand: Brand;
   initial: BrandPageEditorState;
   owner: number;
+  canPublish: boolean;
 }) {
   const [recovered] = useState(() => readStudioSessionDraft(owner, brand.id));
   useLayoutEffect(() => {
@@ -401,6 +409,7 @@ function BrandPageForm({
       });
   }
   function save(publish: boolean) {
+    if (publish && !canPublish) return;
     if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
       return;
     const controller = new AbortController();
@@ -630,21 +639,23 @@ function BrandPageForm({
           >
             Сохранить черновик
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => save(true)}
-            disabled={
-              uploads > 0 ||
-              action.busy ||
-              dirty ||
-              writeLimited ||
-              !saved.revision ||
-              isPublished ||
-              conflict
-            }
-          >
-            Опубликовать оформление
-          </Button>
+          {canPublish && (
+            <Button
+              variant="outline"
+              onClick={() => save(true)}
+              disabled={
+                uploads > 0 ||
+                action.busy ||
+                dirty ||
+                writeLimited ||
+                !saved.revision ||
+                isPublished ||
+                conflict
+              }
+            >
+              Опубликовать оформление
+            </Button>
+          )}
         </div>
       </header>
       <div className="studio-workspace__messages">

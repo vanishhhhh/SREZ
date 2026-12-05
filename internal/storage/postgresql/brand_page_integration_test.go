@@ -42,8 +42,8 @@ func TestPostgresBrandPageRevisionAndMembership(t *testing.T) {
 	if err != nil || initial.Revision != 0 || initial.Published != nil {
 		t.Fatal(initial, err)
 	}
-	if _, err = service.SaveBrandPage(ctx, editor, id, 0, initial.Draft); !errors.Is(err, usecase.ErrForbidden) {
-		t.Fatalf("editor write: %v", err)
+	if _, err = service.PublishBrandPage(ctx, editor, id, 0); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatalf("editor publication: %v", err)
 	}
 	if _, err = service.PublishBrandPage(ctx, other, id, 0); !errors.Is(err, usecase.ErrResourceHidden) {
 		t.Fatalf("outsider publish: %v", err)

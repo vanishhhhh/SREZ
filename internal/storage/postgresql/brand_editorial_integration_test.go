@@ -111,27 +111,32 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 	if _, err = management.Invitation(ctx, editor, brandID, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = media.Create(ctx, editor, request(brandID, usecase.EditorialMediaPurpose)); !errors.Is(err, usecase.ErrForbidden) {
+	if _, err = media.Create(ctx, editor, request(brandID, "brand_logo")); !errors.Is(err, usecase.ErrForbidden) {
 		t.Fatal(err)
 	}
-	id := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	support := managedUser(t, usecase.NewUsers(postgresql.NewUsers(db)), "editorial_support")
+	_, err = management.Invite(ctx, owner, brandID, "editorial_support", "support")
+	pvmCheck(t, err)
+	_, err = management.Invitation(ctx, support, brandID, true)
+	pvmCheck(t, err)
+	id := upload(editor, brandID, usecase.EditorialMediaPurpose)
 	unused := upload(owner, brandID, usecase.EditorialMediaPurpose)
 	foreign := upload(outsider, foreignID, usecase.EditorialMediaPurpose)
 	pending, err := media.Create(ctx, owner, request(brandID, usecase.EditorialMediaPurpose))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, uid := range []int64{0, editor, outsider} {
+	for _, uid := range []int64{0, outsider, support} {
 		if _, err = repo.ReadableAsset(ctx, uid, id); !errors.Is(err, usecase.ErrResourceHidden) {
 			t.Fatal(uid, err)
 		}
 	}
-	for _, uid := range []int64{0, editor, outsider} {
+	for _, uid := range []int64{0, outsider, support} {
 		if err = media.DeliverSize(ctx, uid, id, 480, func(*usecase.MediaAsset, []byte) { t.Error("private variant disclosed") }); !errors.Is(err, usecase.ErrResourceHidden) {
 			t.Fatal(uid, err)
 		}
 	}
-	if err = media.DeliverSize(ctx, owner, id, 480, func(*usecase.MediaAsset, []byte) {}); err != nil {
+	if err = media.DeliverSize(ctx, editor, id, 480, func(*usecase.MediaAsset, []byte) {}); err != nil {
 		t.Fatal(err)
 	}
 	if err = media.DeliverSize(ctx, 0, id, 480, func(*usecase.MediaAsset, []byte) { t.Error("cached private variant disclosed") }); !errors.Is(err, usecase.ErrResourceHidden) {

@@ -6,8 +6,14 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useFormDraft, useLoad } from '../lib/hooks';
-import { brandSlugPattern, loadBrandContext, slugFromName } from '../lib/studio';
-import type { Brand, BrandInput, Membership } from '../lib/types';
+import {
+  brandSlugPattern,
+  loadBrandContext,
+  slugFromName,
+  staffRoles,
+  workspaceRoleLabel,
+} from '../lib/studio';
+import type { Brand, BrandInput, Membership, StaffGrant } from '../lib/types';
 import { categoryName } from '../lib/types';
 import { httpsURL, money, statusName } from '../lib/format';
 import {
@@ -61,11 +67,14 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
                 <h2>Вас приглашают в команду</h2>
                 <span>{feed.data.invitations.length}</span>
               </div>
-              {feed.data.invitations.map(({ brand }) => (
+              {feed.data.invitations.map(({ brand, grants }) => (
                 <div key={brand.id} className="invitation-row">
                   <div>
                     <strong>{brand.name}</strong>
-                    <p className="muted">Приглашение на роль редактора</p>
+                    <p className="muted">
+                      {staffRoles[grants?.join(',') as keyof typeof staffRoles] ||
+                        'Приглашение в команду'}
+                    </p>
                   </div>
                   <div className="button-row">
                     <Button
@@ -99,15 +108,15 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
           {invitationsOnly ? (
             !feed.data?.invitations.length && (
               <Empty title="Пока нет приглашений">
-                Когда владелец бренда пригласит тебя редактором, приглашение появится здесь.
+                Когда владелец бренда пригласит вас в команду, приглашение появится здесь.
               </Empty>
             )
           ) : feed.data?.brands.length ? (
             <div className="studio-brand-grid">
-              {feed.data.brands.map(({ brand, role }) => (
+              {feed.data.brands.map(({ brand, role, grants }) => (
                 <Link key={brand.id} to={`/studio/brands/${brand.id}`} className="studio-brand">
                   <div>
-                    <span className="eyebrow">{role === 'owner' ? 'ВЛАДЕЛЕЦ' : 'РЕДАКТОР'}</span>
+                    <span className="eyebrow">{workspaceRoleLabel({ role, grants })}</span>
                     <Status value={brand.status} />
                   </div>
                   <h2>{brand.name}</h2>
@@ -117,7 +126,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
                   <div className="studio-brand__bottom">
                     <span>/{brand.slug || 'без адреса'}</span>
                     <span>
-                      Открыть студию <Icon name="diagonal" size={18} />
+                      Открыть кабинет <Icon name="diagonal" size={18} />
                     </span>
                   </div>
                 </Link>
@@ -391,15 +400,21 @@ function BrandSettings({ brand, reload }: { brand: Brand; reload: () => void }) 
 function Members({ brandID }: { brandID: number }) {
   const list = useLoad(() => api.members(brandID), [brandID]);
   const [username, setUsername] = useState('');
-  const clean = useUnsavedChanges(!!username, 'приглашение редактора', username);
+  const [grantSet, setGrantSet] = useState('editor');
+  const clean = useUnsavedChanges(
+    !!username || grantSet !== 'editor',
+    'приглашение сотрудника',
+    JSON.stringify([username, grantSet]),
+  );
   const [target, setTarget] = useState<Membership | null>(null);
   const action = useAction();
   function invite(event: FormEvent) {
     event.preventDefault();
     void action.run(async () => {
-      await api.invite(brandID, username.trim());
+      await api.invite(brandID, username.trim(), grantSet.split(',') as StaffGrant[]);
       clean();
       setUsername('');
+      setGrantSet('editor');
       list.reload();
     }, 'Приглашение отправлено');
   }
@@ -407,14 +422,12 @@ function Members({ brandID }: { brandID: number }) {
     <section className="panel">
       <div className="panel-heading">
         <h2>Команда</h2>
-        <span className="mono">OWNER / EDITOR</span>
       </div>
       <p className="muted">
-        Пригласите зарегистрированного пользователя. Он сможет управлять товарами после принятия
-        приглашения в своей студии.
+        Приглашённый сотрудник получит выбранные права после принятия приглашения.
       </p>
       <form onSubmit={invite} className="invite-form">
-        <Field label="Имя пользователя редактора">
+        <Field label="Имя пользователя">
           <input
             required
             minLength={3}
@@ -423,6 +436,15 @@ function Members({ brandID }: { brandID: number }) {
             onChange={(e) => setUsername(e.target.value)}
             placeholder="username"
           />
+        </Field>
+        <Field label="Полномочия">
+          <select value={grantSet} onChange={(event) => setGrantSet(event.target.value)}>
+            {Object.entries(staffRoles).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
         </Field>
         <Button type="submit" loading={action.busy}>
           Пригласить <Icon name="plus" size={16} />
@@ -438,12 +460,47 @@ function Members({ brandID }: { brandID: number }) {
             <div className="member-row" key={member.user_id}>
               <div>
                 <strong>
-                  {member.role === 'owner' ? 'Владелец' : 'Редактор'} #{member.user_id}
+                  {member.role === 'owner'
+                    ? 'Владелец'
+                    : staffRoles[member.grants?.join(',') as keyof typeof staffRoles] ||
+                      'Сотрудник'}{' '}
+                  #{member.user_id}
                 </strong>
                 <span className="muted">
                   {member.status === 'active' ? 'Доступ активен' : statusName(member.status)}
                 </span>
               </div>
+              {member.role === 'editor' && ['active', 'invited'].includes(member.status) && (
+                <form
+                  key={member.grants.join(',')}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const grants = String(new FormData(event.currentTarget).get('grants')).split(
+                      ',',
+                    ) as StaffGrant[];
+                    void action.run(async () => {
+                      await api.setMemberGrants(brandID, member.user_id, grants);
+                      await list.reload();
+                    }, 'Полномочия обновлены');
+                  }}
+                  className="button-row"
+                >
+                  <select
+                    name="grants"
+                    aria-label={`Полномочия сотрудника #${member.user_id}`}
+                    defaultValue={member.grants.join(',')}
+                  >
+                    {Object.entries(staffRoles).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button type="submit" variant="outline" disabled={action.busy}>
+                    Сохранить права
+                  </Button>
+                </form>
+              )}
               {member.role === 'editor' && ['active', 'invited'].includes(member.status) && (
                 <Button variant="ghost" disabled={action.busy} onClick={() => setTarget(member)}>
                   Отозвать доступ
@@ -467,30 +524,36 @@ function Members({ brandID }: { brandID: number }) {
           }, 'Доступ отозван')
         }
       >
-        Редактор больше не сможет управлять товарами этого бренда.
+        Сотрудник потеряет доступ к кабинету этого бренда.
       </Confirm>
     </section>
   );
 }
 
+const workspaceSections = [
+  { id: 'overview', label: 'Обзор', permission: '' },
+  { id: 'orders', label: 'Заказы', permission: 'orders.read' },
+  { id: 'inventory', label: 'Склад', permission: 'inventory.read' },
+  { id: 'products', label: 'Товары', permission: 'products.manage' },
+  { id: 'delivery', label: 'Доставка', permission: 'delivery.manage' },
+  { id: 'page', label: 'Studio', permission: 'studio.edit' },
+  { id: 'team', label: 'Команда', permission: 'team.manage' },
+  { id: 'settings', label: 'Настройки бренда', permission: 'brand.edit' },
+] as const;
+
 export function BrandStudioPage() {
   const { brandId = '' } = useParams();
-  const [tabParams, setTabParams] = useSearchParams();
+  const [tabParams] = useSearchParams();
   const requestedTab = tabParams.get('tab');
-  const ownerTab =
-    requestedTab === 'settings' || requestedTab === 'team' || requestedTab === 'page'
-      ? requestedTab
-      : 'products';
-  const setTab = (value: 'products' | 'settings' | 'team' | 'page') =>
-    setTabParams(value === 'products' ? {} : { tab: value }, { replace: true });
-  const feed = useLoad(
-    async (signal) => {
-      const context = await loadBrandContext(brandId, signal);
-      const products =
-        context.brand.status === 'suspended' ? [] : await api.manageProducts(brandId, signal);
-      return { ...context, products };
-    },
-    [brandId],
+  const feed = useLoad((signal) => loadBrandContext(brandId, signal), [brandId]);
+  const canListProducts = !!feed.data?.permissions.includes('products.manage');
+  const listProducts =
+    canListProducts &&
+    feed.data?.brand.status !== 'suspended' &&
+    (requestedTab === null || requestedTab === 'products');
+  const products = useLoad(
+    (signal) => (listProducts ? api.manageProducts(brandId, signal) : Promise.resolve([])),
+    [brandId, listProducts],
   );
   if (feed.loading && !feed.data) return <Loading />;
   if (feed.error || !feed.data)
@@ -502,13 +565,23 @@ export function BrandStudioPage() {
         </Link>
       </div>
     );
-  const { brand, role, products } = feed.data;
-  const tab = role === 'owner' ? ownerTab : 'products';
+  const { brand, role, permissions } = feed.data;
   const blocked = brand.status === 'suspended';
-  if (tab === 'page' && role === 'owner' && !blocked) {
+  const sections = workspaceSections.filter(
+    ({ id, permission }) =>
+      (!permission || permissions.includes(permission)) && (!blocked || id !== 'page'),
+  );
+  const tab = requestedTab ?? (permissions.includes('products.manage') ? 'products' : 'overview');
+  const allowed = sections.some(({ id }) => id === tab);
+  const brandPath = `/studio/brands/${brand.id}`;
+  if (tab === 'page' && allowed) {
     return (
       <Suspense fallback={<Loading />}>
-        <BrandPageEditor key={brand.id} brand={brand} />
+        <BrandPageEditor
+          key={brand.id}
+          brand={brand}
+          canPublish={permissions.includes('studio.publish')}
+        />
       </Suspense>
     );
   }
@@ -519,10 +592,12 @@ export function BrandStudioPage() {
         Мои бренды
       </Link>
       <PageTitle
-        eyebrow={role === 'owner' ? 'СТУДИЯ / ВЛАДЕЛЕЦ' : 'СТУДИЯ / РЕДАКТОР'}
+        eyebrow="Кабинет бренда"
         title={brand.name}
         action={
-          !blocked && (
+          !blocked &&
+          tab === 'products' &&
+          allowed && (
             <Link className="button button--solid" to={`/studio/brands/${brand.id}/products/new`}>
               <Icon name="plus" size={18} />
               Добавить товар
@@ -540,41 +615,48 @@ export function BrandStudioPage() {
           Бренд пока не виден в каталоге.{' '}
           {role === 'owner'
             ? 'Заполните настройки и опубликуйте его, когда будете готовы.'
-            : 'Попросите владельца опубликовать бренд перед публикацией товаров.'}
+            : permissions.includes('products.manage')
+              ? 'Попросите владельца опубликовать бренд перед публикацией товаров.'
+              : null}
         </Notice>
       )}
-      <div className="tabs" role="tablist" aria-label="Разделы студии">
-        <button role="tab" aria-selected={tab === 'products'} onClick={() => setTab('products')}>
-          Товары <span>{products.length}</span>
-        </button>
-        {role === 'owner' && (
-          <>
-            <button
-              role="tab"
-              aria-selected={tab === 'settings'}
-              onClick={() => setTab('settings')}
+      <div className="workspace-navigation">
+        <nav className="tabs" aria-label="Разделы кабинета">
+          {sections.map(({ id, label }) => (
+            <Link
+              key={id}
+              to={id === 'products' ? brandPath : `${brandPath}?tab=${id}`}
+              aria-current={id === tab ? 'page' : undefined}
             >
-              Настройки бренда
-            </button>
-            {!blocked && (
-              <button role="tab" aria-selected={tab === 'page'} onClick={() => setTab('page')}>
-                Оформление страницы
-              </button>
-            )}
-            <button role="tab" aria-selected={tab === 'team'} onClick={() => setTab('team')}>
-              Команда
-            </button>
-          </>
-        )}
-        {brand.status === 'active' && (
-          <Link to={'/brands/' + brand.slug} className="tabs__public">
-            Публичная страница <Icon name="diagonal" size={14} />
-          </Link>
-        )}
+              {label}
+            </Link>
+          ))}
+          {brand.status === 'active' && (
+            <Link to={'/brands/' + brand.slug} className="tabs__public">
+              Публичная страница <Icon name="diagonal" size={14} />
+            </Link>
+          )}
+        </nav>
       </div>
-      {tab === 'products' && (
+      {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
+      {allowed && tab === 'overview' && (
+        <section className="panel">
+          <h2>Обзор</h2>
+          <p>Выберите раздел кабинета для работы с брендом.</p>
+        </section>
+      )}
+      {allowed && (tab === 'orders' || tab === 'inventory' || tab === 'delivery') && (
+        <Empty title={sections.find(({ id }) => id === tab)?.label || ''}>
+          Раздел пока недоступен.
+        </Empty>
+      )}
+      {allowed && tab === 'products' && (
         <section>
-          {products.length ? (
+          {products.loading ? (
+            <Loading />
+          ) : products.error ? (
+            <LoadError message={products.error} retry={products.reload} />
+          ) : products.data?.length ? (
             <div className="product-table">
               <div className="product-table__head">
                 <span>Товар</span>
@@ -582,7 +664,7 @@ export function BrandStudioPage() {
                 <span>Статус</span>
                 <span />
               </div>
-              {products.map((product) => (
+              {products.data.map((product) => (
                 <Link
                   className="product-table__row"
                   to={`/studio/brands/${brand.id}/products/${product.id}`}
@@ -617,10 +699,8 @@ export function BrandStudioPage() {
           )}
         </section>
       )}
-      {tab === 'settings' && role === 'owner' && (
-        <BrandSettings brand={brand} reload={feed.reload} />
-      )}
-      {tab === 'team' && role === 'owner' && <Members brandID={brand.id} />}
+      {allowed && tab === 'settings' && <BrandSettings brand={brand} reload={feed.reload} />}
+      {allowed && tab === 'team' && <Members brandID={brand.id} />}
     </div>
   );
 }
