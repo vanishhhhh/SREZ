@@ -305,6 +305,13 @@ select:disabled {
   align-items: center;
   gap: 20px;
 }
+.header__guest-login {
+  font-size: var(--font-size-navigation);
+  font-weight: var(--font-weight-navigation);
+}
+.header__guest-register {
+  white-space: nowrap;
+}
 .account-link {
   display: flex;
   align-items: center;
@@ -3234,6 +3241,22 @@ fieldset.selection-block {
   .main-nav {
     gap: 24px;
   }
+  .header--site > .main-nav {
+    margin-inline: clamp(20px, 3.5vw, 54px) auto;
+    padding-left: 0;
+  }
+}
+@media (min-width: 851px) and (max-width: 1050px) {
+  .header--site > .main-nav {
+    margin-inline-start: 16px;
+    gap: 12px;
+  }
+  .header--guest > .header__right {
+    gap: 10px;
+  }
+  .header--guest .header__guest-register {
+    padding-inline: 12px;
+  }
 }
 @media (max-width: 850px) {
   .cart-layout {
@@ -3247,6 +3270,18 @@ fieldset.selection-block {
 @media (max-width: 620px) {
   .header__right {
     gap: 11px;
+  }
+  .header.header--guest {
+    padding-inline: 14px;
+  }
+  .header--guest > .wordmark {
+    font-size: 32px;
+  }
+  .header--guest > .header__right {
+    gap: 6px;
+  }
+  .header--guest .header__guest-register {
+    padding-inline: 9px;
   }
   .header-counter {
     min-width: 26px;

@@ -49,12 +49,8 @@ export function SiteHeader({
   const location = useLocation();
   const home = !preview && location.pathname === '/';
   const guest = !preview && auth.status === 'anonymous';
-  const guestHome = home && guest;
-  const links = [
-    ...headerLinks,
-    ...(guest ? guestShoppingLinks : []),
-    ...(guestHome ? [] : [studioLink]),
-  ];
+  const links = [...headerLinks, ...(guest ? guestShoppingLinks : []), studioLink];
+  const returnState = { from: location.pathname + location.search + location.hash };
   const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
   const navigationID = preview ? 'preview-navigation' : 'main-navigation';
   const style = brandHeaderStyle(config);
@@ -91,9 +87,14 @@ export function SiteHeader({
   return (
     <header
       ref={header}
-      className={
-        style ? 'header header--brand-identity' : guestHome ? 'header header--guest-home' : 'header'
-      }
+      className={[
+        'header',
+        style && 'header--brand-identity',
+        !brand && !preview && 'header--site',
+        guest && 'header--guest',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={style}
       aria-label={preview ? 'Шапка витрины' : undefined}
       onBlur={(event) => {
@@ -150,15 +151,15 @@ export function SiteHeader({
             )}
           </nav>
           <div className="header__right">
-            {guestHome ? (
+            {guest ? (
               <>
-                <Link className="home-header-login" to="/login" state={{ from: '/' }}>
+                <Link className="header__guest-login" to="/login" state={returnState}>
                   Войти
                 </Link>
                 <Link
-                  className="button button--outline home-header-register"
+                  className="button button--outline header__guest-register"
                   to="/register"
-                  state={{ from: '/' }}
+                  state={returnState}
                 >
                   Создать аккаунт
                 </Link>

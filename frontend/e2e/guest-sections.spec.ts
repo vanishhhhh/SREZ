@@ -5,32 +5,38 @@ const buyerSections = [
   {
     path: '/wishlists',
     title: 'Вишлисты',
-    message: 'пользоваться вишлистами',
+    message: 'Собирайте вещи в отдельные списки и делитесь подборками.',
     memberTitle: 'Мои вишлисты',
     memberContent: 'Подборка участника',
   },
   {
     path: '/orders',
     title: 'Мои заказы',
-    message: 'смотреть заказы и сроки резервов',
+    message: 'Смотрите историю заказов, статусы и сроки резервов.',
     memberTitle: 'Мои заказы',
     memberContent: 'Заказ №23',
   },
   {
     path: '/favorites',
     title: 'Избранное',
-    message: 'сохранять понравившиеся вещи',
+    message: 'Сохраняйте понравившиеся вещи, чтобы быстро к ним вернуться.',
     memberTitle: 'Избранное',
     memberContent: 'Вещь в избранном',
   },
   {
     path: '/cart',
     title: 'Корзина',
-    message: 'добавлять вещи в корзину и оформлять заказы',
+    message: 'Проверяйте выбранные размеры и количество вещей перед оформлением заказа.',
     memberTitle: 'Корзина',
     memberContent: 'Вещь в корзине',
   },
 ];
+const studioSection = {
+  path: '/studio',
+  title: 'Студия бренда',
+  message:
+    'Оформляйте витрину и управляйте товарами. Можно создать свой бренд или получить приглашение от владельца.',
+};
 const credentials = { access_token: 'test-only-access', csrf_token: 'test-only-csrf' };
 const listTitle = 'Подборка участника';
 const timestamp = '2026-11-25T10:00:00Z';
@@ -193,8 +199,8 @@ function privateRequests(requests: string[]) {
   );
 }
 
-for (const width of [390, 851, 1440]) {
-  test(`all four guest destinations are visible in the navigation at ${width}px`, async ({
+for (const width of [390, 850, 851, 1440, 1920]) {
+  test(`all five guest destinations are visible in the navigation at ${width}px`, async ({
     page,
     context,
   }) => {
@@ -203,8 +209,8 @@ for (const width of [390, 851, 1440]) {
     await page.goto('/');
     const header = page.getByRole('banner');
     const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
-    for (const { path, title, message } of buyerSections) {
-      if (width === 390) await header.getByRole('button', { name: 'Открыть меню' }).click();
+    for (const { path, title, message } of [...buyerSections, studioSection]) {
+      if (width <= 850) await header.getByRole('button', { name: 'Открыть меню' }).click();
       const link = navigation.getByRole('link', { name: title, exact: true });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', path);
@@ -223,6 +229,46 @@ for (const width of [390, 851, 1440]) {
   });
 }
 
+test('desktop navigation keeps its alignment across public routes and sign-in', async ({
+  page,
+  context,
+}) => {
+  await mockAPI(context);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  const nav = header.getByRole('navigation', { name: 'Основная навигация' });
+  const catalog = nav.getByRole('link', { name: 'Каталог', exact: true });
+  await expect(catalog).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const x = (await catalog.boundingBox())!.x;
+  const logo = (await header.getByRole('link', { name: 'SREZ — главная' }).boundingBox())!;
+  expect(x - logo.x - logo.width).toBeLessThan(65);
+  for (const { title, path } of [
+    { title: 'Каталог', path: '/catalog' },
+    { title: 'Бренды', path: '/brands' },
+    ...buyerSections,
+    studioSection,
+  ]) {
+    const link = nav.getByRole('link', { name: title, exact: true });
+    await link.click();
+    await expect(page).toHaveURL((url) => url.pathname === path);
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    expect((await catalog.boundingBox())!.x).toBeCloseTo(x, 0);
+    await expect(header.getByRole('link', { name: 'Создать аккаунт' })).toHaveClass(
+      /button--outline/,
+    );
+  }
+  await header.getByRole('link', { name: 'Войти', exact: true }).click();
+  await login(page);
+  await expect(page).toHaveURL(/\/studio$/);
+  await header.getByRole('link', { name: 'SREZ — главная' }).click();
+  await expect(page.getByRole('heading', { name: /здравствуйте/ })).toBeVisible();
+  expect((await catalog.boundingBox())!.x).toBeCloseTo(x, 0);
+  await expect(header.getByRole('link', { name: 'Избранное: 1' })).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Корзина: 2' })).toBeVisible();
+});
+
 for (const section of buyerSections) {
   test(`direct guest access, reload and auth return on ${section.path}`, async ({
     page,
@@ -231,12 +277,13 @@ for (const section of buyerSections) {
     const requests = await mockAPI(context);
     const destination = section.path + '?source=navigation#section';
     const main = page.getByRole('main');
-    const prompt = main.getByText(new RegExp(section.message));
+    const prompt = main.getByText(section.message);
     await page.goto(destination);
     await expect(
       main.getByRole('heading', { level: 1, name: section.title, exact: true }),
     ).toBeVisible();
     await expect(prompt).toBeVisible();
+    await expect(main.locator('.guest-section')).toHaveCSS('background-image', /linear-gradient/);
     await page.reload();
     await expect(prompt).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === destination);
@@ -256,7 +303,7 @@ for (const section of buyerSections) {
     }
     expect(privateRequests(requests)).toEqual([]);
 
-    await main.getByRole('link', { name: 'Зарегистрироваться', exact: true }).click();
+    await main.getByRole('link', { name: 'Создать аккаунт', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Регистрация', exact: true })).toBeVisible();
     await page.goBack();
     await main.getByRole('link', { name: 'Войти', exact: true }).click();
@@ -272,19 +319,25 @@ for (const section of buyerSections) {
 
 test('guest Studio keeps its public content and auth return', async ({ page, context }) => {
   const requests = await mockAPI(context);
-  await page.goto('/studio');
-  await expect(page.getByRole('heading', { name: 'Твой бренд. Твоя студия.' })).toBeVisible();
-  await expect(page.locator('.guest-section__benefits li')).toHaveCount(3);
+  const destination = '/studio?source=direct#section';
+  const main = page.getByRole('main');
+  await page.goto(destination);
+  await expect(main.getByRole('heading', { name: studioSection.title, exact: true })).toBeVisible();
+  await expect(main.getByText(studioSection.message)).toBeVisible();
+  await page.reload();
+  await expect(main.getByText(studioSection.message)).toBeVisible();
+  await expect(main.getByRole('listitem')).toHaveCount(0);
   expect(privateRequests(requests)).toEqual([]);
-  await page.getByRole('main').getByRole('link', { name: 'Войти в аккаунт' }).click();
+  await main.getByRole('link', { name: 'Войти', exact: true }).click();
   await login(page);
-  await expect(page).toHaveURL(/\/studio$/);
+  await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === destination);
+  await expect(page.locator('.guest-section')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Студия бренда', exact: true })).toBeVisible();
 });
 
-for (const [path, register, title] of [
-  ['/studio', 'Начать работу со SREZ', 'Студия бренда'],
-  ['/cart', 'Зарегистрироваться', 'Корзина'],
+for (const [path, title] of [
+  ['/studio', 'Студия бренда'],
+  ['/cart', 'Корзина'],
 ]) {
   test(`registration preserves the ${path} destination through email confirmation`, async ({
     page,
@@ -293,7 +346,10 @@ for (const [path, register, title] of [
     await mockAPI(context);
     const destination = path + '?source=registration#section';
     await page.goto(destination);
-    await page.getByRole('main').getByRole('link', { name: register }).click();
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'Создать аккаунт', exact: true })
+      .click();
     await page.getByLabel('Как к вам обращаться', { exact: true }).fill('Участник SREZ');
     await page.getByLabel('Имя пользователя', { exact: true }).fill('member');
     await page.getByLabel('Email', { exact: true }).fill('member@example.com');
@@ -352,7 +408,7 @@ test('session restore gates both views and logout clears all four personal shell
   await expect(account).toHaveURL(/\/$/);
 
   for (const { tab, section } of tabs) {
-    await expect(tab.getByText(new RegExp(section.message))).toBeVisible();
+    await expect(tab.getByText(section.message)).toBeVisible();
     await expect(tab.getByText(section.memberContent, { exact: true })).toHaveCount(0);
     await expect(tab.getByRole('banner').locator('.header-counter')).toHaveCount(0);
     await expect(tab).toHaveURL((url) => url.pathname === section.path);
@@ -360,7 +416,7 @@ test('session restore gates both views and logout clears all four personal shell
   const signedOut = requests.length;
   for (const { tab, section } of tabs) {
     await tab.reload();
-    await expect(tab.getByText(new RegExp(section.message))).toBeVisible();
+    await expect(tab.getByText(section.message)).toBeVisible();
   }
   expect(privateRequests(requests.slice(signedOut))).toEqual([]);
 });
@@ -405,5 +461,5 @@ test('studio management still requires login and membership', async ({ page, con
   await login(page);
   await expect(page).toHaveURL(/\/studio\/brands\/42$/);
   await expect(page.getByText('Страница или объект не найдены.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Твой бренд. Твоя студия.' })).toHaveCount(0);
+  await expect(page.locator('.guest-section')).toHaveCount(0);
 });
