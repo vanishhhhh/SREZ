@@ -76,7 +76,14 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 		return nil, err
 	}
 	state.ID, state.CreatedAt, state.CancelBefore = saved.ID, saved.CreatedAt, saved.CancelBefore
+	seenBrands := make(map[int64]bool)
 	for _, line := range order.Lines() {
+		if !seenBrands[line.BrandID] {
+			if _, err := t.tx.ExecContext(ctx, `INSERT INTO brand_orders(order_id,brand_id,created_at) VALUES($1,$2,$3)`, saved.ID, line.BrandID, saved.CreatedAt); err != nil {
+				return nil, err
+			}
+			seenBrands[line.BrandID] = true
+		}
 		if err := t.reserveOrderLine(ctx, state.ID, line); err != nil {
 			return nil, err
 		}
@@ -102,8 +109,12 @@ func (t *cartTx) reserveOrderLine(ctx context.Context, orderID int64, line entit
 	if err != nil {
 		return err
 	}
-	result, err = t.tx.ExecContext(ctx, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks)
- SELECT o.id,$3,$4,$5,$6,$7,$8,$9,$10,$11 FROM orders o JOIN cart_items ci ON ci.user_id=o.user_id AND ci.product_variant_id=$3 AND ci.quantity=$9
+	result, err = t.tx.ExecContext(ctx, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks,snapshot_media_id)
+ SELECT o.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+ (SELECT i.media_id FROM product_variants v JOIN product_color_images i ON i.product_color_id=v.product_color_id
+  JOIN media_assets a ON a.id=i.media_id AND a.state='ready' AND a.purpose='product_image'
+  WHERE v.id=$3 ORDER BY i.position LIMIT 1)
+ FROM orders o JOIN cart_items ci ON ci.user_id=o.user_id AND ci.product_variant_id=$3 AND ci.quantity=$9
  WHERE o.id=$1 AND o.user_id=$2`,
 		orderID, t.userID, line.ProductVariantID, line.ProductID, line.BrandID, line.ProductName, line.Color, line.Size, line.Quantity, line.UnitPriceKopecks, amount)
 	if err = changedRow(result, err); err != nil {

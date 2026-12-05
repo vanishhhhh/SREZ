@@ -114,6 +114,8 @@ func (h *Handler) managementRoutes(x *authHTTP) {
 	add("POST", "/products/:id/publish", h.publishProduct)
 	add("POST", "/products/:id/hide", h.hideProduct)
 	add("POST", "/products/:id/unpublish", h.unpublishProduct)
+	add("GET", "/workspace/brands/:id/orders", h.brandOrders)
+	add("GET", "/workspace/brands/:id/orders/:order_id", h.brandOrder)
 	h.variantRoutes(add)
 }
 

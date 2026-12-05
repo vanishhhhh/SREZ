@@ -143,6 +143,7 @@ const router = createBrowserRouter(
           <Route path="invitations" element={<StudioPage invitationsOnly />} />
           <Route path="brands/new" element={<NewBrandPage />} />
           <Route path="brands/:brandId" element={<BrandStudioPage />} />
+          <Route path="brands/:brandId/orders/:brandOrderId" element={<BrandStudioPage />} />
           <Route path="brands/:brandId/products/new" element={<NewProductPage />} />
           <Route path="brands/:brandId/products/:productId" element={<ProductEditorPage />} />
         </Route>

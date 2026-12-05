@@ -66,7 +66,7 @@ test('workspace switches brands and shows the effective sections for all staff s
     );
     await expect(staffNav.getByRole('link', { name: 'Товары' })).toHaveCount(0);
     await expect(staffNav.getByRole('link', { name: 'Studio' })).toHaveCount(0);
-    await expect(staffPage.getByText('Раздел пока недоступен.')).toBeVisible();
+    await expect(staffPage.getByText('Заказов пока нет')).toBeVisible();
     await staffPage.screenshot({
       path: test.info().outputPath('workspace-mobile.png'),
       fullPage: true,

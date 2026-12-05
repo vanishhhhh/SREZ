@@ -95,6 +95,24 @@ func TestPostgresSandboxPaymentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	pvmCheck(t, repository.ApplyRefund(ctx, refund, payments.ProviderRefund{ID: "partial", Amount: 1, Status: "succeeded", PaymentID: event.ID}))
+	projected, _, err := f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10})
+	pvmCheck(t, err)
+	if len(projected) != 1 || projected[0].PaymentState != "partially_refunded" || projected[0].Total != paid.TotalKopecks() {
+		t.Fatal(projected)
+	}
+	failed, err := repository.BeginRefund(ctx, order.ID(), "operator-canceled", 0)
+	pvmCheck(t, err)
+	pvmCheck(t, repository.ApplyRefund(ctx, failed, payments.ProviderRefund{ID: "canceled-refund", Amount: failed.Amount, Status: "canceled", PaymentID: event.ID}))
+	projected, _, err = f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10, PaymentState: "manual_review"})
+	pvmCheck(t, err)
+	if len(projected) != 1 || projected[0].Lifecycle != "paid" || projected[0].Total != paid.TotalKopecks() {
+		t.Fatal(projected)
+	}
+	projected, _, err = f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10, PaymentState: "partially_refunded"})
+	pvmCheck(t, err)
+	if len(projected) != 0 {
+		t.Fatal("canceled outstanding refund appeared as normal partial refund", projected)
+	}
 	rest, err := repository.BeginRefund(ctx, order.ID(), "operator-rest", 0)
 	pvmCheck(t, err)
 	if rest.Amount != paid.TotalKopecks()-1 {
@@ -106,6 +124,12 @@ func TestPostgresSandboxPaymentLifecycle(t *testing.T) {
 	if view.Refunded != paid.TotalKopecks() || view.RefundPending {
 		t.Fatal(view)
 	}
+	projected, _, err = f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10, PaymentState: "refunded"})
+	pvmCheck(t, err)
+	if len(projected) != 1 || projected[0].Lifecycle != "paid" || !projected[0].Sandbox {
+		t.Fatal(projected)
+	}
+
 }
 
 func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
@@ -138,4 +162,10 @@ func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
 	if len(refunds) != 1 || refunds[0].Amount != a.Amount || refunds[0].ProviderPaymentID != event.ID {
 		t.Fatal(refunds)
 	}
+	projected, _, err := f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10})
+	pvmCheck(t, err)
+	if len(projected) != 1 || projected[0].Lifecycle != "expired" || projected[0].PaymentState != "refund_pending" || !projected[0].Sandbox {
+		t.Fatal(projected)
+	}
+
 }

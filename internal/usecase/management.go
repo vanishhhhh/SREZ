@@ -30,6 +30,8 @@ type ManagedBrand struct {
 	Grants []string
 }
 type ManagementTx interface {
+	ListBrandOrders(context.Context, BrandOrderQuery) ([]BrandOrder, error)
+	ReadBrandOrder(context.Context, int64, int64) (BrandOrder, []BrandOrderItem, error)
 	ProductVariantTx
 	BrandPage(context.Context) (*entities.BrandPageEditorState, error)
 	SaveBrandPage(context.Context, entities.BrandPageEditorState) error

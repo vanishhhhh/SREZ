@@ -1,0 +1,56 @@
+.brand-orders {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.brand-order-filters {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.brand-order-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.brand-order-row,
+.brand-order-item {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.brand-order-row time,
+.brand-order-states span {
+  display: block;
+}
+.brand-order-row time,
+.brand-order-item p {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0;
+}
+.brand-order-item {
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+}
+.brand-order-image {
+  aspect-ratio: 1;
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .brand-order-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .brand-order-item {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+  .brand-order-item > :last-child {
+    grid-column: 2;
+  }
+}

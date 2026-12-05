@@ -1,3 +1,4 @@
+import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
 import { UploadField } from '../features/media/UploadField';
 import { deleteBrandImage } from '../features/media/api';
 import { useUnsavedChanges } from '../components/UnsavedChanges';
@@ -542,9 +543,9 @@ const workspaceSections = [
 ] as const;
 
 export function BrandStudioPage() {
-  const { brandId = '' } = useParams();
+  const { brandId = '', brandOrderId } = useParams();
   const [tabParams] = useSearchParams();
-  const requestedTab = tabParams.get('tab');
+  const requestedTab = brandOrderId ? 'orders' : tabParams.get('tab');
   const feed = useLoad((signal) => loadBrandContext(brandId, signal), [brandId]);
   const canListProducts = !!feed.data?.permissions.includes('products.manage');
   const listProducts =
@@ -645,7 +646,18 @@ export function BrandStudioPage() {
           <p>Выберите раздел кабинета для работы с брендом.</p>
         </section>
       )}
-      {allowed && (tab === 'orders' || tab === 'inventory' || tab === 'delivery') && (
+      {allowed &&
+        tab === 'orders' &&
+        (brandOrderId ? (
+          <BrandOrderDetail
+            key={brand.id + ':' + brandOrderId}
+            brand={brand.id}
+            id={brandOrderId}
+          />
+        ) : (
+          <BrandOrdersList key={brand.id} brand={brand.id} />
+        ))}
+      {allowed && (tab === 'inventory' || tab === 'delivery') && (
         <Empty title={sections.find(({ id }) => id === tab)?.label || ''}>
           Раздел пока недоступен.
         </Empty>
