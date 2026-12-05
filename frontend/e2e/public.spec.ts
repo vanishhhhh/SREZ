@@ -150,17 +150,17 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
     await expect(page.getByRole('heading', { level: 1, name: /здравствуйте/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Активные заказы' })).toHaveCount(0);
-    await expect(page.locator('#latest .product-tile')).toHaveCount(6);
+    await expect(page.locator('#latest .product-tile')).toHaveCount(4);
     await expect(
       page.getByRole('heading', { name: 'Новые поступления', exact: true }),
     ).toBeVisible();
-    const brandLinks = page.locator('.home-brand-list').getByRole('link');
+    const brandLinks = page.locator('.home-brands .brand-tiles').getByRole('link');
     await expect(brandLinks.first()).toHaveAttribute('href', /^\/brands\//);
     const footer = page.getByRole('contentinfo');
     await expect(footer.getByRole('link')).toHaveCount(1);
     await footer.getByRole('link', { name: 'Наверх' }).click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    const arrivals = await request.get('/api/products?sort=newest&limit=6');
+    const arrivals = await request.get('/api/products?sort=newest&limit=4');
     expect(arrivals.status()).toBe(200);
     const homeItems = await arrivals.json();
     await expect(page.locator('#latest .product-tile h3')).toHaveText(

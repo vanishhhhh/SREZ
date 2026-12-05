@@ -252,7 +252,7 @@ for (const width of [390, 1440, 1920]) {
     await fixtures(page, { signedIn: false, userID: 1 }, 8);
     const arrivals = page.waitForRequest((request) => {
       const url = new URL(request.url());
-      return url.pathname === '/api/products' && url.search === '?sort=newest&limit=6';
+      return url.pathname === '/api/products' && url.search === '?sort=newest&limit=4';
     });
     await page.goto('/');
     await arrivals;
@@ -282,9 +282,24 @@ for (const width of [390, 1440, 1920]) {
       'href',
       '/catalog',
     );
-    await expect(main.locator('#latest .product-tile')).toHaveCount(6);
+    await expect(main.locator('#latest .product-tile')).toHaveCount(4);
+    const grid = main.locator('#latest .product-grid');
+    expect(
+      (await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).split(' '),
+    ).toHaveLength(width === 390 ? 2 : 4);
+    const arrivalCard = main.locator('#latest .product-tile').first();
+    await expect(arrivalCard.getByRole('button', { name: 'Добавить в избранное' })).toBeVisible();
+    await expect(arrivalCard.getByRole('button', { name: /Добавить .* в вишлист/ })).toBeVisible();
+    const category = main
+      .getByRole('navigation', { name: 'Категории каталога' })
+      .getByRole('link', { name: 'Аксессуары', exact: true });
+    await expect(category).toHaveAttribute('href', '/catalog?category=accessories');
     await expect(main.getByRole('region', { name: 'Новые бренды' })).toBeVisible();
-    await expect(main.locator('.home-brand-list li')).toHaveCount(5);
+    await expect(main.locator('.home-brands .brand-tile')).toHaveCount(5);
+    await expect(main.locator('.home-brands .brand-tile__cover').first()).toHaveCSS(
+      'aspect-ratio',
+      '4 / 3',
+    );
     await expect(main.locator('.welcome > *')).toHaveCount(4);
     expect(
       await main
@@ -309,8 +324,11 @@ for (const width of [390, 1440, 1920]) {
       await page.keyboard.press('Escape');
       await expect(header.getByRole('button', { name: 'Открыть меню' })).toBeFocused();
     }
+    await category.click();
+    await expect(page).toHaveURL(/\/catalog\?category=accessories$/);
+    await page.goBack();
     await main
-      .locator('.home-brand-list')
+      .locator('.home-brands .brand-tiles')
       .getByRole('link', { name: /КОНТУР/ })
       .click();
     await expect(page).toHaveURL(/\/brands\/kontur$/);
@@ -384,7 +402,15 @@ for (const width of [390, 1440, 1920]) {
       await expect(
         main.getByRole('heading', { name: /^(Покупка|Сохранённое|Корзина|Избранное|Вишлисты)$/ }),
       ).toHaveCount(0);
-      await expect(main.locator('#latest .product-tile')).toHaveCount(6);
+      await expect(main.locator('#latest .product-tile')).toHaveCount(4);
+      await expect(main.locator('.home-greeting')).toHaveCSS('background-image', /fashion-cover/);
+      await expect(main.locator('.home-arrivals')).toHaveCSS('border-top-width', '0px');
+      const greeting = (await main.getByRole('heading', { level: 1 }).boundingBox())!;
+      const arrivals = (await main
+        .getByRole('heading', { name: 'Новые поступления' })
+        .boundingBox())!;
+      expect(greeting.x).toBeCloseTo(arrivals.x, 0);
+      if (width === 1920) expect(greeting.x).toBeLessThan(240);
       await expect(main.locator('.welcome > *')).toHaveCount(4);
       expect(
         await main
@@ -459,8 +485,8 @@ test('public brands are ranked by verified recent creation, capped and omitted w
   await page.goto('/');
   const grid = page.locator('#latest .product-tile');
   await expect(grid).toHaveCount(3);
-  const links = page.locator('.home-brand-list a');
-  await expect(links.locator('strong')).toHaveText([
+  const links = page.locator('.home-brands .brand-tile');
+  await expect(links.locator('.brand-tile__name')).toHaveText([
     'Бренд 31',
     'Бренд 87',
     'Бренд 22',
@@ -468,6 +494,12 @@ test('public brands are ranked by verified recent creation, capped and omitted w
     'Бренд 1',
   ]);
   await expect(links.first()).toHaveAttribute('href', '/brands/brand-31');
+  const cardWidth = (await links.first().boundingBox())!.width;
+  identity.publicBrands = [{ ...from(31, 2), banner_url: '' }];
+  await page.reload();
+  await expect(links).toHaveCount(1);
+  await expect(links.locator('.brand-tile__cover--logo')).toBeVisible();
+  expect((await links.first().boundingBox())!.width).toBeCloseTo(cardWidth, 0);
   identity.publicBrands = [{ ...from(60, 3), created_at: '' }, from(60, 120)];
   await page.reload();
   await expect(grid).toHaveCount(3);
@@ -711,7 +743,10 @@ test('decorative action arrows are absent while gallery and back controls keep t
   ).toHaveCount(0);
   await page.goto('/studio');
   await expect(
-    page.getByRole('link', { name: 'Начать работу со SREZ', exact: true }).locator('svg'),
+    page
+      .getByRole('main')
+      .getByRole('link', { name: 'Создать аккаунт', exact: true })
+      .locator('svg'),
   ).toHaveCount(0);
   await page.goto('/products/42');
   const next = page.getByRole('button', { name: 'Следующее фото', exact: true });

@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
+import { categories } from '../../lib/types';
+import { Media } from '../../components/ui';
 import { ProductCollection } from './shared';
 
 const recentBrandDays = 90;
-const arrivalLimit = 6;
+const arrivalLimit = 4;
 
 export function HomeDiscovery() {
   const latest = useLoad(
@@ -41,12 +43,19 @@ export function HomeDiscovery() {
         aria-labelledby="welcome-things-title"
       >
         <div className="container home-reveal-content" id="latest">
-          <div className="home-section-heading">
+          <div className="section-heading">
             <h2 id="welcome-things-title">Новые поступления</h2>
             <Link className="text-link" to="/catalog">
               Весь каталог
             </Link>
           </div>
+          <nav className="category-links" aria-label="Категории каталога">
+            {categories.map(([key, label]) => (
+              <Link className="category-pill" key={key} to={'/catalog?category=' + key}>
+                {label}
+              </Link>
+            ))}
+          </nav>
           <div aria-live="polite">
             <ProductCollection
               {...latest}
@@ -65,22 +74,37 @@ export function HomeDiscovery() {
             aria-labelledby="welcome-brands-title"
           >
             <div className="container">
-              <div className="home-section-heading">
+              <div className="section-heading">
                 <h2 id="welcome-brands-title">Новые бренды</h2>
                 <Link className="text-link" to="/brands">
                   Все бренды
                 </Link>
               </div>
-              <ul className="home-brand-list">
-                {brands.data.map((brand) => (
-                  <li key={brand.id}>
-                    <Link to={'/brands/' + encodeURIComponent(brand.slug)}>
-                      <strong>{brand.name}</strong>
-                      {brand.description.trim() && <span>{brand.description}</span>}
+              <div className="brand-tiles">
+                {brands.data.map((brand) => {
+                  const cover = brand.banner_url || brand.logo_url;
+                  return (
+                    <Link
+                      key={brand.id}
+                      className="brand-tile"
+                      to={'/brands/' + encodeURIComponent(brand.slug)}
+                    >
+                      {cover && (
+                        <Media
+                          src={cover}
+                          alt=""
+                          className={
+                            brand.banner_url
+                              ? 'brand-tile__cover'
+                              : 'brand-tile__cover brand-tile__cover--logo'
+                          }
+                        />
+                      )}
+                      <span className="brand-tile__name">{brand.name}</span>
                     </Link>
-                  </li>
-                ))}
-              </ul>
+                  );
+                })}
+              </div>
             </div>
           </section>
         )}

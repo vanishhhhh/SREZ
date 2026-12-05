@@ -51,90 +51,129 @@ html:has(.welcome) {
   letter-spacing: -0.036em;
   line-height: 1.18;
 }
-.home-account,
+.home-greeting,
 .home-section,
 .home-studio {
   padding-block: var(--home-space);
 }
-.home-section-heading,
 .home-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 14px 28px;
 }
-.home-section-heading {
-  justify-content: space-between;
-}
-.home-section,
-.home-studio,
-.home-entry {
-  border-top: 1px solid var(--home-rule);
-}
-.home-section-heading {
-  margin-bottom: clamp(18px, 2.3vw, 32px);
-}
-.home-section-heading h2,
-.home-studio h2 {
-  font-size: clamp(27px, 2.7vw, 40px);
-  font-weight: 650;
-  line-height: 1.16;
-  letter-spacing: -0.04em;
-  margin: 0;
-}
 .home-arrivals {
+  background: linear-gradient(var(--home-paper), var(--home-stone) 68px);
+}
+.welcome--guest .home-arrivals {
   background: var(--home-stone);
-}
-.home-arrivals .product-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(14px, 1.6vw, 24px);
-}
-.welcome--guest .product-tile :is(.product-tile__favorite, .wishlist-save--compact) {
-  display: none;
 }
 .home-empty {
   color: var(--muted);
   margin: 0;
 }
 .home-brands {
-  background: var(--home-olive);
+  background: linear-gradient(var(--home-stone), var(--home-olive) 68px);
 }
-.home-brand-list,
+.home-section .section-heading {
+  align-items: baseline;
+}
+
+.home-section .section-heading h2 {
+  font-size: clamp(23px, 2.45vw, 37px);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+}
+
+.home-section .section-heading .text-link {
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.home-section .category-links {
+  column-gap: 22px;
+  padding: 5px 6px 6px;
+  margin-inline: -6px;
+}
+
+.home-section .category-pill {
+  align-items: center;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.home-section .category-pill:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.home-brands .brand-tiles {
+  gap: clamp(12px, 2vw, 24px);
+  border: 0;
+  background: none;
+}
+
+.home-brands .brand-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-brands .brand-tile__cover {
+  aspect-ratio: 4 / 3;
+}
+
+.home-brands .brand-tile__cover--logo img {
+  object-fit: contain;
+  padding: 12%;
+}
+
+.home-brands .brand-tile__name {
+  display: block;
+  min-height: 44px;
+  padding-block: 12px;
+  font-size: clamp(14px, 1.45vw, 20px);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.home-brands .brand-tile:hover .brand-tile__name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.home-greeting {
+  background:
+    linear-gradient(to top, var(--home-paper), rgb(246 243 237 / 0%) 32px),
+    linear-gradient(90deg, #f6f3ed 30%, rgb(246 243 237 / 93%) 53%, rgb(227 230 217 / 48%)),
+    url('./editorial/fashion-cover.webp') right 32% / max(920px, 74%) auto no-repeat;
+}
 .home-orders ul {
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--home-rule);
 }
-.home-brand-list a,
 .home-orders a {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 4px 22px;
-  padding-block: 13px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--home-rule);
 }
-.home-brand-list a:hover,
 .home-orders a:hover {
   background: rgb(255 255 255 / 36%);
 }
-.home-brand-list strong {
-  font-size: clamp(17px, 1.55vw, 23px);
-  font-weight: 700;
-  line-height: 1.22;
-}
-.home-brand-list span,
 .home-orders a span {
   color: #53564b;
   font-size: 14px;
-}
-.home-brand-list span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  max-width: 66ch;
 }
 .home-account h1 {
   font-size: clamp(32px, 4.4vw, 62px);
@@ -146,7 +185,8 @@ html:has(.welcome) {
 .home-account .notice,
 .home-account .page-loading,
 .home-orders {
-  margin-top: clamp(20px, 2.45vw, 34px);
+  margin-top: 0;
+  margin-bottom: clamp(22px, 2.5vw, 40px);
 }
 .home-orders {
   max-width: 650px;
@@ -156,13 +196,16 @@ html:has(.welcome) {
   font-weight: 650;
   margin: 0 0 10px;
 }
-.home-orders a {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  padding: 10px 0;
+.home-studio h2 {
+  font-size: clamp(27px, 2.7vw, 40px);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  margin: 0;
 }
 .home-studio {
   background:
+    linear-gradient(var(--home-olive), rgb(231 233 223 / 0%) 38px),
     linear-gradient(90deg, #e1e4d8 23%, rgb(225 228 216 / 95%) 43%, rgb(225 228 216 / 24%) 100%),
     url('./editorial/guest-brands.webp') right 41% / cover no-repeat;
 }
@@ -177,7 +220,7 @@ html:has(.welcome) {
   margin-top: 22px;
 }
 .home-entry {
-  background: var(--home-paper);
+  background: linear-gradient(var(--home-olive), var(--home-paper));
   padding-block: clamp(20px, 2.5vw, 38px);
 }
 .home-session {
@@ -190,60 +233,35 @@ html:has(.welcome) {
 .home-session .home-actions {
   margin-top: 20px;
 }
-.header--guest-home .home-header-login {
-  font-size: var(--font-size-navigation);
-  font-weight: var(--font-weight-navigation);
+#welcome-brands:empty + :is(.home-entry, .home-studio) {
+  --home-olive: var(--home-stone);
 }
-.header--guest-home .home-header-register {
-  white-space: nowrap;
-}
-@media (min-width: 851px) {
-  .header--guest-home {
-    column-gap: clamp(24px, 3.5vw, 54px);
-  }
-  .header--guest-home > .main-nav {
-    margin-inline-end: auto;
-    padding-left: 0;
-  }
-}
-@media (min-width: 851px) and (max-width: 1024px) {
-  .header--guest-home {
-    column-gap: 16px;
-  }
-  .header--guest-home > .main-nav {
-    gap: 16px;
-  }
-}
-@media (max-width: 1080px) {
-  .home-arrivals .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (min-width: 1600px) {
+  .welcome:not(.welcome--guest) .container {
+    margin-inline-start: max(24px, calc((100% - 1536px) / 2 - 40px));
   }
 }
 @media (max-width: 620px) {
-  .header.header--guest-home {
-    padding-inline: 14px;
-  }
-  .header.header--guest-home > .wordmark {
-    font-size: 32px;
-  }
-  .header--guest-home > .header__right {
-    gap: 6px;
-  }
-  .header--guest-home .home-header-register {
-    padding-inline: 9px;
-  }
   .home-landscape img {
     height: clamp(320px, 58svh, 500px);
     object-position: 50% 53%;
   }
-  .home-arrivals .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .home-section .category-links {
+    margin-bottom: 17px;
   }
-  .home-brand-list a {
-    grid-template-columns: minmax(0, 1fr);
+  .home-section .category-pill {
+    font-size: 12px;
+  }
+  .home-greeting {
+    background-image:
+      linear-gradient(to top, var(--home-paper), rgb(246 243 237 / 0%) 30px),
+      linear-gradient(90deg, rgb(246 243 237 / 97%), rgb(227 230 217 / 73%)),
+      url('./editorial/fashion-cover-mobile.webp');
+    background-size: auto, auto, cover;
   }
   .home-studio {
     background-image:
+      linear-gradient(var(--home-olive), rgb(231 233 223 / 0%) 35px),
       linear-gradient(90deg, rgb(225 228 216 / 97%), rgb(225 228 216 / 83%)),
       url('./editorial/guest-brands.webp');
   }

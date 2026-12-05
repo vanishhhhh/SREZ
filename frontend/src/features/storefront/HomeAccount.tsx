@@ -22,8 +22,12 @@ export function HomeAccount({ user }: { user: Profile }) {
       tabIndex={-1}
       aria-labelledby="home-account-title"
     >
+      <div className="home-greeting">
+        <div className="container">
+          <h1 id="home-account-title">{user.display_name || user.username}, здравствуйте</h1>
+        </div>
+      </div>
       <div className="container">
-        <h1 id="home-account-title">{user.display_name || user.username}, здравствуйте</h1>
         {orders.error ? (
           <LoadError message={orders.error} retry={orders.reload} />
         ) : orders.loading && !orders.data ? (
