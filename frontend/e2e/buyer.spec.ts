@@ -135,7 +135,8 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
     await page.getByRole('button', { name: 'Добавить в корзину', exact: false }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Добавлено в корзину' })).toBeVisible();
     await page.goto('/cart');
-    await expect(page.getByText(/Деньги не списываются/)).toBeVisible();
+    const reserve = page.getByRole('button', { name: /Зарезервировать на 15 минут/ });
+    await expect(reserve).toBeEnabled();
     let ordersPosted = 0;
     page.on('request', (r) => {
       if (new URL(r.url()).pathname === '/api/orders' && r.method() === 'POST') {
@@ -143,18 +144,18 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
         expect(r.postDataJSON()).toEqual({});
       }
     });
-    await page
-      .getByRole('button', { name: /Зарезервировать на 15 минут/ })
-      .click({ clickCount: 2 });
+    await reserve.click({ clickCount: 2 });
     await expect(page).toHaveURL(/\/orders\/\d+$/);
     expect(ordersPosted).toBe(1);
-    await expect(page.locator('.order-status')).toBeVisible();
+    await expect(page.locator('.order-status')).toHaveText('Неоплаченный резерв');
     expect(await stock(api, data.product.id)).toBe(6);
     const id = new URL(page.url()).pathname.split('/').at(-1)!;
     const actual = await (await api.get('/api/orders/' + id, { headers: data.headers })).json();
     expect(actual.status).toBe('unpaid');
     expect(Date.parse(actual.cancel_before) - Date.parse(actual.created_at)).toBe(15 * 60 * 1000);
-    await expect(page.getByText(/Деньги не списаны/)).toBeVisible();
+    const payment = await api.get('/api/orders/' + id + '/payment', { headers: data.headers });
+    expect(payment.status()).toBe(200);
+    expect(await payment.json()).toMatchObject({ enabled: false, can_pay: false });
     await page.getByRole('button', { name: 'Отменить резерв', exact: true }).click();
     await page
       .getByRole('dialog')

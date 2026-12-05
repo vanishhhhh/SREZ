@@ -75,10 +75,11 @@ test('first buyer: guest catalog to verified account, wishlist and unpaid reserv
   await page.locator('.quantity-form input').fill('2');
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(page.locator('.cart-total strong')).toContainText('9 981');
-  await expect(page.getByText(/Деньги не списываются/)).toBeVisible();
-  await page.getByRole('button', { name: /Зарезервировать на 15 минут/ }).click();
+  const reserve = page.getByRole('button', { name: /Зарезервировать на 15 минут/ });
+  await expect(reserve).toBeEnabled();
+  await reserve.click();
   await expect(page).toHaveURL(/\/orders\/\d+$/);
-  await expect(page.getByText(/Деньги не списаны/)).toBeVisible();
+  await expect(page.locator('.order-status')).toHaveText('Неоплаченный резерв');
   await noOverflow(page);
   const orderID = new URL(page.url()).pathname.split('/').at(-1);
   const order = await request.get('/api/orders/' + orderID, { headers: buyer.headers });
