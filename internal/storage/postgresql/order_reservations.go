@@ -49,7 +49,7 @@ func releaseOrderReservations(ctx context.Context, tx *sqlx.Tx, uid, id int64, a
 		Quantity  int64 `db:"quantity"`
 	}
 	err := tx.SelectContext(ctx, &rows, `UPDATE order_reservations r SET released_at=$3 FROM orders o
- WHERE r.order_id=o.id AND o.id=$1 AND o.user_id=$2 AND r.released_at IS NULL RETURNING r.product_variant_id,r.quantity`, id, uid, at)
+ WHERE r.order_id=o.id AND o.id=$1 AND o.user_id=$2 AND r.released_at IS NULL AND r.consumed_at IS NULL RETURNING r.product_variant_id,r.quantity`, id, uid, at)
 	if err != nil {
 		return err
 	}

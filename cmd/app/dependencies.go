@@ -14,15 +14,17 @@ import (
 	"srez/internal/config"
 	"srez/internal/handler"
 	"srez/internal/mailer"
+	"srez/internal/payments"
 	"srez/internal/security"
 	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 )
 
 type application struct {
-	handler *handler.Handler
-	orders  *usecase.Orders
-	media   *usecase.Media
+	handler  *handler.Handler
+	orders   *usecase.Orders
+	media    *usecase.Media
+	payments *payments.Service
 }
 
 func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens) (application, error) {
@@ -48,16 +50,25 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err != nil {
 		return application{}, err
 	}
-	orders := usecase.NewOrders(postgresql.NewOrders(db))
+	paymentService, operator, err := buildPayments(db, authCfg)
+	if err != nil {
+		return application{}, err
+	}
+	orderRepo := postgresql.NewOrders(db)
+	if paymentService != nil {
+		orderRepo = postgresql.NewSandboxOrders(db)
+	}
+	orders := usecase.NewOrders(orderRepo)
 	h.SetManagement(management)
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
+	h.SetPayments(paymentService, operator)
 	h.SetWishlists(wishlists)
 	h.SetMedia(media)
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{handler: h, orders: orders, media: media}, nil
+	return application{handler: h, orders: orders, media: media, payments: paymentService}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
@@ -112,6 +123,9 @@ func buildAuth(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *se
 }
 
 func (app application) startWorkers(ctx context.Context) {
+	if app.payments != nil {
+		go app.payments.Run(ctx, func(error) { log.Print("sandbox_payment_reconciliation_failed") })
+	}
 	go app.orders.RunReservationExpiry(ctx, 5*time.Second, func(error) {
 		log.Print("order_reservation_expiry_failed")
 	})

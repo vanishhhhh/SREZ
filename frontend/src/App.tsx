@@ -120,6 +120,7 @@ const router = createBrowserRouter(
           }
         />
         <Route path="orders/:orderId" element={protect(<OrderPage />)} />
+        <Route path="orders/:orderId/payment" element={protect(<OrderPage paymentReturn />)} />
         <Route
           path="wishlists"
           element={

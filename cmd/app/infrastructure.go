@@ -16,6 +16,10 @@ import (
 )
 
 func openPostgres(databaseURL string) (*sqlx.DB, error) {
+	sandbox, err := paymentsEnabled()
+	if err != nil {
+		return nil, err
+	}
 	if databaseURL == "" {
 		return nil, fmt.Errorf("задайте DATABASE_URL или запустите проект через docker compose up --build")
 	}
@@ -33,6 +37,13 @@ func openPostgres(databaseURL string) (*sqlx.DB, error) {
 
 	migrationCtx, migrationCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer migrationCancel()
+	if sandbox {
+		var database string
+		if err := db.GetContext(migrationCtx, &database, "SELECT current_database()"); err != nil || database != sandboxDatabase {
+			db.Close()
+			return nil, fmt.Errorf("payments require the isolated %s database", sandboxDatabase)
+		}
+	}
 	if err := migrations.Apply(migrationCtx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("не удалось применить миграции: %w", err)
