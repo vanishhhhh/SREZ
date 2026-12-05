@@ -10,22 +10,23 @@ import (
 type BrandPermission string
 
 const (
-	brandEdit       BrandPermission = "brand.edit"
-	studioEdit      BrandPermission = "studio.edit"
-	studioPublish   BrandPermission = "studio.publish"
-	productsManage  BrandPermission = "products.manage"
-	ordersRead      BrandPermission = "orders.read"
-	ordersFulfill   BrandPermission = "orders.fulfill"
-	inventoryRead   BrandPermission = "inventory.read"
-	inventoryManage BrandPermission = "inventory.manage"
-	deliveryManage  BrandPermission = "delivery.manage"
-	teamManage      BrandPermission = "team.manage"
-	financeRead     BrandPermission = "finance.read"
+	brandEdit          BrandPermission = "brand.edit"
+	studioEdit         BrandPermission = "studio.edit"
+	studioPublish      BrandPermission = "studio.publish"
+	productsManage     BrandPermission = "products.manage"
+	ordersRead         BrandPermission = "orders.read"
+	ordersFulfill      BrandPermission = "orders.fulfill"
+	inventoryRead      BrandPermission = "inventory.read"
+	inventoryManage    BrandPermission = "inventory.manage"
+	inventoryReconcile BrandPermission = "inventory.reconcile"
+	deliveryManage     BrandPermission = "delivery.manage"
+	teamManage         BrandPermission = "team.manage"
+	financeRead        BrandPermission = "finance.read"
 )
 
 func BrandPermissions(role entities.BrandRole, grants []string) []BrandPermission {
 	if role == entities.BrandOwner {
-		return []BrandPermission{brandEdit, studioEdit, studioPublish, productsManage, ordersRead, ordersFulfill, inventoryRead, inventoryManage, deliveryManage, teamManage, financeRead}
+		return []BrandPermission{brandEdit, studioEdit, studioPublish, productsManage, ordersRead, ordersFulfill, inventoryRead, inventoryManage, inventoryReconcile, deliveryManage, teamManage, financeRead}
 	}
 	permissions := make([]BrandPermission, 0)
 	editor, support := slices.Contains(grants, "editor"), slices.Contains(grants, "support")

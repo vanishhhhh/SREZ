@@ -42,6 +42,8 @@ func managementHTTPError(c *gin.Context, e error) {
 		status, message = 404, "resource not found"
 	case errors.Is(e, usecase.ErrForbidden):
 		status, message = 403, "operation forbidden"
+	case errors.Is(e, usecase.ErrInventoryConflict):
+		status, message = 409, "variant has inventory history or outstanding obligations"
 	case errors.Is(e, usecase.ErrConflict), errors.Is(e, entities.ErrInvalidTransition):
 		status, message = 409, "state conflict"
 	case errors.Is(e, entities.ErrNotReady):

@@ -1,3 +1,4 @@
+import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
 import { UploadField } from '../features/media/UploadField';
 import { deleteBrandImage } from '../features/media/api';
@@ -545,6 +546,7 @@ const workspaceSections = [
 export function BrandStudioPage() {
   const { brandId = '', brandOrderId } = useParams();
   const [tabParams] = useSearchParams();
+  const inventoryVariant = tabParams.get('variant');
   const requestedTab = brandOrderId ? 'orders' : tabParams.get('tab');
   const feed = useLoad((signal) => loadBrandContext(brandId, signal), [brandId]);
   const canListProducts = !!feed.data?.permissions.includes('products.manage');
@@ -657,7 +659,18 @@ export function BrandStudioPage() {
         ) : (
           <BrandOrdersList key={brand.id} brand={brand.id} />
         ))}
-      {allowed && (tab === 'inventory' || tab === 'delivery') && (
+      {allowed &&
+        tab === 'inventory' &&
+        (inventoryVariant ? (
+          <InventoryDetail
+            key={brand.id + ':' + inventoryVariant}
+            brand={brand.id}
+            variant={inventoryVariant}
+          />
+        ) : (
+          <InventoryList key={brand.id} brand={brand.id} />
+        ))}
+      {allowed && tab === 'delivery' && (
         <Empty title={sections.find(({ id }) => id === tab)?.label || ''}>
           Раздел пока недоступен.
         </Empty>

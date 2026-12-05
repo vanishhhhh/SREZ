@@ -19,8 +19,13 @@ type Management struct{ db *sqlx.DB }
 func NewManagement(db *sqlx.DB) *Management { return &Management{db} }
 func managementError(e error) error {
 	var pg *pq.Error
-	if errors.As(e, &pg) && pg.Code == "23505" {
-		return usecase.ErrConflict
+	if errors.As(e, &pg) {
+		if pg.Code == "23505" {
+			return usecase.ErrConflict
+		}
+		if pg.Code == "23503" && strings.HasPrefix(pg.Constraint, "inventory_") {
+			return usecase.ErrInventoryConflict
+		}
 	}
 	return e
 }

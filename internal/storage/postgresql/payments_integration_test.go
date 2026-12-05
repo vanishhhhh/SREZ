@@ -80,6 +80,12 @@ func TestPostgresSandboxPaymentLifecycle(t *testing.T) {
 	if consumed != 1 {
 		t.Fatal("expected exactly one consumed hold")
 	}
+	if err = f.m.DeleteVariant(ctx, f.owner, f.product, f.color, f.variant); !errors.Is(err, usecase.ErrInventoryConflict) {
+		t.Fatal("unresolved paid reservation must retain its variant", err)
+	}
+	if count(t, f.db, "inventory_balances") != 0 || count(t, f.db, "inventory_movements") != 0 {
+		t.Fatal("sandbox lifecycle should not use the Phase 4A ledger")
+	}
 	if _, err = repository.Begin(ctx, f.owner, order.ID(), strings.Repeat("c", 32), "return"); !errors.Is(err, payments.ErrConflict) {
 		t.Fatal(err)
 	}

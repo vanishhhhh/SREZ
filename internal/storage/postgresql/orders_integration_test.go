@@ -129,7 +129,9 @@ func TestPostgresOrdersMultiBrandSnapshotsAndOwnership(t *testing.T) {
 	}
 	_, err = f.m.ChangeProduct(ctx, f.owner, f.product, usecase.ProductPatch{}, "hide")
 	pvmCheck(t, err)
-	pvmCheck(t, f.m.DeleteColor(ctx, f.owner, f.product, f.color))
+	if err := f.m.DeleteColor(ctx, f.owner, f.product, f.color); !errors.Is(err, usecase.ErrInventoryConflict) {
+		t.Fatal("catalog deletion must preserve open obligations", err)
+	}
 	after, err = orders.Get(ctx, f.owner, order.ID())
 	pvmCheck(t, err)
 	if !reflect.DeepEqual(stored.State(), after.State()) {
@@ -154,7 +156,13 @@ func TestPostgresOrdersMultiBrandSnapshotsAndOwnership(t *testing.T) {
 	cancelled, err := orders.Cancel(ctx, f.owner, order.ID())
 	pvmCheck(t, err)
 	if cancelled.Status() != "cancelled" || !reflect.DeepEqual(cancelled.Lines(), stored.Lines()) {
-		t.Fatal("deleted catalog prevented snapshot-preserving cancellation")
+		t.Fatal("cancellation lost order snapshots")
+	}
+	pvmCheck(t, f.m.DeleteColor(ctx, f.owner, f.product, f.color))
+	after, err = orders.Get(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if !reflect.DeepEqual(cancelled.State(), after.State()) {
+		t.Fatal("catalog deletion changed cancelled history")
 	}
 }
 func TestPostgresOrdersConcurrentLastUnitReservation(t *testing.T) {

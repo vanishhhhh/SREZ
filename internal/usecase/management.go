@@ -30,6 +30,9 @@ type ManagedBrand struct {
 	Grants []string
 }
 type ManagementTx interface {
+	ListInventoryVariants(context.Context, InventoryQuery) ([]InventoryVariant, error)
+	ReadInventoryVariant(context.Context, int64) (InventoryVariant, error)
+	ListInventoryMovements(context.Context, int64, int64, int) ([]InventoryMovement, error)
 	ListBrandOrders(context.Context, BrandOrderQuery) ([]BrandOrder, error)
 	ReadBrandOrder(context.Context, int64, int64) (BrandOrder, []BrandOrderItem, error)
 	ProductVariantTx
