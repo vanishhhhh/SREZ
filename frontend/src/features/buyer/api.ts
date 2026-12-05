@@ -1,3 +1,4 @@
+import type { DeliveryInput } from './DeliveryFields';
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
 import { readProductCard } from '../../lib/public-data';
@@ -141,7 +142,8 @@ export const buyerAPI = {
     write(`/cart/items/${id}`, 'PATCH', { quantity }, readCart),
   removeCart: (id: number) =>
     session.request<void>(`/cart/items/${id}`, { method: 'DELETE', auth: true }),
-  checkout: () => write('/orders', 'POST', {}, readOrder),
+  checkout: (delivery?: DeliveryInput) =>
+    write('/orders', 'POST', delivery ? { delivery } : {}, readOrder),
   orders: (signal?: AbortSignal) =>
     get(
       '/orders',

@@ -13,7 +13,11 @@ var ErrInventoryConflict = errors.New("inventory update conflict")
 
 type DueOrder struct{ ID, UserID int64 }
 
+var ErrDeliveryRequired = errors.New("delivery address required")
+var ErrDeliveryInvalid = errors.New("invalid delivery address")
+
 type CheckoutTx interface {
+	SaveDelivery(context.Context, int64, entities.Delivery) error
 	LockCatalog(context.Context) error
 	Lines(context.Context) ([]CartLine, error)
 	Purchase(context.Context, entities.Order) (*entities.Order, error)
@@ -25,10 +29,30 @@ type OrderRepository interface {
 	WithinOrder(context.Context, int64, int64, func(*entities.Order) error) (*entities.Order, error)
 	DueOrders(context.Context, time.Time, int) ([]DueOrder, error)
 }
-type Orders struct{ repo OrderRepository }
+type Orders struct {
+	repo            OrderRepository
+	requireDelivery bool
+}
 
-func NewOrders(repo OrderRepository) *Orders { return &Orders{repo} }
+func NewOrders(repo OrderRepository) *Orders { return &Orders{repo: repo} }
+func (o *Orders) RequireDelivery()           { o.requireDelivery = true }
+
 func (o *Orders) Checkout(ctx context.Context, uid int64) (*entities.Order, error) {
+	return o.CheckoutWithDelivery(ctx, uid, nil)
+}
+
+func (o *Orders) CheckoutWithDelivery(ctx context.Context, uid int64, delivery *entities.Delivery) (*entities.Order, error) {
+	var snapshot entities.Delivery
+	if delivery == nil && o.requireDelivery {
+		return nil, ErrDeliveryRequired
+	}
+	if delivery != nil {
+		var err error
+		snapshot, err = delivery.Normalize()
+		if err != nil {
+			return nil, ErrDeliveryInvalid
+		}
+	}
 	if err := buyerID(uid); err != nil {
 		return nil, err
 	}
@@ -64,7 +88,13 @@ func (o *Orders) Checkout(ctx context.Context, uid int64) (*entities.Order, erro
 			return err
 		}
 		saved, err = tx.Purchase(ctx, *order)
-		return err
+		if err != nil {
+			return err
+		}
+		if delivery != nil {
+			return tx.SaveDelivery(ctx, saved.ID(), snapshot)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

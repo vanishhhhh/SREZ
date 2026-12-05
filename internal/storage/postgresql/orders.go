@@ -91,6 +91,13 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	return entities.RestoreOrder(state)
 }
 
+func (t *cartTx) SaveDelivery(ctx context.Context, id int64, d entities.Delivery) error {
+	return changedRow(t.tx.ExecContext(ctx, `INSERT INTO order_delivery_snapshots
+ (order_id,region,city,street,no_street,house,building,structure,apartment,postal_code,recipient_name,phone,comment)
+ SELECT id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 FROM orders WHERE id=$1 AND user_id=$2`,
+		id, t.userID, d.Region, d.City, d.Street, d.NoStreet, d.House, d.Building, d.Structure, d.Apartment, d.PostalCode, d.Recipient, d.Phone, d.Comment))
+}
+
 func (t *cartTx) reserveOrderLine(ctx context.Context, orderID int64, line entities.OrderLineState) error {
 	// Available stock decreases as a hold, not as a paid sale.
 	result, err := t.tx.ExecContext(ctx, `UPDATE product_variants v SET stock=stock-$3 WHERE v.id=$1 AND stock>=$3

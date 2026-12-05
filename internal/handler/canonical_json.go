@@ -9,25 +9,25 @@ import (
 	"strings"
 )
 
-var errBrandPageJSON = errors.New("invalid brand page JSON structure")
+var errCanonicalJSON = errors.New("invalid JSON structure")
 
 // encoding/json supports case-insensitive field matching and duplicate keys.
-// This endpoint's versioned DTOs require a single canonical representation.
-func checkBrandPageJSON(body []byte, target any) error {
+// Strict input contracts use one canonical representation.
+func checkCanonicalJSON(body []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
-	if err := checkBrandPageValue(d, reflect.TypeOf(target), 0); err != nil {
+	if err := checkCanonicalValue(d, reflect.TypeOf(target), 0); err != nil {
 		return err
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return errBrandPageJSON
+		return errCanonicalJSON
 	}
 	return nil
 }
 
-func checkBrandPageValue(d *json.Decoder, shape reflect.Type, depth int) error {
+func checkCanonicalValue(d *json.Decoder, shape reflect.Type, depth int) error {
 	if depth > 16 {
-		return errBrandPageJSON
+		return errCanonicalJSON
 	}
 	for shape.Kind() == reflect.Pointer {
 		shape = shape.Elem()
@@ -39,7 +39,7 @@ func checkBrandPageValue(d *json.Decoder, shape reflect.Type, depth int) error {
 	switch token {
 	case json.Delim('{'):
 		if shape.Kind() != reflect.Struct {
-			return errBrandPageJSON
+			return errCanonicalJSON
 		}
 		fields := make(map[string]reflect.Type, shape.NumField())
 		for i := 0; i < shape.NumField(); i++ {
@@ -54,27 +54,27 @@ func checkBrandPageValue(d *json.Decoder, shape reflect.Type, depth int) error {
 			key, ok := token.(string)
 			child := fields[key]
 			if err != nil || !ok || child == nil {
-				return errBrandPageJSON
+				return errCanonicalJSON
 			}
 			delete(fields, key)
-			if err = checkBrandPageValue(d, child, depth+1); err != nil {
+			if err = checkCanonicalValue(d, child, depth+1); err != nil {
 				return err
 			}
 		}
 		if end, e := d.Token(); e != nil || end != json.Delim('}') {
-			return errBrandPageJSON
+			return errCanonicalJSON
 		}
 	case json.Delim('['):
 		if shape.Kind() != reflect.Slice && shape.Kind() != reflect.Array {
-			return errBrandPageJSON
+			return errCanonicalJSON
 		}
 		for d.More() {
-			if err = checkBrandPageValue(d, shape.Elem(), depth+1); err != nil {
+			if err = checkCanonicalValue(d, shape.Elem(), depth+1); err != nil {
 				return err
 			}
 		}
 		if end, e := d.Token(); e != nil || end != json.Delim(']') {
-			return errBrandPageJSON
+			return errCanonicalJSON
 		}
 	}
 	return nil

@@ -43,6 +43,7 @@ services:
     cpus: ${SREZ_APP_CPUS:?set API CPU budget}
     mem_limit: ${SREZ_APP_MEMORY:?set API memory budget}
     environment:
+      SREZ_CHECKOUT_DELIVERY_MODE: strict
       DATABASE_URL: postgres://srez@db:5432/srez?sslmode=disable
       PGPASSWORD: ${POSTGRES_PASSWORD:?set the existing database role password}
       SREZ_PUBLIC_ORIGIN: https://srez.remz.biz

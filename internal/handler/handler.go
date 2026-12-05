@@ -13,16 +13,17 @@ import (
 )
 
 type Handler struct {
-	router     *gin.Engine
-	users      *usecase.Users
-	brands     *usecase.Brands
-	products   *usecase.Products
-	management *usecase.Management
-	shopping   *usecase.Shopping
-	orders     *usecase.Orders
-	payments   *payments.Service
-	media      *usecase.Media
-	wishlists  *usecase.Wishlists
+	router             *gin.Engine
+	users              *usecase.Users
+	brands             *usecase.Brands
+	products           *usecase.Products
+	management         *usecase.Management
+	shopping           *usecase.Shopping
+	orders             *usecase.Orders
+	addressSuggestions *usecase.AddressSuggestions
+	payments           *payments.Service
+	media              *usecase.Media
+	wishlists          *usecase.Wishlists
 }
 
 func NewWithUsers(users *usecase.Users) *Handler {
@@ -81,6 +82,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.managementRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
+	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)
 	h.mediaRoutes(x)
 	h.wishlistRoutes(x)
 	return nil

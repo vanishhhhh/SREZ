@@ -1,3 +1,4 @@
+import { syntheticDelivery } from './delivery-fixture';
 import { expect, test } from '@playwright/test';
 import { account, login, requireMVP, seedCatalog } from './mvp-fixtures';
 
@@ -22,7 +23,10 @@ test('two-brand checkout is isolated in each brand workspace', async ({
       });
       expect(response.ok()).toBe(true);
     }
-    const response = await request.post('/api/orders', { headers: buyer.headers, data: {} });
+    const response = await request.post('/api/orders', {
+      headers: buyer.headers,
+      data: { delivery: syntheticDelivery },
+    });
     expect(response.status()).toBe(201);
   };
   await createOrder([a.products[0].variant.id, b.products[0].variant.id]);

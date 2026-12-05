@@ -7,10 +7,12 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 
+	"srez/internal/address"
 	"srez/internal/config"
 	"srez/internal/handler"
 	"srez/internal/mailer"
@@ -59,6 +61,18 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 		orderRepo = postgresql.NewSandboxOrders(db)
 	}
 	orders := usecase.NewOrders(orderRepo)
+	switch os.Getenv("SREZ_CHECKOUT_DELIVERY_MODE") {
+	case "", "compatibility":
+	case "strict":
+		orders.RequireDelivery()
+	default:
+		return application{}, fmt.Errorf("SREZ_CHECKOUT_DELIVERY_MODE must be compatibility or strict")
+	}
+	if os.Getenv("SREZ_ADDRESS_SUGGESTIONS_ENABLED") == "true" {
+		if token := strings.TrimSpace(os.Getenv("SREZ_DADATA_API_KEY")); token != "" {
+			h.SetAddressSuggestions(usecase.NewAddressSuggestions(address.NewDaData(token), postgresql.NewAddressBudget(db), authCfg.CSRFKey))
+		}
+	}
 	h.SetManagement(management)
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)

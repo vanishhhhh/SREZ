@@ -21,7 +21,7 @@ func decodeBrandPage(c *gin.Context, target any) bool {
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
-	if checkBrandPageJSON(body, target) != nil || d.Decode(target) != nil || d.Decode(new(any)) != io.EOF {
+	if checkCanonicalJSON(body, target) != nil || d.Decode(target) != nil || d.Decode(new(any)) != io.EOF {
 		c.JSON(http.StatusBadRequest, errorResponse{"invalid brand page configuration"})
 		return false
 	}
