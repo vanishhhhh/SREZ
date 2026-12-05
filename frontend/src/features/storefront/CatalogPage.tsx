@@ -180,7 +180,7 @@ export function CatalogPage() {
             </Field>
             <Notice error>{filterError}</Notice>
             <Button type="submit" className="full-width">
-              Показать вещи <Icon name="arrow" size={16} />
+              Показать вещи
             </Button>
           </form>
           <p className="filter-note">Размер и цвет учитывают только варианты в наличии.</p>

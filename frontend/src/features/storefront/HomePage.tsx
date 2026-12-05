@@ -1,91 +1,64 @@
 import { Link } from 'react-router-dom';
-import { api } from '../../lib/api';
-import { useLoad } from '../../lib/hooks';
-import { categories } from '../../lib/types';
-import { Empty, LoadError, Media } from '../../components/ui';
-import { ProductCollection, BrandSkeletons } from './shared';
-import fashionCover from './editorial/fashion-cover.webp';
-import fashionCoverMobile from './editorial/fashion-cover-mobile.webp';
+import { useAuth } from '../../auth/Auth';
+import { session } from '../../lib/client';
+import type { Profile } from '../../lib/types';
+import { Button, Notice } from '../../components/ui';
+import { useWelcomeScenes } from './useWelcomeScenes';
+import { GuestWelcomePage } from './GuestWelcomePage';
+import { HomeAccount, HomeStudio } from './HomeAccount';
+import { HomeDiscovery } from './HomeDiscovery';
 import './home.css';
 
 export function HomePage() {
-  const brands = useLoad((signal) => api.brands(signal), []);
-  const latest = useLoad(
-    (signal) => api.products(new URLSearchParams({ sort: 'newest', limit: '4' }), signal),
-    [],
-  );
-  return (
-    <div className="home">
-      <h1 className="sr-only">SREZ</h1>
-      <section className="home-cover container" aria-label="Витрина SREZ">
-        <picture>
-          <source media="(max-width: 620px)" srcSet={fashionCoverMobile} width={768} height={764} />
-          <img
-            src={fashionCover}
-            alt="Модель в графитовом пальто на бетонной террасе"
-            width={1536}
-            height={1024}
-            fetchPriority="high"
-          />
-        </picture>
-        <nav className="home-cover__links" aria-label="Разделы витрины">
-          <Link to="/catalog">Каталог</Link>
-          <Link to="/brands">Бренды</Link>
-        </nav>
-      </section>
-      <section className="section container" id="latest">
-        <div className="section-heading">
-          <h2>Новые поступления</h2>
-          <Link className="text-link" to="/catalog">
-            Весь каталог
-          </Link>
-        </div>
-        <nav className="category-links" aria-label="Категории каталога">
-          {categories.map(([key, label]) => (
-            <Link className="category-pill" key={key} to={'/catalog?category=' + key}>
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <ProductCollection {...latest} empty={<Empty title="Пока нет опубликованных товаров" />} />
-      </section>
-      <section className="section container home-brands">
-        <div className="section-heading">
-          <h2>Бренды</h2>
-          <Link className="text-link" to="/brands">
-            Все бренды
-          </Link>
-        </div>
-        {brands.loading ? (
-          <BrandSkeletons />
-        ) : brands.error ? (
-          <LoadError message={brands.error} retry={brands.reload} />
-        ) : brands.data?.length ? (
-          <div className="brand-tiles">
-            {brands.data.slice(0, 4).map((brand) => {
-              const cover = brand.banner_url || brand.logo_url;
-              return (
-                <Link key={brand.id} className="brand-tile" to={'/brands/' + brand.slug}>
-                  {cover && (
-                    <Media
-                      src={cover}
-                      alt=""
-                      className={
-                        brand.banner_url
-                          ? 'brand-tile__cover'
-                          : 'brand-tile__cover brand-tile__cover--logo'
-                      }
-                    />
-                  )}
-                  <span className="brand-tile__name">{brand.name}</span>
-                </Link>
-              );
-            })}
+  const auth = useAuth();
+  if (auth.status === 'checking' || auth.status === 'unavailable')
+    return (
+      <section className="container home-session" aria-label="Проверка сессии SREZ">
+        <h1>SREZ</h1>
+        {auth.status === 'checking' ? (
+          <div className="home-session__status" role="status">
+            <span className="spinner" aria-hidden="true" /> Восстанавливаем сессию…
           </div>
         ) : (
-          <Empty title="Пока нет опубликованных брендов" />
+          <>
+            <Notice error>
+              Не удалось проверить сессию. Можно повторить проверку или открыть публичный каталог.
+            </Notice>
+            <div className="home-actions">
+              <Button onClick={() => void session.restore()}>Повторить проверку</Button>
+              <Link className="button button--outline" to="/catalog">
+                Открыть каталог
+              </Link>
+            </div>
+          </>
         )}
       </section>
+    );
+
+  const user = auth.status === 'authenticated' ? auth.user : null;
+  return <Welcome key={user?.id ?? 'guest'} user={user} />;
+}
+
+function Welcome({ user }: { user: Profile | null }) {
+  const root = useWelcomeScenes(!!user);
+  return (
+    <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
+      {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
+      <HomeDiscovery />
+      {user ? (
+        <HomeStudio userID={user.id} />
+      ) : (
+        <nav className="home-entry" aria-label="Вход и регистрация" data-home-reveal>
+          <div className="container home-actions home-reveal-content">
+            <Link className="text-link" to="/login" state={{ from: '/' }}>
+              Войти
+            </Link>
+            <Link className="text-link" to="/register" state={{ from: '/' }}>
+              Зарегистрироваться
+            </Link>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

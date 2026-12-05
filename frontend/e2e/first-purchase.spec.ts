@@ -24,10 +24,9 @@ test('first buyer: guest catalog to verified account, wishlist and unpaid reserv
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Открыть меню' }).click();
   await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Каталог' })
+    .locator('#welcome-things')
+    .getByRole('link', { name: 'Весь каталог', exact: true })
     .click();
   await page.getByRole('button', { name: /^Фильтры/ }).click();
   await expect(page.getByLabel('Категория', { exact: true })).toBeFocused();

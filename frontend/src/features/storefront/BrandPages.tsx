@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
-import { Icon, Empty, LoadError, Media, PageTitle } from '../../components/ui';
+import { Empty, LoadError, Media, PageTitle } from '../../components/ui';
 import { BrandSkeletons, Missing } from './shared';
 import { BrandPageRenderer, useBrandPageProducts } from '../brand-page/BrandPageRenderer';
 import { defaultBrandPage } from '../../lib/brand-page';
@@ -27,7 +27,6 @@ export function BrandsPage() {
                 <h2>{brand.name}</h2>
               </div>
               <p>{brand.description}</p>
-              <Icon name="diagonal" size={30} />
             </Link>
           ))}
         </div>
