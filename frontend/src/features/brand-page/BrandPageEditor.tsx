@@ -1262,6 +1262,7 @@ function BrandPageForm({
                     spacingFallback={spacingFallback}
                     brandID={brand.id}
                     visualComposition={identity}
+                    v5={globalStyle}
                     library={library}
                     blockLabel={blockLabel}
                     onUploadStart={startUpload}

@@ -90,6 +90,7 @@ export const HeroSize = ({
 
 type Props = {
   spacingFallback?: string;
+  v5?: boolean;
   block: BrandPageBlock;
   brandID: number;
   blockLabel: string;
@@ -104,6 +105,7 @@ type Props = {
 export function EditorialSettings({
   block,
   spacingFallback,
+  v5,
   brandID,
   blockLabel,
   visualComposition,
@@ -140,13 +142,15 @@ export function EditorialSettings({
   return (
     <div className="brand-editorial-settings">
       <h4 className="studio-setting-title">Композиция</h4>
-      {brandStory || story || block.type === 'editorial-grid' ? (
+      {brandStory || story || block.type === 'editorial-grid' || (v5 && single) ? (
         <LayoutCards
           block={block}
+          v5={v5}
           change={(layout) => {
             const caps = gridCapabilities(layout);
             const grid = block.photo_grid;
-            const sideBySide = layout === 'photo-left' || layout === 'photo-right';
+            const sideBySide =
+              layout === 'photo-left' || layout === 'photo-right' || layout === 'alternating';
             const newPhotoWidth = photoTextColumns.some((columns) => columns === c.columns);
             change(
               {
@@ -161,12 +165,7 @@ export function EditorialSettings({
                         offset: caps.pair ? grid.offset : undefined,
                       }
                     : undefined,
-                content:
-                  brandStory && layout === 'text'
-                    ? { ...c, images: undefined }
-                    : story && !sideBySide && newPhotoWidth
-                      ? { ...c, columns: undefined }
-                      : c,
+                content: story && !sideBySide && newPhotoWidth ? { ...c, columns: undefined } : c,
               },
               3,
             );
@@ -205,7 +204,7 @@ export function EditorialSettings({
           />
         </Field>
       )}
-      {(single || horizontal) && (
+      {((single && block.layout !== 'fullscreen') || horizontal) && (
         <EditorialSelect
           label="Размер"
           value={c.size || ''}

@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { spacingTokens } from '../../lib/brand-global-style';
 import { Field } from '../../components/ui';
-import { brandPageBlocks } from '../../lib/brand-page';
+import { brandPageBlocks, imageLimits, v5EditorialLayouts } from '../../lib/brand-page';
 import type { BrandComposition, BrandPageBlock } from '../../lib/brand-page';
 
 const diagrams: Record<string, [string, string, string]> = {
@@ -20,22 +20,41 @@ const diagrams: Record<string, [string, string, string]> = {
   unequal: ['Два фото 60/40', 'narrow-right', 'ii'],
   'wide-top': ['Широкое фото сверху', 'wide-top', 'iii'],
   asymmetric: ['Асимметрия', 'asymmetric', 'iii'],
+  'full-width': ['На всю ширину', 'one', 'i'],
+  contained: ['В полях страницы', 'centered', 'i'],
+  portrait: ['Портрет', 'vertical', 'i'],
+  landscape: ['Горизонтальный кадр', 'one', 'i'],
+  fullscreen: ['На весь экран', 'one', 'i'],
+  alternating: ['Чередование фото и текста', 'vertical', 'itti'],
+  lookbook: ['Лукбук · главный и два дополнительных кадра', 'feature', 'iii'],
   staggered: ['Три высоты', 'staggered', 'iii'],
 };
 
 export function LayoutCards({
   block,
   change,
+  v5,
 }: {
   block: BrandPageBlock;
   change: (layout: string) => void;
+  v5?: boolean;
 }) {
   const name = useId();
+  const layouts = brandPageBlocks[block.type].layouts.filter(
+    (layout) => v5 || !v5EditorialLayouts.some((item) => item === layout),
+  );
+  const incompatible = (layout: string) =>
+    (block.content.images?.length ?? 0) > imageLimits({ ...block, layout })[1];
   return (
     <fieldset className="composition-options">
       <legend>Композиция блока «{brandPageBlocks[block.type].label}»</legend>
+      {layouts.some(incompatible) && (
+        <p className="field__hint">
+          Чтобы выбрать композицию с меньшим числом мест, сначала удалите лишнее фото из блока.
+        </p>
+      )}
       <div className="composition-options__cards">
-        {brandPageBlocks[block.type].layouts.map((layout) => {
+        {layouts.map((layout) => {
           const [label, diagram, marks] = diagrams[layout];
           return (
             <label key={layout}>
@@ -44,6 +63,7 @@ export function LayoutCards({
                 name={name}
                 value={layout}
                 checked={block.layout === layout}
+                disabled={incompatible(layout)}
                 onChange={() => change(layout)}
               />
               <span className="composition-diagram" data-diagram={diagram} aria-hidden="true">

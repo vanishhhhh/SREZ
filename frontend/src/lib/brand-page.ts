@@ -41,12 +41,12 @@ export const brandPageBlocks = {
   image: {
     label: 'Фотография',
     source: 'editorial',
-    layouts: ['full-width', 'contained', 'portrait', 'landscape'],
+    layouts: ['full-width', 'contained', 'portrait', 'landscape', 'fullscreen'],
   },
   'photo-text': {
     label: 'Фото и текст',
     source: 'editorial',
-    layouts: ['photo-left', 'photo-right', 'stacked', 'text-first'],
+    layouts: ['photo-left', 'photo-right', 'stacked', 'text-first', 'alternating'],
   },
   'horizontal-gallery': {
     label: 'Горизонтальная галерея',
@@ -57,10 +57,12 @@ export const brandPageBlocks = {
   'editorial-grid': {
     label: 'Редакционная сетка',
     source: 'editorial',
-    layouts: ['feature', 'diptych', 'wide-top', 'asymmetric', 'unequal', 'staggered'],
+    layouts: ['feature', 'diptych', 'wide-top', 'asymmetric', 'unequal', 'staggered', 'lookbook'],
   },
   text: { label: 'Текст', source: 'editorial', layouts: ['text'] },
 } as const;
+
+export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as const;
 
 export type BlockType = keyof typeof brandPageBlocks;
 export type EditorialBlock = Exclude<BlockType, 'hero' | 'story' | 'products' | 'contacts'>;
@@ -246,6 +248,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
   if (c.source !== definition.source || !definition.layouts.some((layout) => layout === v.layout))
     return false;
   if (definition.source === 'editorial' && version < 2) return false;
+  if (version !== 5 && v5EditorialLayouts.some((layout) => layout === v.layout)) return false;
   if (
     version < 3 &&
     ((v.type === 'story' &&
@@ -279,7 +282,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       !(
         identity &&
         v.type === 'photo-text' &&
-        (v.layout === 'photo-left' || v.layout === 'photo-right') &&
+        (v.layout === 'photo-left' || v.layout === 'photo-right' || v.layout === 'alternating') &&
         optionalPreset(c.columns, photoTextColumns)
       ))
   )

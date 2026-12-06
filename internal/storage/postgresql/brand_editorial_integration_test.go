@@ -392,4 +392,37 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 		t.Fatal("published V4 must remain readable with write gate 3", err)
 	}
 
+	if err = management.LimitBrandPageWrites(5); err != nil {
+		t.Fatal(err)
+	}
+	editorV5 := managedUser(t, users, "lookbook_editor")
+	if _, err = management.Invite(ctx, owner, brandID, "lookbook_editor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = management.Invitation(ctx, editorV5, brandID, true); err != nil {
+		t.Fatal(err)
+	}
+	story := campaign(newDesktop, newMobile)
+	story.SchemaVersion = 5
+	story.Blocks = append(story.Blocks, entities.BrandPageBlock{
+		ID: "look", Type: entities.BrandPageGrid, Layout: "lookbook",
+		Content: entities.BrandPageContent{Source: "editorial", Images: []entities.BrandPageImage{
+			{MediaID: newDesktop}, {MediaID: newMobile}, {MediaID: foreign},
+		}},
+	})
+	if _, err = management.SaveBrandPage(ctx, editorV5, brandID, current.Revision, story); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("V5 lookbook accepted foreign media: %v", err)
+	}
+	story.Blocks[len(story.Blocks)-1].Content.Images[2].MediaID = oldDesktop
+	current, err = management.SaveBrandPage(ctx, editorV5, brandID, current.Revision, story)
+	if err != nil || current.Published.SchemaVersion != 4 {
+		t.Fatal("lookbook draft changed publication", err)
+	}
+	if _, err = management.PublishBrandPage(ctx, editorV5, brandID, current.Revision); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatalf("Editor published a V5 lookbook: %v", err)
+	}
+	current, err = management.PublishBrandPage(ctx, owner, brandID, current.Revision)
+	if err != nil || current.Published.SchemaVersion != 5 {
+		t.Fatal("Owner could not publish the validated V5 lookbook", err)
+	}
 }

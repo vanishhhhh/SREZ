@@ -42,10 +42,12 @@ export function EditorialPhoto({
 
 export function EditorialBlock({
   block,
+  alternateRight,
   preview,
   attributes: shared,
 }: {
   block: BrandPageBlock;
+  alternateRight?: boolean;
   preview: boolean;
   attributes: ReturnType<typeof compositionAttributes>;
 }) {
@@ -101,9 +103,9 @@ export function EditorialBlock({
               ) : null
             }
             flow={
-              block.layout === 'photo-right'
+              block.layout === 'photo-right' || alternateRight
                 ? 'visual-right'
-                : block.layout === 'photo-left'
+                : block.layout === 'photo-left' || block.layout === 'alternating'
                   ? 'visual-left'
                   : block.layout === 'text-first'
                     ? 'text-first'

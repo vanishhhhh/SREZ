@@ -84,7 +84,7 @@ export function BrandPageRenderer({
           </div>
         </div>
       )}
-      {config.blocks.map((block) => {
+      {config.blocks.map((block, index) => {
         const tokens = resolveBlockStyle(config, block);
         const attributes = {
           ...compositionAttributes(block, preview ? selectedID : undefined, tokens),
@@ -211,6 +211,13 @@ export function BrandPageRenderer({
               <EditorialBlock
                 key={block.id}
                 block={block}
+                alternateRight={
+                  block.layout === 'alternating' &&
+                  config.blocks.slice(0, index).filter((entry) => entry.layout === 'alternating')
+                    .length %
+                    2 ===
+                    1
+                }
                 preview={!!preview}
                 attributes={attributes}
               />,
