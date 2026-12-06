@@ -49,11 +49,12 @@ func (h *Handler) getBrandPage(c *gin.Context) {
 }
 
 type brandPageSaveConfig struct {
-	Style         *entities.BrandGlobalStyle `json:"style,omitempty"`
-	Typography    *entities.BrandTypography  `json:"typography,omitempty"`
-	Header        *entities.BrandPageHeader  `json:"header,omitempty"`
-	SchemaVersion int                        `json:"schema_version"`
-	Blocks        []entities.BrandPageBlock  `json:"blocks"`
+	Logo          *entities.BrandLogoIdentity `json:"logo,omitempty"`
+	Style         *entities.BrandGlobalStyle  `json:"style,omitempty"`
+	Typography    *entities.BrandTypography   `json:"typography,omitempty"`
+	Header        *entities.BrandPageHeader   `json:"header,omitempty"`
+	SchemaVersion int                         `json:"schema_version"`
+	Blocks        []entities.BrandPageBlock   `json:"blocks"`
 	Appearance    *struct {
 		Accent     *string `json:"accent_color"`
 		Background *string `json:"background_color"`
@@ -80,6 +81,7 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 	}
 	config := entities.BrandPageConfig{
 		SchemaVersion: request.Config.SchemaVersion,
+		Logo:          request.Config.Logo,
 		Style:         request.Config.Style,
 		Header:        request.Config.Header,
 		Typography:    request.Config.Typography,

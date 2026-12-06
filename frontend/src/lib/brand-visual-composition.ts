@@ -100,3 +100,47 @@ export function validSectionStyle(v: unknown): v is BrandSectionStyle {
       : empty(v.background) && empty(v.text))
   );
 }
+
+export const logoTextChoices = {
+  font: typographyChoices.heading_font,
+  size: typographyChoices.size,
+  weight: typographyChoices.weight,
+  tracking: typographyChoices.tracking,
+  case: ['original', 'upper', 'lower'],
+  align: typographyChoices.align,
+} as const;
+
+export type BrandLogoText = Options<typeof logoTextChoices> & { value?: string; color?: string };
+export type BrandLogoIdentity = {
+  mode: 'image' | 'text';
+  text?: BrandLogoText;
+  frame?: BrandLogoStyle;
+};
+
+export function validLogoIdentity(v: unknown): v is BrandLogoIdentity {
+  if (
+    !object(v) ||
+    !Object.keys(v).every((key) => key === 'mode' || key === 'text' || key === 'frame') ||
+    (v.mode !== 'image' && v.mode !== 'text') ||
+    (v.frame !== undefined && !validLogoStyle(v.frame))
+  )
+    return false;
+  const t = v.text;
+  return (
+    t === undefined ||
+    (object(t) &&
+      validOptions(t, logoTextChoices, ['value', 'color']) &&
+      colorOr(t.color) &&
+      (t.value === undefined ||
+        (typeof t.value === 'string' && [...t.value].length <= 80 && !/\p{Cc}/u.test(t.value))))
+  );
+}
+
+export function resolveLogoFrame(identity?: BrandLogoIdentity, local?: BrandLogoStyle) {
+  return identity?.frame
+    ? {
+        ...identity.frame,
+        ...Object.fromEntries(Object.entries(local ?? {}).filter(([, value]) => value)),
+      }
+    : local;
+}

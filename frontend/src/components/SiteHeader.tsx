@@ -87,7 +87,12 @@ export function SiteHeader({
         }
       }}
     >
-      <HeaderWordmark brand={brand} authenticated={preview} logoStyle={config?.header?.logo} />
+      <HeaderWordmark
+        brand={brand}
+        authenticated={preview}
+        logoStyle={config?.header?.logo}
+        identity={config?.logo}
+      />
       <nav
         ref={navigation}
         id={navigationID}

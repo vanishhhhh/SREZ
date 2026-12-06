@@ -51,12 +51,13 @@ type BrandPageBlock struct {
 }
 
 type BrandPageConfig struct {
-	Style         *BrandGlobalStyle `json:"style,omitempty"`
-	Typography    *BrandTypography  `json:"typography,omitempty"`
-	Header        *BrandPageHeader  `json:"header,omitempty"`
-	SchemaVersion int               `json:"schema_version"`
-	Blocks        []BrandPageBlock  `json:"blocks"`
-	Appearance    BrandAppearance   `json:"appearance"`
+	Logo          *BrandLogoIdentity `json:"logo,omitempty"`
+	Style         *BrandGlobalStyle  `json:"style,omitempty"`
+	Typography    *BrandTypography   `json:"typography,omitempty"`
+	Header        *BrandPageHeader   `json:"header,omitempty"`
+	SchemaVersion int                `json:"schema_version"`
+	Blocks        []BrandPageBlock   `json:"blocks"`
+	Appearance    BrandAppearance    `json:"appearance"`
 }
 
 // The array is the visual order. IDs are independent of placement and layout.
@@ -76,6 +77,9 @@ func (p BrandPageConfig) Validate() error {
 		return invalid("page.schema_version")
 	}
 	identity := p.SchemaVersion >= BrandPageVisualIdentityVersion
+	if p.Logo != nil && (p.SchemaVersion != BrandPageGlobalStyleVersion || !p.Logo.valid()) {
+		return invalid("page.logo")
+	}
 	if p.Style != nil && (p.SchemaVersion < BrandPageGlobalStyleVersion || !p.Style.valid()) {
 		return invalid("page.style")
 	}

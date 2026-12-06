@@ -1,3 +1,5 @@
+import type { BrandLogoIdentity } from '../../lib/brand-visual-composition';
+import { logoTextChoices } from '../../lib/brand-visual-composition';
 import { Field } from '../../components/ui';
 import {
   gridCapabilities,
@@ -368,5 +370,104 @@ export function SectionStyleSettings({
         </>
       )}
     </details>
+  );
+}
+
+export function LogoIdentitySettings({
+  name,
+  value,
+  change,
+}: {
+  name: string;
+  value?: BrandLogoIdentity;
+  change: (value?: BrandLogoIdentity) => void;
+}) {
+  const logo = value ?? { mode: 'image' };
+  const labels = {
+    ...descriptions,
+    image: 'Изображение',
+    text: 'Текст',
+    original: 'Как введено',
+    upper: 'ПРОПИСНЫЕ',
+    lower: 'строчные',
+  };
+  return (
+    <fieldset className="editorial-image-settings">
+      <legend>Логотип бренда</legend>
+      <Options
+        label="Режим логотипа"
+        choices={['image', 'text'] as const}
+        value={logo.mode}
+        empty={false}
+        labels={labels}
+        change={(mode) => mode && change({ ...logo, mode })}
+      />
+      {logo.mode === 'text' ? (
+        <>
+          <Field label="Текст логотипа">
+            <input
+              placeholder={name}
+              value={logo.text?.value ?? ''}
+              onChange={(event) =>
+                change({
+                  ...logo,
+                  text: {
+                    ...logo.text,
+                    value: [...event.currentTarget.value].slice(0, 80).join(''),
+                  },
+                })
+              }
+            />
+          </Field>
+          <details className="brand-visual-controls">
+            <summary>Типографика логотипа</summary>
+            {(
+              [
+                ['font', 'Шрифт логотипа'],
+                ['size', 'Размер текста логотипа'],
+                ['weight', 'Насыщенность текста логотипа'],
+                ['tracking', 'Трекинг логотипа'],
+                ['case', 'Регистр логотипа'],
+                ['align', 'Выравнивание текста логотипа'],
+              ] as const
+            ).map(([field, label]) => (
+              <Options
+                key={field}
+                label={label}
+                choices={logoTextChoices[field]}
+                value={logo.text?.[field]}
+                labels={labels}
+                change={(token) => change({ ...logo, text: { ...logo.text, [field]: token } })}
+              />
+            ))}
+            <ColorValue
+              label="Цвет текста логотипа"
+              value={logo.text?.color || '#171716'}
+              change={(color) => change({ ...logo, text: { ...logo.text, color } })}
+            />
+            <button
+              type="button"
+              className="button button--ghost"
+              disabled={!logo.text?.color}
+              onClick={() => change({ ...logo, text: { ...logo.text, color: undefined } })}
+            >
+              Наследовать цвет текста
+            </button>
+          </details>
+        </>
+      ) : (
+        <p className="field__hint">Используется изображение из профиля бренда.</p>
+      )}
+      <LogoStyleSettings
+        surface="витрины"
+        value={logo.frame}
+        change={(frame) => change({ ...logo, frame })}
+      />
+      {value && (
+        <button type="button" className="button button--ghost" onClick={() => change()}>
+          Сбросить фирменный логотип
+        </button>
+      )}
+    </fieldset>
   );
 }

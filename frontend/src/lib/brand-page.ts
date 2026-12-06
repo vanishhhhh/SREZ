@@ -1,7 +1,13 @@
 import { validBlockStyle, validGlobalStyle } from './brand-global-style';
 import type { BlockStyle, GlobalStyle } from './brand-global-style';
-import { validPhotoGrid, validSectionStyle, validTypography } from './brand-visual-composition';
+import {
+  validPhotoGrid,
+  validSectionStyle,
+  validTypography,
+  validLogoIdentity,
+} from './brand-visual-composition';
 import type {
+  BrandLogoIdentity,
   BrandPhotoGrid,
   BrandSectionStyle,
   BrandTypography,
@@ -112,6 +118,7 @@ export type BrandPageBlock = {
   };
 };
 export type BrandPageConfig = {
+  logo?: BrandLogoIdentity;
   schema_version: 1 | 2 | 3 | 4 | 5;
   style?: GlobalStyle;
   header?: BrandPageHeader;
@@ -301,6 +308,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
   )
     return;
   const version = v.schema_version;
+  if (v.logo !== undefined && (version !== 5 || !validLogoIdentity(v.logo))) return;
   if (v.style !== undefined && (version !== 5 || !validGlobalStyle(v.style))) return;
   if (v.header !== undefined && (version < 4 || !validIdentityHeader(v.header))) return;
   if (v.typography !== undefined && (version < 4 || !validTypography(v.typography))) return;
@@ -322,6 +330,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     return;
   return {
     schema_version: version,
+    ...(v.logo && { logo: v.logo }),
     ...(v.style && { style: v.style }),
     blocks,
     appearance: v.appearance,

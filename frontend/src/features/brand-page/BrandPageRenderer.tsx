@@ -101,6 +101,7 @@ export function BrandPageRenderer({
                   brand={brand}
                   block={block}
                   campaign={block.campaign}
+                  identity={config.logo}
                   preview={preview}
                   attributes={attributes}
                 />

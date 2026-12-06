@@ -1,3 +1,4 @@
+import { LogoIdentitySettings } from './VisualCompositionSettings';
 import { spacingTokens } from '../../lib/brand-global-style';
 import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
 import { PreviewViewport } from './PreviewViewport';
@@ -1108,6 +1109,13 @@ function BrandPageForm({
           </div>
           {stylePanel ? (
             <div className="studio-inspector">
+              {globalStyle && (
+                <LogoIdentitySettings
+                  name={brand.name}
+                  value={config.logo}
+                  change={(logo) => editConfig((current) => ({ ...current, logo }))}
+                />
+              )}
               {identity && (
                 <HeaderSettings
                   value={config.header}

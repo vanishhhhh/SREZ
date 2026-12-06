@@ -1,3 +1,5 @@
+import { resolveLogoFrame } from '../../lib/brand-visual-composition';
+import type { BrandLogoIdentity } from '../../lib/brand-visual-composition';
 import type { CSSProperties } from 'react';
 import type { BrandPageBlock } from '../../lib/brand-page';
 import type { BrandPageCampaign } from '../../lib/brand-visual-identity';
@@ -13,12 +15,14 @@ export function CampaignHero({
   brand,
   block,
   campaign,
+  identity,
   preview,
   attributes,
 }: {
   brand: Brand;
   block: BrandPageBlock;
   campaign: BrandPageCampaign;
+  identity?: BrandLogoIdentity;
   preview?: 'desktop' | 'mobile';
   attributes: ReturnType<typeof compositionAttributes>;
 }) {
@@ -60,7 +64,11 @@ export function CampaignHero({
       <div className="campaign-hero__copy">
         <h1
           className={campaign.heading === 'hidden' ? 'sr-only' : undefined}
-          data-logo-align={campaign.heading === 'logo' ? campaign.logo?.align : undefined}
+          data-logo-align={
+            campaign.heading === 'logo'
+              ? resolveLogoFrame(identity, campaign.logo)?.align
+              : undefined
+          }
         >
           {campaign.heading === 'logo' ? (
             <BrandLogoArtwork
@@ -68,6 +76,7 @@ export function CampaignHero({
               brand={brand}
               authenticated={!!preview}
               settings={campaign.logo}
+              identity={identity}
               surface="hero"
             />
           ) : campaign.heading === 'custom' ? (
