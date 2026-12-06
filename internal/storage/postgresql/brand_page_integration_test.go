@@ -163,6 +163,10 @@ func TestPostgresBrandPageV5RolloutAndRevision(t *testing.T) {
 		t.Fatal("stale revision accepted", err)
 	}
 
+	next.Blocks[0].Campaign = &entities.BrandPageCampaign{
+		Heading:   "brand",
+		Direction: &entities.BrandHeroDirection{CTA: "Каталог", Mobile: &entities.BrandHeroTreatment{Size: "small"}},
+	}
 	next.Logo = &entities.BrandLogoIdentity{Mode: "text", Text: &entities.BrandLogoText{Value: "Проба Atelier"}, Frame: &entities.BrandLogoStyle{Shape: "wide"}}
 	next.Style = &entities.BrandGlobalStyle{Spacing: "spacious", Button: "filled"}
 	next.Blocks[2].Style = &entities.BrandBlockStyle{Button: "outline", Mobile: &entities.BrandGlobalStyle{Spacing: "default", Button: "soft"}}
@@ -174,7 +178,7 @@ func TestPostgresBrandPageV5RolloutAndRevision(t *testing.T) {
 	read, err := f.m.EditBrandPage(ctx, f.owner, f.brand)
 	pvmCheck(t, err)
 	if read.MaxWriteVersion != 4 || read.Published.SchemaVersion != 5 ||
-		read.Published.Logo == nil || read.Published.Logo.Text.Value != "Проба Atelier" || read.Published.Style.Spacing != "spacious" || read.Published.Blocks[2].Style.Mobile.Button != "soft" {
+		read.Published.Blocks[0].Campaign.Direction.CTA != "Каталог" || read.Published.Logo == nil || read.Published.Logo.Text.Value != "Проба Atelier" || read.Published.Style.Spacing != "spacious" || read.Published.Blocks[2].Style.Mobile.Button != "soft" {
 		t.Fatal("V5 compatible reader lost published values")
 	}
 	if _, err := f.m.PublishBrandPage(ctx, f.owner, f.brand, live.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {

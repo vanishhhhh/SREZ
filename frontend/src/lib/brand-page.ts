@@ -239,7 +239,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       v.composition === undefined &&
       Object.keys(c).every((key) => key === 'source' || key === 'size') &&
       optionalPreset(c.size, ['compact', 'medium', 'large', 'viewport']) &&
-      validCampaign(v.layout, v.campaign)
+      validCampaign(v.layout, v.campaign, version === 5)
     );
   }
   if (v.campaign !== undefined) return false;

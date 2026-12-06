@@ -102,6 +102,7 @@ export function BrandPageRenderer({
                   block={block}
                   campaign={block.campaign}
                   identity={config.logo}
+                  button={config.style?.button}
                   preview={preview}
                   attributes={attributes}
                 />
@@ -153,6 +154,11 @@ export function BrandPageRenderer({
                 key={block.id}
                 className="section container brand-page-products"
                 id={preview ? undefined : 'brand-products'}
+                tabIndex={
+                  !preview && config.blocks.some((entry) => entry.campaign?.direction?.cta?.trim())
+                    ? -1
+                    : undefined
+                }
                 {...attributes}
               >
                 <div className="section-heading">

@@ -93,7 +93,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 		return false
 	}
 	if identity && b.Type == BrandPageHero {
-		return b.validCampaign()
+		return b.validCampaign() && (b.Campaign.Direction == nil || version == BrandPageGlobalStyleVersion && b.Campaign.Direction.valid(b.Layout))
 	}
 	if b.Campaign != nil {
 		return false

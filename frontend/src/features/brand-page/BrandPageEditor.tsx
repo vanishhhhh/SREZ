@@ -1241,6 +1241,7 @@ function BrandPageForm({
                   <CampaignSettings
                     block={block}
                     campaign={block.campaign}
+                    advanced={globalStyle}
                     brandID={brand.id}
                     library={library}
                     saving={action.busy || writeLimited}

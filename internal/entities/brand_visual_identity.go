@@ -24,16 +24,17 @@ type BrandPageCatalog struct {
 }
 
 type BrandPageCampaign struct {
-	Logo           *BrandLogoStyle `json:"logo,omitempty"`
-	DesktopMediaID *int64          `json:"desktop_media_id,omitempty"`
-	MobileMediaID  *int64          `json:"mobile_media_id,omitempty"`
-	DesktopCrop    *BrandPageCrop  `json:"desktop_crop,omitempty"`
-	MobileCrop     *BrandPageCrop  `json:"mobile_crop,omitempty"`
-	Overlay        *int            `json:"overlay,omitempty"`
-	Heading        string          `json:"heading"`
-	Title          string          `json:"title,omitempty"`
-	Horizontal     string          `json:"horizontal,omitempty"`
-	Vertical       string          `json:"vertical,omitempty"`
+	Direction      *BrandHeroDirection `json:"direction,omitempty"`
+	Logo           *BrandLogoStyle     `json:"logo,omitempty"`
+	DesktopMediaID *int64              `json:"desktop_media_id,omitempty"`
+	MobileMediaID  *int64              `json:"mobile_media_id,omitempty"`
+	DesktopCrop    *BrandPageCrop      `json:"desktop_crop,omitempty"`
+	MobileCrop     *BrandPageCrop      `json:"mobile_crop,omitempty"`
+	Overlay        *int                `json:"overlay,omitempty"`
+	Heading        string              `json:"heading"`
+	Title          string              `json:"title,omitempty"`
+	Horizontal     string              `json:"horizontal,omitempty"`
+	Vertical       string              `json:"vertical,omitempty"`
 }
 
 var identityColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -78,7 +79,7 @@ func (b BrandPageBlock) validCampaign() bool {
 		!pagePreset(content.Size, "", "compact", "medium", "large", "viewport") ||
 		!pagePreset(c.Heading, "brand", "logo", "custom", "hidden") || !identityTitle(c.Heading, c.Title) ||
 		!pagePreset(c.Horizontal, "", "start", "center", "end") || !pagePreset(c.Vertical, "", "top", "center", "bottom") ||
-		(c.Heading == "hidden" && (c.Horizontal != "" || c.Vertical != "")) {
+		(c.Heading == "hidden" && (c.Direction == nil || c.Direction.CTA == "") && (c.Horizontal != "" || c.Vertical != "")) {
 		return false
 	}
 	switch b.Layout {
