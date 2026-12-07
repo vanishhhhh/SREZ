@@ -48,7 +48,7 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	q := u.Query()
-	q.Set("search_path", schema)
+	q.Set("search_path", schema+",public")
 	u.RawQuery = q.Encode()
 	db, e := sqlx.Connect("postgres", u.String())
 	if e != nil {

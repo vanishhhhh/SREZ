@@ -42,6 +42,13 @@ describe('reproducible catalog URLs', () => {
       page: '1',
     });
   });
+  it('preserves search and relevance when filters change', () => {
+    const current = new URLSearchParams('q=пальто&page=4');
+    const next = applyFilters(filtersFrom(current), current);
+    expect(next.get('q')).toBe('пальто');
+    expect(next.has('sort')).toBe(false);
+    expect(next.get('page')).toBe('1');
+  });
   it('restores price fields and handles invalid or unsafe URL prices without NaN', () => {
     expect(filtersFrom(new URLSearchParams('min_price=200001')).min).toBe('2000.01');
     for (const p of ['NaN', '-1', '1.5', '9007199254740992'])

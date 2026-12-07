@@ -22,6 +22,12 @@ func (h *Handler) GetProducts(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: "некорректные параметры каталога"})
 		return
 	}
+	if query.Search != "" {
+		if !h.acquireSearchSlot(c) {
+			return
+		}
+		defer h.releaseSearchSlot()
+	}
 	page, err := h.products.Browse(c.Request.Context(), query)
 	if errors.Is(err, usecase.ErrCatalogSearchUnavailable) {
 		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "поиск по каталогу временно недоступен"})
@@ -63,3 +69,56 @@ func (h *Handler) GetProduct(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, productDetailDTO(detail.Product, detail.Publication))
 }
+
+// GetProductSuggestions uses the same public selection and ranking as the catalog.
+func (h *Handler) GetProductSuggestions(c *gin.Context) {
+	values, err := url.ParseQuery(c.Request.URL.RawQuery)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "некорректные параметры каталога"})
+		return
+	}
+	query, err := parseProductQuery(values)
+	if err != nil || query.Search == "" {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: "некорректные параметры каталога"})
+		return
+	}
+	if !h.acquireSearchSlot(c) {
+		return
+	}
+	defer h.releaseSearchSlot()
+	query.Page, query.Limit = 1, 8
+	page, err := h.products.Browse(c.Request.Context(), query)
+	if errors.Is(err, usecase.ErrCatalogSearchUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "поиск по каталогу временно недоступен"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, errorResponse{Error: "не удалось загрузить товары"})
+		return
+	}
+	type suggestion struct {
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		BrandName string `json:"brand_name"`
+	}
+	result := make([]suggestion, 0, len(page.Items))
+	for _, item := range page.Items {
+		result = append(result, suggestion{ID: item.Product.ID(), Name: item.Product.Name(), BrandName: item.BrandName})
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+// Search requests share a bounded budget so expensive catalog scans cannot
+// consume the entire connection pool under a burst of concurrent requests.
+func (h *Handler) acquireSearchSlot(c *gin.Context) bool {
+	select {
+	case h.searchSlots <- struct{}{}:
+		return true
+	default:
+		c.Header("Retry-After", "1")
+		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "поиск по каталогу временно недоступен"})
+		return false
+	}
+}
+
+func (h *Handler) releaseSearchSlot() { <-h.searchSlots }
