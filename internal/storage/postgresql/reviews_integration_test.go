@@ -60,7 +60,7 @@ func TestPostgresReviewsPurchaseOwnershipAndRace(t *testing.T) {
 	}
 	page, err := r.List(ctx, f.product, "newest", 1, 20)
 	pvmCheck(t, err)
-	if page.ReviewCount != 1 || page.AverageRating != 5 || page.RatingDistribution["5"] != 1 || len(page.Reviews) != 1 || page.Reviews[0].Author.ID != f.owner {
+	if page.ReviewCount != 1 || page.AverageRating != 5 || page.RatingDistribution["5"] != 1 || len(page.Reviews) != 1 || page.Reviews[0].Author.DisplayName != "pvm_test_owner" {
 		t.Fatalf("bad aggregate/author: %+v", page)
 	}
 	// Advance the persisted window after the concurrency burst.
