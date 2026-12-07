@@ -10,6 +10,7 @@ import { InputField, PasswordField } from '../components/forms';
 import { UploadField } from '../features/media/UploadField';
 import { deleteAvatar } from '../features/media/api';
 import { Avatar, Button, Icon, Notice, PageTitle, useAction } from '../components/ui';
+import { AGREEMENT_VERSION } from './Agreement';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
   const auth = useAuth();
@@ -17,6 +18,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const navigate = useNavigate();
   const action = useAction();
   const [needsVerification, setNeedsVerification] = useState('');
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [form, setForm] = useState({
     identifier: '',
     email: '',
@@ -36,6 +38,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     await action.run(async () => {
       const identifier = form.identifier;
       if (creating) {
+        if (!agreementAccepted) throw new Error('Для регистрации необходимо принять соглашение.');
         if (!passwordValid(form.password))
           throw new Error('Пароль: минимум 8 символов и максимум 1024 байта.');
         if (!form.display_name.trim()) throw new Error('Укажите имя.');
@@ -44,6 +47,8 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           username: form.username.trim(),
           display_name: form.display_name.trim(),
           password: form.password,
+          agreement_accepted: agreementAccepted,
+          agreement_version: AGREEMENT_VERSION,
         });
         setForm((previous) => ({ ...previous, password: '' }));
         navigate('/verify-email/pending', {
@@ -164,6 +169,24 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 onChange={(e) => field('password', e.target.value)}
                 placeholder="Введите пароль"
               />
+              {creating && (
+                <div className="agreement-consent">
+                  <input
+                    id="agreement-accepted"
+                    name="agreement_accepted"
+                    type="checkbox"
+                    required
+                    checked={agreementAccepted}
+                    onChange={(event) => setAgreementAccepted(event.target.checked)}
+                  />
+                  <label htmlFor="agreement-accepted">
+                    Я принимаю пользовательское соглашение.
+                  </label>{' '}
+                  <Link to="/agreement" target="_blank" rel="noopener noreferrer">
+                    Прочитать соглашение
+                  </Link>
+                </div>
+              )}
               <Notice error>
                 {auth.status === 'unavailable' && formError === auth.error ? null : formError}
               </Notice>

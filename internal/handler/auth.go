@@ -131,10 +131,12 @@ func authError(c *gin.Context, err error) {
 }
 func (x *authHTTP) register(c *gin.Context) {
 	var r struct {
-		Email       string `json:"email"`
-		Username    string `json:"username"`
-		DisplayName string `json:"display_name"`
-		Password    string `json:"password"`
+		Email             string `json:"email"`
+		Username          string `json:"username"`
+		DisplayName       string `json:"display_name"`
+		Password          string `json:"password"`
+		AgreementAccepted bool   `json:"agreement_accepted"`
+		AgreementVersion  string `json:"agreement_version"`
 	}
 	if !decodeUserRequest(c, &r) {
 		return
@@ -143,7 +145,7 @@ func (x *authHTTP) register(c *gin.Context) {
 		c.JSON(400, errorResponse{"password must contain at least 8 characters and at most 1024 bytes"})
 		return
 	}
-	u, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP())
+	u, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP(), r.AgreementAccepted, r.AgreementVersion)
 	if e != nil && !(u != nil && errors.Is(e, usecase.ErrMailDelivery)) {
 		authError(c, e)
 		return

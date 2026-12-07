@@ -567,12 +567,42 @@ select:disabled {
 }
 .footer__content {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding-block: 10px;
   color: #62615b;
   font-size: 12px;
+}
+.agreement-page {
+  max-width: 860px;
+  line-height: 1.65;
+}
+.agreement-page h2 {
+  margin-top: 2rem;
+}
+.agreement-consent {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.agreement-consent input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
+.agreement-consent a {
+  grid-column: 2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .footer small {
   font-size: inherit;

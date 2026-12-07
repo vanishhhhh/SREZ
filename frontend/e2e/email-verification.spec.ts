@@ -45,7 +45,14 @@ async function register(api: APIRequestContext) {
     email = username + '@example.test';
   const r = await api.post('/api/auth/register', {
     headers: { Origin: origin },
-    data: { email, username, display_name: 'Email QA', password },
+    data: {
+      email,
+      username,
+      display_name: 'Email QA',
+      password,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
+    },
   });
   expect(r.status()).toBe(201);
   const body = await r.json();
@@ -65,6 +72,7 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
   await page.getByLabel('Имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email\/pending$/);
   await expect(page.getByRole('heading', { name: 'Проверьте почту.' })).toBeVisible();

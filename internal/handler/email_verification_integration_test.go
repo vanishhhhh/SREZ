@@ -37,7 +37,7 @@ func TestPostgresHTTPEmailVerification(t *testing.T) {
 		t.Fatal(e)
 	}
 	call := pvmHTTPClient{t: t, h: h}
-	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password"}`, 201)
+	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
 	if bytes.Contains(reg.Body.Bytes(), []byte("access_token")) || len(reg.Result().Cookies()) != 0 || !bytes.Contains(reg.Body.Bytes(), []byte(`"email_delivery_status":"sent"`)) {
 		t.Fatal("unexpected registration credentials/status")
 	}
@@ -99,7 +99,7 @@ func TestPostgresHTTPEmailSMTPFailureKeepsAccount(t *testing.T) {
 		t.Fatal(e)
 	}
 	c := pvmHTTPClient{t: t, h: h}
-	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123"}`, 201)
+	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
 	if !strings.Contains(r.Body.String(), `"email_delivery_status":"unavailable"`) {
 		t.Fatal("SMTP failure presented as sent")
 	}
