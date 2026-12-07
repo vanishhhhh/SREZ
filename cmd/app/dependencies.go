@@ -66,6 +66,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	h.SetManagement(management)
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
+	h.SetReviews(usecase.NewReviews(postgresql.NewReviews(db)))
 	h.SetPayments(paymentService, operator)
 	h.SetWishlists(wishlists)
 	h.SetMedia(media)

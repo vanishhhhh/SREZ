@@ -184,8 +184,8 @@ func TestPostgresCatalogUsesFixedQueryCount(t *testing.T) {
 		if err != nil || page.Total != 2 {
 			t.Fatalf("page: %#v %v", page, err)
 		}
-		if got := queries.Load(); got != 3 {
-			t.Fatalf("limit=%d: got %d queries, want 3", limit, got)
+		if got := queries.Load(); got != 4 {
+			t.Fatalf("limit=%d: got %d queries, want 4", limit, got)
 		}
 	}
 }

@@ -20,6 +20,7 @@ type Handler struct {
 	management *usecase.Management
 	shopping   *usecase.Shopping
 	orders     *usecase.Orders
+	reviews    *usecase.Reviews
 	payments   *payments.Service
 	media      *usecase.Media
 	wishlists  *usecase.Wishlists
@@ -46,6 +47,7 @@ func (h *Handler) publicRoutes() {
 	}
 	h.router.GET("/products", h.GetProducts)
 	h.router.GET("/products/:id", h.GetProduct)
+	h.router.GET("/products/:id/reviews", h.reviewsReady, h.listReviews)
 	h.router.GET("/brands", h.GetBrands)
 	h.router.GET("/brands/:slug", h.GetBrand)
 }
@@ -81,6 +83,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.managementRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
+	h.reviewRoutes(x)
 	h.mediaRoutes(x)
 	h.wishlistRoutes(x)
 	return nil

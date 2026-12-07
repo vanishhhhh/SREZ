@@ -84,6 +84,8 @@ type ProductCard struct {
 	Product              entities.Product
 	BrandName, BrandSlug string
 	PreviewImageURL      string
+	AverageRating        float64
+	ReviewCount          int64
 	Colors               []ProductCardColor
 }
 

@@ -18,6 +18,7 @@ import { useBuyer } from './Buyer';
 import { buyerStore } from './store';
 import { buyerAPI } from './api';
 import { PaymentPanel } from './PaymentPanel';
+import { OrderReviewLink } from './OrderReviewLink';
 import type { CartLine, Order } from './types';
 import { money } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -417,7 +418,7 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
       <div className="cart-layout">
         <section>
           <div className="order-lines">
-            {value.items.map((line) => (
+            {value.items.map((line, index) => (
               <article key={line.product_variant_id}>
                 <div>
                   <h2>{line.product_name}</h2>
@@ -427,6 +428,13 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
                   <p>{money(line.unit_price_kopecks)} за штуку</p>
                 </div>
                 <strong>{money(line.subtotal_kopecks)}</strong>
+                {value.items.findIndex((item) => item.product_id === line.product_id) === index && (
+                  <OrderReviewLink
+                    status={value.status}
+                    productId={line.product_id}
+                    productName={line.product_name}
+                  />
+                )}
               </article>
             ))}
           </div>
