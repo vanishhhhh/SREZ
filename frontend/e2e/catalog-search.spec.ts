@@ -16,7 +16,14 @@ test.beforeEach(async ({ page }) => {
       await route
         .fulfill({
           json:
-            q === 'старый' ? [{ id: 1, name: 'Старый товар' }] : [{ id: 2, name: 'Новый товар' }],
+            q === 'старый'
+              ? [{ id: 1, name: 'Старый товар' }]
+              : q === 'бренд'
+                ? [
+                    { id: 2, name: 'Худи', brand_name: 'Первый бренд' },
+                    { id: 3, name: 'Худи', brand_name: 'Второй бренд' },
+                  ]
+                : [{ id: 2, name: 'Новый товар' }],
         })
         .catch(() => {});
     } else if (url.pathname === '/api/products') {
@@ -31,6 +38,25 @@ test.beforeEach(async ({ page }) => {
       await route.fulfill({ status: 401, json: { error: 'invalid credentials' } });
     }
   });
+});
+
+test('suggestions show brand and separate rows', async ({ page }) => {
+  await page.goto('/catalog');
+  await page.getByRole('searchbox', { name: 'Поиск товаров' }).fill('бренд');
+  const list = page.getByRole('list', { name: 'Подсказки поиска' });
+  const rows = list.getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByText('Первый бренд')).toBeVisible();
+  await expect(rows.nth(1).getByText('Второй бренд')).toBeVisible();
+  await expect(rows.nth(0).getByRole('link')).toHaveAttribute('href', '/products/2');
+  await expect(rows.nth(1).getByRole('link')).toHaveAttribute('href', '/products/3');
+  await expect(rows.nth(0).getByRole('link')).toHaveAccessibleName('Худи Первый бренд');
+  await expect(rows.nth(1).getByRole('link')).toHaveAccessibleName('Худи Второй бренд');
+  const style = await rows.nth(1).evaluate((row) => {
+    const css = getComputedStyle(row);
+    return { width: css.borderTopWidth, style: css.borderTopStyle };
+  });
+  expect(style).toEqual({ width: '1px', style: 'solid' });
 });
 
 test('search preserves filters, updates URL, ignores stale suggestions and handles empty results', async ({

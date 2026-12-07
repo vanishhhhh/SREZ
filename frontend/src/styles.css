@@ -3860,8 +3860,23 @@ fieldset.selection-block {
   border: 1px solid currentColor;
 }
 .catalog-search__suggestions a {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 0.65rem 0.8rem;
+}
+.catalog-search__suggestions li + li {
+  border-top: 1px solid #d5d5d5;
+}
+.catalog-search__suggestions a > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.catalog-search__brand {
+  color: #707070;
+  font-size: 0.8em;
+  text-align: right;
 }
 .catalog-search__suggestions a:focus-visible {
   outline: 2px solid currentColor;

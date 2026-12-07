@@ -15,7 +15,7 @@ export function CatalogPage() {
   const urlQuery = params.get('q') || '';
   const [search, setSearch] = useState(urlQuery);
   const [composing, setComposing] = useState(false);
-  const [suggestions, setSuggestions] = useState<{ id: number; name: string }[]>([]);
+  const [suggestions, setSuggestions] = useState<{ id: number; name: string; brand_name?: string }[]>([]);
   const [suggestionsError, setSuggestionsError] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchValue = search.trim();
@@ -198,7 +198,10 @@ export function CatalogPage() {
             <ul className="catalog-search__suggestions" aria-label="Подсказки поиска">
               {suggestions.map((item) => (
                 <li key={item.id}>
-                  <Link to={'/products/' + item.id}>{item.name}</Link>
+                  <Link to={'/products/' + item.id}>
+                    <span>{item.name}</span>
+                    {item.brand_name && <span className="catalog-search__brand">{item.brand_name}</span>}
+                  </Link>
                 </li>
               ))}
             </ul>

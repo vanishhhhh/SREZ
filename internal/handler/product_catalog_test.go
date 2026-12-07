@@ -158,3 +158,30 @@ func TestSearchConcurrencyLimitIsSharedAndDoesNotBlockCatalog(t *testing.T) {
 		t.Fatal("search slot was not released")
 	}
 }
+
+func TestSuggestionsIncludeBrandName(t *testing.T) {
+	entries, err := mockProductCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := entries[0].product
+	r := &catalogBrowseSpy{catalogRepository: newCatalogRepository(), page: &usecase.ProductPage{Items: []usecase.ProductCard{
+		{Product: product, BrandName: "Первый бренд"},
+		{Product: product, BrandName: "Другой бренд"},
+	}}}
+	response := catalogRequest(t, catalogHandlerWithSpy(r), http.MethodGet, "/products/suggestions?q=база", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d", response.Code)
+	}
+	var got []struct {
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		BrandName string `json:"brand_name"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != product.ID() || got[0].Name != product.Name() || got[0].BrandName != "Первый бренд" || got[1].Name != product.Name() || got[1].BrandName != "Другой бренд" {
+		t.Fatalf("suggestions: %s", response.Body.String())
+	}
+}

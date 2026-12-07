@@ -97,12 +97,13 @@ func (h *Handler) GetProductSuggestions(c *gin.Context) {
 		return
 	}
 	type suggestion struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		BrandName string `json:"brand_name"`
 	}
 	result := make([]suggestion, 0, len(page.Items))
 	for _, item := range page.Items {
-		result = append(result, suggestion{item.Product.ID(), item.Product.Name()})
+		result = append(result, suggestion{ID: item.Product.ID(), Name: item.Product.Name(), BrandName: item.BrandName})
 	}
 	c.JSON(http.StatusOK, result)
 }
