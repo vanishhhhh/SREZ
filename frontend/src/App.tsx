@@ -30,40 +30,44 @@ import { DashboardLayout } from './features/dashboard/Layout';
 import { BuyerProvider } from './features/buyer/Buyer';
 import { FavoritesPage, CartPage, OrdersPage, OrderPage } from './features/buyer/Pages';
 import { GuestSection } from './features/guest/GuestSection';
+import { AgreementPage } from './pages/Agreement';
 
 function RouteEffects() {
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
   useEffect(() => {
-    const title = ['/forgot-password', '/reset-password'].includes(pathname)
-      ? 'Восстановление доступа'
-      : pathname.startsWith('/verify-email')
-        ? 'Подтверждение почты'
-        : pathname === '/unavailable'
-          ? 'Соединение'
-          : pathname === '/'
-            ? 'Главная'
-            : pathname.startsWith('/catalog')
-              ? 'Каталог'
-              : pathname.startsWith('/wishlists') || pathname.startsWith('/w/')
-                ? 'Вишлисты'
-                : pathname === '/favorites'
-                  ? 'Избранное'
-                  : pathname === '/cart'
-                    ? 'Корзина'
-                    : pathname.startsWith('/orders')
-                      ? 'Заказы'
-                      : pathname.startsWith('/brands')
-                        ? 'Бренды'
-                        : pathname.startsWith('/products')
-                          ? 'Вещь'
-                          : pathname === '/login'
-                            ? 'Вход'
-                            : pathname === '/register'
-                              ? 'Регистрация'
-                              : pathname === '/account'
-                                ? 'Профиль'
-                                : 'Студия';
+    const title =
+      pathname === '/agreement'
+        ? 'Пользовательское соглашение'
+        : ['/forgot-password', '/reset-password'].includes(pathname)
+          ? 'Восстановление доступа'
+          : pathname.startsWith('/verify-email')
+            ? 'Подтверждение почты'
+            : pathname === '/unavailable'
+              ? 'Соединение'
+              : pathname === '/'
+                ? 'Главная'
+                : pathname.startsWith('/catalog')
+                  ? 'Каталог'
+                  : pathname.startsWith('/wishlists') || pathname.startsWith('/w/')
+                    ? 'Вишлисты'
+                    : pathname === '/favorites'
+                      ? 'Избранное'
+                      : pathname === '/cart'
+                        ? 'Корзина'
+                        : pathname.startsWith('/orders')
+                          ? 'Заказы'
+                          : pathname.startsWith('/brands')
+                            ? 'Бренды'
+                            : pathname.startsWith('/products')
+                              ? 'Вещь'
+                              : pathname === '/login'
+                                ? 'Вход'
+                                : pathname === '/register'
+                                  ? 'Регистрация'
+                                  : pathname === '/account'
+                                    ? 'Профиль'
+                                    : 'Студия';
     document.title = title + ' — SREZ';
 
     if (previousPath.current === pathname) return;
@@ -98,6 +102,7 @@ const router = createBrowserRouter(
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
       <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<Layout />}>
+        <Route path="agreement" element={<AgreementPage />} />
         <Route handle="storefront">
           <Route index element={<HomePage />} />
           <Route path="catalog" element={<CatalogPage />} />

@@ -47,6 +47,8 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
           email: username + '@example.com',
           display_name: 'Public API tests',
           password,
+          agreement_accepted: true,
+          agreement_version: '2026-12-07',
         },
       });
       expect(registered.status()).toBe(201);

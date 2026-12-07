@@ -567,12 +567,31 @@ select:disabled {
 }
 .footer__content {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding-block: 10px;
   color: #62615b;
   font-size: 12px;
+}
+.agreement-page {
+  max-width: 860px;
+  line-height: 1.65;
+}
+.agreement-page h2 {
+  margin-top: 2rem;
+}
+.agreement-consent {
+  line-height: 1.5;
+}
+.agreement-consent input {
+  margin-right: 0.6rem;
+  accent-color: var(--ink);
+}
+.agreement-consent a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .footer small {
   font-size: inherit;

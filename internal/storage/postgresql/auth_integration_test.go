@@ -21,20 +21,31 @@ func TestPostgresAuth(t *testing.T) {
 	tokens, _ := security.NewTokens([]byte(strings.Repeat("a", 32)), []byte(strings.Repeat("b", 32)), "srez", "api")
 	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	pw := "long enough password 123"
-	u, e := auth.Register(ctx, "Alice@EXAMPLE.com", "ALICE", "Alice", pw)
+	u, e := auth.Register(ctx, "Alice@EXAMPLE.com", "ALICE", "Alice", pw, true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
+	}
+	var agreement struct {
+		Version    string    `db:"agreement_version"`
+		AcceptedAt time.Time `db:"agreement_accepted_at"`
+	}
+	if err := db.Get(&agreement, `SELECT agreement_version,agreement_accepted_at FROM users WHERE id=$1`, u.ID()); err != nil || agreement.Version != usecase.CurrentAgreementVersion || agreement.AcceptedAt.IsZero() {
+		t.Fatalf("agreement not persisted: %+v, %v", agreement, err)
 	}
 	if u.Email() != "alice@example.com" || u.Username() != "alice" || !strings.HasPrefix(u.PasswordHash(), "$argon2id$") {
 		t.Fatal("normalization/hash")
 	}
 	for _, pair := range [][2]string{{"alice@example.com", "another"}, {"other@example.com", "alice"}} {
-		if _, e = auth.Register(ctx, pair[0], pair[1], "Test", pw); !errors.Is(e, usecase.ErrAccountExists) {
+		if _, e = auth.Register(ctx, pair[0], pair[1], "Test", pw, true, usecase.CurrentAgreementVersion); !errors.Is(e, usecase.ErrAccountExists) {
 			t.Fatal(e)
 		}
 	}
 	exec(t, db, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at) VALUES('legacy@example.com','legacy','Legacy','!',now(),now())`)
-	if _, e = auth.Register(ctx, "LEGACY@example.com", "another", "Test", pw); !errors.Is(e, usecase.ErrAccountExists) {
+	var legacyUntouched bool
+	if err := db.Get(&legacyUntouched, `SELECT agreement_version IS NULL AND agreement_accepted_at IS NULL FROM users WHERE username='legacy'`); err != nil || !legacyUntouched {
+		t.Fatalf("legacy agreement state changed: %v", err)
+	}
+	if _, e = auth.Register(ctx, "LEGACY@example.com", "another", "Test", pw, true, usecase.CurrentAgreementVersion); !errors.Is(e, usecase.ErrAccountExists) {
 		t.Fatal("legacy takeover", e)
 	}
 	for _, key := range []string{"legacy", "missing", "alice"} {
@@ -140,7 +151,7 @@ func TestPostgresRegistrationRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, e := auth.Register(ctx, "race@example.com", "race_user", "Race", "a secure long password")
+			_, e := auth.Register(ctx, "race@example.com", "race_user", "Race", "a secure long password", true, usecase.CurrentAgreementVersion)
 			errs <- e
 		}()
 	}
@@ -168,7 +179,7 @@ func TestPostgresExpiredAndSessionCSRF(t *testing.T) {
 	tokens, _ := security.NewTokens([]byte(strings.Repeat("a", 32)), []byte(strings.Repeat("b", 32)), "srez", "api")
 	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
 	pw := "a secure long password"
-	if _, e := auth.Register(ctx, "expiry@example.com", "expiry", "Expiry", pw); e != nil {
+	if _, e := auth.Register(ctx, "expiry@example.com", "expiry", "Expiry", pw, true, usecase.CurrentAgreementVersion); e != nil {
 		t.Fatal(e)
 	}
 	if e := inbox.Verify(ctx, verification, "expiry@example.com"); e != nil {

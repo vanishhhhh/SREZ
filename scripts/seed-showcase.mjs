@@ -72,7 +72,7 @@ if (existsSync(credentialsFile)) credentials = JSON.parse(readFileSync(credentia
 else {
   credentials = { username: 'srez_showcase_owner_v1', email: 'showcase-owner@example.test', password: randomBytes(32).toString('base64url'), display_name: 'Студия SREZ' };
   writeFileSync(credentialsFile, JSON.stringify(credentials, null, 2), { mode: 0o600, flag: 'wx' });
-  await request('POST', '/auth/register', credentials, '');
+  await request('POST', '/auth/register', { ...credentials, agreement_accepted: true, agreement_version: '2026-12-07' }, '');
 }
 token = (await request('POST', '/auth/login', { identifier: credentials.username, password: credentials.password }, '')).access_token;
 if (typeof token !== 'string') throw Error('Login did not return access token');
