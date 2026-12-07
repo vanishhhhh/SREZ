@@ -3153,11 +3153,19 @@ fieldset.selection-block {
 }
 .order-lines > article {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 25px;
   border-top: 1px solid var(--line);
   padding: 25px 0;
+}
+.order-line-review {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.order-lines > article > div:first-child {
+  min-width: 0;
 }
 .order-lines h2 {
   font-size: 22px;

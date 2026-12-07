@@ -83,8 +83,8 @@ func catalogSelection(q usecase.ProductQuery) (string, []any) {
 	return conditions.String(), args
 }
 
-// BrowsePublic uses at most three statements regardless of the page length:
-// count, products with brands, and all colors/variants with their first images.
+// BrowsePublic uses at most four statements regardless of the page length:
+// count, products with brands, ratings, and colors/variants with their first images.
 // All statements share one snapshot, including the count and stock indicators.
 func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery) (*usecase.ProductPage, error) {
 	q, err := usecase.NormalizeProductQuery(query)
@@ -174,6 +174,18 @@ type productCardRow struct {
 func loadCardChildren(ctx context.Context, tx *sqlx.Tx, cards []usecase.ProductCard, ids []int64, positions map[int64]int) error {
 	var err error
 	if len(ids) > 0 {
+		var ratings []struct {
+			ProductID int64   `db:"product_id"`
+			Average   float64 `db:"average"`
+			Count     int64   `db:"count"`
+		}
+		if err := tx.SelectContext(ctx, &ratings, `SELECT product_id, AVG(rating)::float8 AS average, COUNT(*) AS count FROM product_reviews WHERE product_id = ANY($1) GROUP BY product_id`, pq.Array(ids)); err != nil {
+			return err
+		}
+		for _, rating := range ratings {
+			card := &cards[positions[rating.ProductID]]
+			card.AverageRating, card.ReviewCount = rating.Average, rating.Count
+		}
 		var children []struct {
 			ProductID       int64          `db:"product_id"`
 			ColorID         int64          `db:"color_id"`

@@ -385,6 +385,18 @@ export function ProductTile({
           <strong>{money(product.price_kopecks)}</strong>
         </div>
         <h3>{product.name}</h3>
+        {typeof product.review_count === 'number' &&
+        product.review_count > 0 &&
+        typeof product.average_rating === 'number' ? (
+          <p
+            aria-label={`Оценка ${product.average_rating.toFixed(1)} из 5, отзывов: ${product.review_count}`}
+          >
+            <span aria-hidden="true">★</span> {product.average_rating.toFixed(1)} ·{' '}
+            {product.review_count}
+          </p>
+        ) : (
+          <p>Пока нет отзывов</p>
+        )}
         <div className="product-tile__sizes">
           <span>
             {product.available_sizes.length
