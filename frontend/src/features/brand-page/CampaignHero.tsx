@@ -17,6 +17,7 @@ export function CampaignHero({
   campaign,
   identity,
   button,
+  buttonColors,
   preview,
   attributes,
 }: {
@@ -25,12 +26,13 @@ export function CampaignHero({
   campaign: BrandPageCampaign;
   identity?: BrandLogoIdentity;
   button?: HeroTreatment['button'];
+  buttonColors: CSSProperties;
   preview?: 'desktop' | 'mobile';
   attributes: ReturnType<typeof compositionAttributes>;
 }) {
   const desktop = asset(campaign.desktop_media_id);
   const mobile = asset(campaign.mobile_media_id);
-  const selected = preview === 'mobile' && mobile ? mobile : desktop;
+  const selected = desktop || (preview === 'mobile' ? mobile : '');
   const split = block.layout === 'split-left' || block.layout === 'split-right';
   const direction = campaign.direction;
   const wide = direction?.desktop;
@@ -70,6 +72,7 @@ export function CampaignHero({
   };
   const desktopButton = wide?.button || button || 'filled';
   const style = {
+    ...buttonColors,
     ...vars('--hero-desktop-', wide),
     ...vars('--hero-mobile-', effectiveMobile),
     '--hero-position': position,
@@ -117,7 +120,6 @@ export function CampaignHero({
             alt=""
             className="campaign-hero__media"
             authenticated={!!preview}
-            split={split}
             tallCover={!split && block.content.size === 'viewport'}
           />
         </div>

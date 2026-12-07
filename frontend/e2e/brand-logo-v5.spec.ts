@@ -81,6 +81,21 @@ test('V5 logo keeps its settings, media and frame through mode changes and publi
     await expect(fallback).toHaveAttribute('data-logo-shape', 'wide');
     await expect(fallback.locator('.brand-logo-text')).toHaveText(brand.name);
     await wide.unrouteAll();
+    let logoRequests = 0;
+    const logoPath = new URL(
+      (await (await request.get('/api/brands/' + brand.slug)).json()).logo_url,
+      baseURL,
+    ).pathname;
+    await wide.route('**/api' + logoPath, (route) =>
+      ++logoRequests === 1 ? route.fulfill({ status: 500 }) : route.continue(),
+    );
+    await wide.reload();
+    await expect(fallback.locator('.brand-logo-text')).toHaveText(brand.name);
+    await expect
+      .poll(() => fallback.locator('img').evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBeGreaterThan(0);
+    expect(logoRequests).toBe(2);
+    await wide.unrouteAll();
     for (const [name, textLogo, frame] of [
       ['frameless', { value: 'СЕВЕР atelier', font: 'serif', weight: 'regular' }, undefined],
       [

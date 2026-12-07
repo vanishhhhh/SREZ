@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type {
   BrandLogoIdentity,
@@ -10,28 +10,47 @@ import { useImage } from '../features/media/useImage';
 import type { Brand } from '../lib/types';
 import './brand-logo-artwork.css';
 
-function LogoText({ label, settings }: { label: string; settings?: BrandLogoText }) {
+function LogoText({
+  label,
+  settings,
+  surface,
+}: {
+  label: string;
+  settings?: BrandLogoText;
+  surface: 'header' | 'hero';
+}) {
   const box = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const node = box.current;
-    if (!node) return;
+    const copy = node?.firstElementChild as HTMLSpanElement | null;
+    if (!node || !copy) return;
     let active = true;
     const fit = () => {
       if (!active || !node.clientWidth || !node.clientHeight) return;
       node.style.removeProperty('font-size');
+      node.style.removeProperty('--logo-lines');
       const preferred = parseFloat(node.ownerDocument.defaultView!.getComputedStyle(node).fontSize);
       // The box is fixed by the frame. Measure the actual font and wrapping in
       // the owning document, including the sandbox iframe's font metrics.
-      let low = 1;
-      let high = Math.max(1, Math.floor(preferred));
+      let low = surface === 'header' ? 12 : 16;
+      let high = Math.max(low, Math.floor(preferred));
       while (low < high) {
         const size = Math.ceil((low + high) / 2);
         node.style.fontSize = size + 'px';
-        if (node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth)
+        if (copy.scrollHeight <= node.clientHeight && copy.scrollWidth <= node.clientWidth)
           low = size;
         else high = size - 1;
       }
       node.style.fontSize = low + 'px';
+      if (copy.scrollHeight > node.clientHeight || copy.scrollWidth > node.clientWidth) {
+        const lineHeight = parseFloat(
+          node.ownerDocument.defaultView!.getComputedStyle(copy).lineHeight,
+        );
+        node.style.setProperty(
+          '--logo-lines',
+          String(Math.max(1, Math.floor(node.clientHeight / lineHeight))),
+        );
+      }
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -44,7 +63,7 @@ function LogoText({ label, settings }: { label: string; settings?: BrandLogoText
       observer.disconnect();
       fonts.removeEventListener('loadingdone', fit);
     };
-  }, [label, settings]);
+  }, [label, settings, surface]);
   return (
     <span
       ref={box}
@@ -56,9 +75,10 @@ function LogoText({ label, settings }: { label: string; settings?: BrandLogoText
       data-tracking={settings?.tracking}
       data-case={settings?.case}
       data-align={settings?.align}
+      title={label}
       style={isIdentityColor(settings?.color) ? { color: settings.color } : undefined}
     >
-      {label}
+      <span>{label}</span>
     </span>
   );
 }
@@ -77,14 +97,27 @@ export function BrandLogoArtwork({
   surface: 'header' | 'hero';
 }) {
   const textMode = identity?.mode === 'text';
-  const image = useImage(textMode ? undefined : brand.logo_url, authenticated, true, true);
+  const source = textMode ? undefined : brand.logo_url;
+  const [retriedSource, setRetriedSource] = useState<string>();
   const [failedSource, setFailedSource] = useState<string>();
+  const retry = !!source && retriedSource === source;
+  const image = useImage(source, authenticated, true, true, retry ? 1 : undefined);
+  const failed = image.failed || (!!image.src && failedSource === image.src);
+  useEffect(() => {
+    if (!source || !failed || retry) return;
+    const timer = setTimeout(() => {
+      setFailedSource(undefined);
+      setRetriedSource(source);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [source, failed, retry]);
   const frame = resolveLogoFrame(identity, settings);
-  const showImage = !textMode && !!image.src && !image.failed && failedSource !== image.src;
+  const showImage = !textMode && !!image.src && !failed;
   const label = (textMode && identity.text?.value?.trim()) || brand.name;
   const photo = showImage && (
     <img
       src={image.src}
+      referrerPolicy="no-referrer"
       alt={brand.name}
       className={surface === 'hero' && !frame && !identity ? 'campaign-hero__logo' : undefined}
       onError={() => setFailedSource(image.src)}
@@ -107,7 +140,9 @@ export function BrandLogoArtwork({
         } as CSSProperties
       }
     >
-      {photo || <LogoText label={label} settings={textMode ? identity.text : undefined} />}
+      {photo || (
+        <LogoText label={label} settings={textMode ? identity.text : undefined} surface={surface} />
+      )}
     </span>
   );
 }

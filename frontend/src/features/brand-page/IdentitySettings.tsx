@@ -367,7 +367,7 @@ export function CampaignSettings({
             return (
               <fieldset key={field} className="editorial-image-settings">
                 <legend>Фото для {device}</legend>
-                {id && <Media src={`/media/assets/${id}/content`} alt="" authenticated />}
+                {id && <Media src={`/media/assets/${id}/content?width=480`} alt="" authenticated />}
                 <StudioMediaPicker
                   brandID={brandID}
                   library={library}

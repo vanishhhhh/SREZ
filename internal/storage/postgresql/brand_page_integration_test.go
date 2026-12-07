@@ -188,4 +188,14 @@ func TestPostgresBrandPageV5RolloutAndRevision(t *testing.T) {
 	if _, err := f.m.SaveBrandPage(ctx, editor, f.brand, live.Revision, legacy); !errors.Is(err, usecase.ErrConflict) {
 		t.Fatal("downgrade allowed", err)
 	}
+	pvmCheck(t, f.m.ChangeStaffGrants(ctx, f.owner, f.brand, editor, []string{"support"}))
+	if _, err := f.m.EditBrandPage(ctx, editor, f.brand); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatal("support-only member read V5 draft", err)
+	}
+	if _, err := f.m.SaveBrandPage(ctx, editor, f.brand, live.Revision, next); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatal("support-only member saved V5 draft", err)
+	}
+	if _, err := f.m.PublishBrandPage(ctx, editor, f.brand, live.Revision); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatal("support-only member published V5 draft", err)
+	}
 }

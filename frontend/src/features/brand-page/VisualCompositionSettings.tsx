@@ -419,6 +419,7 @@ export function LogoIdentitySettings({
               }
             />
           </Field>
+          <p>Если надпись не помещается, выберите более широкую рамку или короткий текст.</p>
           <details className="brand-visual-controls">
             <summary>Типографика логотипа</summary>
             {(

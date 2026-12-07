@@ -31,8 +31,17 @@
     sans-serif;
   letter-spacing: normal;
   align-content: center;
+  overflow: hidden;
 }
-.brand-logo-text[data-single-word] {
+.brand-logo-text > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--logo-lines, none);
+  overflow: hidden;
+}
+.brand-logo-text[data-single-word] > span {
+  display: block;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 [data-logo-shape='circle'] > .brand-logo-text {

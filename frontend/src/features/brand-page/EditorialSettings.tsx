@@ -282,7 +282,7 @@ export function EditorialSettings({
               <legend>Фото {index + 1}</legend>
               {image && (
                 <Media
-                  src={'/media/assets/' + image.media_id + '/content'}
+                  src={'/media/assets/' + image.media_id + '/content?width=480'}
                   alt={image.alt || ''}
                   authenticated
                 />

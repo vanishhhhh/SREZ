@@ -11,10 +11,12 @@ export function EditorialPhoto({
   image,
   preview,
   index = 0,
+  tallCover,
 }: {
   image: BrandPageImage;
   preview: boolean;
   index?: number;
+  tallCover?: boolean;
 }) {
   const x = image.crop?.x ?? 0.5;
   const y = image.crop?.y ?? 0.5;
@@ -35,6 +37,7 @@ export function EditorialPhoto({
         src={'/media/assets/' + image.media_id + '/content'}
         alt={image.alt || ''}
         authenticated={preview}
+        tallCover={tallCover}
       />
     </div>
   );
@@ -54,7 +57,13 @@ export function EditorialBlock({
   const content = block.content;
   const images = content.images ?? [];
   const photos = images.map((image, index) => (
-    <EditorialPhoto key={index} image={image} preview={preview} index={index} />
+    <EditorialPhoto
+      key={index}
+      image={image}
+      preview={preview}
+      index={index}
+      tallCover={block.type === 'image' && block.layout === 'fullscreen'}
+    />
   ));
   const rail = useRef<HTMLDivElement>(null);
   const title = content.title ? <h2>{content.title}</h2> : null;

@@ -103,6 +103,7 @@ export function BrandPageRenderer({
                   campaign={block.campaign}
                   identity={config.logo}
                   button={config.style?.button}
+                  buttonColors={storefrontButtonColors(block, config, palette)}
                   preview={preview}
                   attributes={attributes}
                 />
@@ -122,7 +123,6 @@ export function BrandPageRenderer({
                     className="brand-hero__banner"
                     src={banner}
                     alt=""
-                    split={block.layout === 'split'}
                     authenticated={!!preview}
                   />
                 )}
