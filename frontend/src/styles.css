@@ -583,13 +583,24 @@ select:disabled {
   margin-top: 2rem;
 }
 .agreement-consent {
-  line-height: 1.5;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.45;
 }
-.agreement-consent input {
-  margin-right: 0.6rem;
+.agreement-consent input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
   accent-color: var(--ink);
 }
 .agreement-consent a {
+  grid-column: 2;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
