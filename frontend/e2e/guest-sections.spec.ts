@@ -5,6 +5,7 @@ const buyerSections = [
   {
     path: '/wishlists',
     title: 'Вишлисты',
+    artwork: /guest-cover/,
     message: 'Собирайте вещи в отдельные списки и делитесь подборками.',
     memberTitle: 'Мои вишлисты',
     memberContent: 'Подборка участника',
@@ -12,6 +13,7 @@ const buyerSections = [
   {
     path: '/orders',
     title: 'Мои заказы',
+    artwork: /repeating-linear-gradient/,
     message: 'Смотрите историю заказов, статусы и сроки резервов.',
     memberTitle: 'Мои заказы',
     memberContent: 'Заказ №23',
@@ -19,6 +21,7 @@ const buyerSections = [
   {
     path: '/favorites',
     title: 'Избранное',
+    artwork: /fashion-cover/,
     message: 'Сохраняйте понравившиеся вещи, чтобы быстро к ним вернуться.',
     memberTitle: 'Избранное',
     memberContent: 'Вещь в избранном',
@@ -26,6 +29,7 @@ const buyerSections = [
   {
     path: '/cart',
     title: 'Корзина',
+    artwork: /guest-catalog/,
     message: 'Проверяйте выбранные размеры и количество вещей перед оформлением заказа.',
     memberTitle: 'Корзина',
     memberContent: 'Вещь в корзине',
@@ -283,7 +287,7 @@ for (const section of buyerSections) {
       main.getByRole('heading', { level: 1, name: section.title, exact: true }),
     ).toBeVisible();
     await expect(prompt).toBeVisible();
-    await expect(main.locator('.guest-section')).toHaveCSS('background-image', /linear-gradient/);
+    await expect(main.locator('.guest-section')).toHaveCSS('background-image', section.artwork);
     await page.reload();
     await expect(prompt).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === destination);
@@ -314,6 +318,10 @@ for (const section of buyerSections) {
     ).toBeVisible();
     await expect(main.getByText(section.memberContent, { exact: true })).toBeVisible();
     await expect(prompt).toHaveCount(0);
+    await expect(main.locator('.guest-section')).toHaveCount(0);
+    if (section.path === '/wishlists') {
+      await expect(main.locator('.container.page')).toHaveCSS('background-image', 'none');
+    }
   });
 }
 
@@ -324,6 +332,7 @@ test('guest Studio keeps its public content and auth return', async ({ page, con
   await page.goto(destination);
   await expect(main.getByRole('heading', { name: studioSection.title, exact: true })).toBeVisible();
   await expect(main.getByText(studioSection.message)).toBeVisible();
+  await expect(main.locator('.guest-section')).toHaveCSS('background-image', /guest-brands/);
   await page.reload();
   await expect(main.getByText(studioSection.message)).toBeVisible();
   await expect(main.getByRole('listitem')).toHaveCount(0);

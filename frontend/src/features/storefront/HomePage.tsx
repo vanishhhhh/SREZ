@@ -45,20 +45,7 @@ function Welcome({ user }: { user: Profile | null }) {
     <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
       {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
       <HomeDiscovery />
-      {user ? (
-        <HomeStudio userID={user.id} />
-      ) : (
-        <nav className="home-entry" aria-label="Вход и регистрация" data-home-reveal>
-          <div className="container home-actions home-reveal-content">
-            <Link className="text-link" to="/login" state={{ from: '/' }}>
-              Войти
-            </Link>
-            <Link className="text-link" to="/register" state={{ from: '/' }}>
-              Зарегистрироваться
-            </Link>
-          </div>
-        </nav>
-      )}
+      {user && <HomeStudio userID={user.id} />}
     </div>
   );
 }

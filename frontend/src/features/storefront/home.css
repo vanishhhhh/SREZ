@@ -17,8 +17,17 @@ html:has(.welcome) {
   overflow-wrap: anywhere;
 }
 .home-landscape {
+  --landscape-fade: clamp(24px, 3.6vw, 52px);
   position: relative;
   background: #a6ad9d;
+}
+.home-landscape::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--landscape-fade);
+  background: linear-gradient(transparent, var(--home-stone));
+  pointer-events: none;
 }
 .home-landscape img {
   display: block;
@@ -30,7 +39,7 @@ html:has(.welcome) {
 .home-landscape__caption {
   position: absolute;
   inset: auto 0 0;
-  padding-block: clamp(56px, 11svh, 108px) clamp(26px, 4.4vw, 62px);
+  padding-block: clamp(56px, 11svh, 108px) calc(var(--landscape-fade) + 10px);
   color: #f7f5ee;
   background: linear-gradient(
     to top,
@@ -63,7 +72,7 @@ html:has(.welcome) {
   gap: 14px 28px;
 }
 .home-arrivals {
-  background: linear-gradient(var(--home-paper), var(--home-stone) 68px);
+  background: linear-gradient(var(--home-paper), var(--home-stone) var(--home-space));
 }
 .welcome--guest .home-arrivals {
   background: var(--home-stone);
@@ -73,7 +82,7 @@ html:has(.welcome) {
   margin: 0;
 }
 .home-brands {
-  background: linear-gradient(var(--home-stone), var(--home-olive) 68px);
+  background: linear-gradient(var(--home-stone), var(--home-olive) var(--home-space));
 }
 .home-section .section-heading {
   align-items: baseline;
@@ -205,8 +214,8 @@ html:has(.welcome) {
 }
 .home-studio {
   background:
-    linear-gradient(var(--home-olive), rgb(231 233 223 / 0%) 38px),
-    linear-gradient(90deg, #e1e4d8 23%, rgb(225 228 216 / 95%) 43%, rgb(225 228 216 / 24%) 100%),
+    linear-gradient(var(--home-olive), transparent var(--home-space)),
+    linear-gradient(90deg, #e2e4d8 25%, rgb(226 228 216 / 96%) 45%, rgb(226 228 216 / 38%)),
     url('./editorial/guest-brands.webp') right 41% / cover no-repeat;
 }
 .home-studio__content {
@@ -219,10 +228,6 @@ html:has(.welcome) {
 .home-studio .button {
   margin-top: 22px;
 }
-.home-entry {
-  background: linear-gradient(var(--home-olive), var(--home-paper));
-  padding-block: clamp(20px, 2.5vw, 38px);
-}
 .home-session {
   padding-block: clamp(44px, 9vw, 140px);
   min-height: 65vh;
@@ -233,7 +238,7 @@ html:has(.welcome) {
 .home-session .home-actions {
   margin-top: 20px;
 }
-#welcome-brands:empty + :is(.home-entry, .home-studio) {
+#welcome-brands:empty + .home-studio {
   --home-olive: var(--home-stone);
 }
 @media (min-width: 1600px) {
@@ -261,8 +266,8 @@ html:has(.welcome) {
   }
   .home-studio {
     background-image:
-      linear-gradient(var(--home-olive), rgb(231 233 223 / 0%) 35px),
-      linear-gradient(90deg, rgb(225 228 216 / 97%), rgb(225 228 216 / 83%)),
+      linear-gradient(var(--home-olive), transparent var(--home-space)),
+      linear-gradient(90deg, rgb(226 228 216 / 97%), rgb(226 228 216 / 82%)),
       url('./editorial/guest-brands.webp');
   }
 }

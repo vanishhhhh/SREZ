@@ -1,7 +1,39 @@
 .guest-section {
+  --guest-art-position: right 47%;
+  --guest-art-size: cover;
   background:
-    linear-gradient(90deg, #efede5 24%, rgb(239 237 229 / 94%) 47%, rgb(223 226 213 / 35%) 100%),
-    url('../storefront/editorial/fashion-cover.webp') right 47% / cover no-repeat;
+    linear-gradient(
+      90deg,
+      rgb(var(--guest-wash)) 25%,
+      rgb(var(--guest-wash) / 94%) 53%,
+      rgb(var(--guest-wash) / 54%)
+    ),
+    var(--guest-art) var(--guest-art-position) / var(--guest-art-size) no-repeat,
+    rgb(var(--guest-wash));
+}
+.guest-section[data-section='wishlists'] {
+  --guest-wash: 242 237 226;
+  --guest-art: url('../storefront/editorial/guest-cover.webp');
+  --guest-art-position: right 40%;
+}
+.guest-section[data-section='orders'] {
+  --guest-wash: 236 237 229;
+  --guest-art: repeating-linear-gradient(112deg, #c8cabc 0 1px, #e4e5da 1px 20px);
+}
+.guest-section[data-section='favorites'] {
+  --guest-wash: 237 234 226;
+  --guest-art: url('../storefront/editorial/fashion-cover.webp');
+  --guest-art-position: right 38%;
+}
+.guest-section[data-section='cart'] {
+  --guest-wash: 239 236 230;
+  --guest-art: url('../storefront/editorial/guest-catalog.webp');
+  --guest-art-size: min(78%, 820px) auto;
+}
+.guest-section[data-section='studio'] {
+  --guest-wash: 232 234 222;
+  --guest-art: url('../storefront/editorial/guest-brands.webp');
+  --guest-art-position: right 34%;
 }
 .guest-section__inner {
   padding-block: clamp(64px, 8vw, 116px);
@@ -35,8 +67,17 @@
 @media (max-width: 720px) {
   .guest-section {
     background-image:
-      linear-gradient(90deg, rgb(239 237 229 / 97%), rgb(227 230 217 / 83%)),
-      url('../storefront/editorial/fashion-cover-mobile.webp');
+      linear-gradient(110deg, rgb(var(--guest-wash) / 97%) 8%, rgb(var(--guest-wash) / 77%)),
+      var(--guest-art);
+  }
+  .guest-section[data-section='wishlists'] {
+    --guest-art: url('../storefront/editorial/guest-cover-mobile.webp');
+  }
+  .guest-section[data-section='favorites'] {
+    --guest-art: url('../storefront/editorial/fashion-cover-mobile.webp');
+  }
+  .guest-section[data-section='cart'] {
+    --guest-art-size: min(80%, 480px) auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

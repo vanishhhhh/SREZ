@@ -31,7 +31,7 @@ export function GuestSection({ section }: { section: keyof typeof sections }) {
   const state = { from: validReturnPath(pathname + search + hash) };
   const { title, description } = sections[section];
   return (
-    <section className="guest-section" aria-labelledby="guest-section-title">
+    <section className="guest-section" data-section={section} aria-labelledby="guest-section-title">
       <div className="container guest-section__inner">
         <h1 id="guest-section-title">{title}</h1>
         <p className="guest-section__description">{description}</p>

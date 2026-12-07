@@ -242,7 +242,7 @@ function activeOrder(cancelBefore = dateFromNow(10 * 60 * 1000)): Order {
 }
 
 for (const width of [390, 1440, 1920]) {
-  test(`guest landscape, discovery and entry links at ${width}px`, async ({ page }) => {
+  test(`guest landscape, discovery and header links at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     const personalReads: string[] = [];
     page.on('request', (request) => {
@@ -275,7 +275,10 @@ for (const width of [390, 1440, 1920]) {
     const imageBox = (await photo.boundingBox())!;
     const titleBox = (await heading.boundingBox())!;
     expect(titleBox.y).toBeGreaterThan(imageBox.y + imageBox.height / 2);
-    expect(titleBox.y + titleBox.height).toBeLessThan(imageBox.y + imageBox.height);
+    const fade = await hero.evaluate((el) => getComputedStyle(el, '::after').height);
+    expect(titleBox.y + titleBox.height).toBeLessThan(
+      imageBox.y + imageBox.height - parseFloat(fade),
+    );
     if (width === 390) expect(titleBox.height).toBeGreaterThan(35);
     await expect(main.getByRole('link', { name: 'Открыть каталог', exact: true })).toHaveCount(0);
     await expect(main.getByRole('link', { name: 'Весь каталог' })).toHaveAttribute(
@@ -300,22 +303,23 @@ for (const width of [390, 1440, 1920]) {
       'aspect-ratio',
       '4 / 3',
     );
-    await expect(main.locator('.welcome > *')).toHaveCount(4);
+    await expect(main.locator('.welcome > *')).toHaveCount(3);
     expect(
       await main
         .locator('.welcome > *')
         .evaluateAll((nodes) => nodes.map((node) => node.id || node.getAttribute('aria-label'))),
-    ).toEqual(['welcome-intro', 'welcome-things', 'welcome-brands', 'Вход и регистрация']);
-    const entry = main.getByRole('navigation', { name: 'Вход и регистрация' });
-    await expect(entry.getByRole('link', { name: 'Войти' })).toHaveAttribute('href', '/login');
-    await expect(entry.getByRole('link', { name: 'Зарегистрироваться' })).toHaveAttribute(
-      'href',
-      '/register',
-    );
+    ).toEqual(['welcome-intro', 'welcome-things', 'welcome-brands']);
+    await expect(main.getByRole('link', { name: 'Войти', exact: true })).toHaveCount(0);
     await expectNoOverflow(page);
     expect(personalReads).toEqual([]);
 
     const header = page.getByRole('banner');
+    await expect(header.getByRole('link', { name: 'Войти', exact: true })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    const register = header.getByRole('link', { name: 'Создать аккаунт', exact: true });
+    await expect(register).toHaveAttribute('href', '/register');
     await expect(header.locator('.header-counter')).toHaveCount(0);
     await openHeaderMenu(page);
     await expect(header.getByRole('link', { name: 'Каталог' })).toHaveAttribute('href', '/catalog');
@@ -334,7 +338,7 @@ for (const width of [390, 1440, 1920]) {
     await expect(page).toHaveURL(/\/brands\/kontur$/);
     await expect(header.getByRole('link', { name: 'КОНТУР — главная' })).toBeVisible();
     await page.goBack();
-    await entry.getByRole('link', { name: 'Зарегистрироваться' }).click();
+    await register.click();
     await expect(main.getByRole('heading', { name: 'Регистрация' })).toBeVisible();
     await expect(header).toHaveCount(0);
     await main.getByRole('link', { name: 'Войти' }).click();
@@ -404,6 +408,7 @@ for (const width of [390, 1440, 1920]) {
       ).toHaveCount(0);
       await expect(main.locator('#latest .product-tile')).toHaveCount(4);
       await expect(main.locator('.home-greeting')).toHaveCSS('background-image', /fashion-cover/);
+      await expect(main.locator('.home-studio')).toHaveCSS('background-image', /guest-brands/);
       await expect(main.locator('.home-arrivals')).toHaveCSS('border-top-width', '0px');
       const greeting = (await main.getByRole('heading', { level: 1 }).boundingBox())!;
       const arrivals = (await main
@@ -509,6 +514,86 @@ test('public brands are ranked by verified recent creation, capped and omitted w
   await expect(grid).toHaveCount(3);
   await expect(page.getByRole('region', { name: 'Новые бренды' })).toHaveCount(0);
 });
+
+for (const width of [390, 1440]) {
+  test(`order moves from the homepage to paid history after authenticated payment return at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const reservation = activeOrder();
+    const identity: SessionFixture = { signedIn: true, userID: 1, orders: [reservation] };
+    await fixtures(page, identity);
+    let verified = false;
+    const unauthenticatedReads: string[] = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (!identity.signedIn && path.startsWith('/api/orders')) unauthenticatedReads.push(path);
+    });
+    await page.route('**/api/orders/32/payment', (route) => {
+      expect(route.request().method()).toBe('GET');
+      expect(route.request().headers().authorization).toBe('Bearer test-only-access');
+      if (verified) identity.orders = [{ ...reservation, status: 'paid' }];
+      return route.fulfill({
+        json: {
+          enabled: true,
+          test: true,
+          status: verified ? 'succeeded' : 'pending',
+          can_pay: false,
+          refund_pending: false,
+          refund_failed: false,
+          refunded_kopecks: 0,
+        },
+      });
+    });
+
+    const main = page.getByRole('main');
+    const active = main.getByRole('region', { name: 'Активные заказы' });
+    await page.goto('/');
+    await active.getByRole('link', { name: /Заказ №32/ }).click();
+    await expect(page).toHaveURL(/\/orders\/32$/);
+    await expect(main.locator('.order-status')).toHaveText('Неоплаченный резерв');
+    await expect(main.getByText('Ждём подтверждение от ЮKassa.')).toBeVisible();
+
+    identity.signedIn = false;
+    const returnPath = '/orders/32/payment?status=succeeded';
+    await page.goto(returnPath);
+    await expect(page).toHaveURL(/\/login$/);
+    expect(unauthenticatedReads).toEqual([]);
+    const identifier = main.getByLabel('Email или имя пользователя', { exact: true });
+    await expect(identifier).toBeEnabled();
+    await identifier.pressSequentially('welcome_user_1');
+    await main.getByLabel('Пароль', { exact: true }).fill('SREZ test password 123');
+    await expect(identifier).toHaveValue('welcome_user_1');
+    await main.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname + url.search === returnPath);
+    const payment = main.getByRole('region', { name: 'Результат оплаты' });
+    await expect(payment.getByText('Ждём подтверждение от ЮKassa.')).toBeVisible();
+    await expect(payment.getByText('Тестовый платёж подтверждён.')).toHaveCount(0);
+    verified = true;
+    await payment.getByRole('button', { name: 'Проверить оплату' }).click();
+    await expect(payment.getByText('Тестовый платёж подтверждён.')).toBeVisible();
+    await expect(main.locator('.order-status')).toHaveText('Оплачен в тестовом режиме');
+
+    const header = page.getByRole('banner');
+    const ordersOnHome = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/orders' && response.ok(),
+    );
+    await header.getByRole('link', { name: 'SREZ — главная' }).click();
+    await ordersOnHome;
+    await expect(main.getByRole('heading', { name: 'Участник 1, здравствуйте' })).toBeVisible();
+    await expect(main.getByText('Загружаем заказы…')).toHaveCount(0);
+    await expect(active).toHaveCount(0);
+
+    await openHeaderMenu(page);
+    await header.getByRole('link', { name: 'Мои заказы' }).click();
+    await expect(main.getByRole('link', { name: 'Заказ №32', exact: true })).toHaveAttribute(
+      'href',
+      '/orders/32',
+    );
+    await expect(main.locator('.order-status')).toHaveText('Оплачен в тестовом режиме');
+    await expectNoOverflow(page);
+  });
+}
 
 test('order retry, countdown expiry and shopping refresh reuse the existing behavior', async ({
   page,
@@ -702,7 +787,7 @@ test('reveals run once and leave contents visible and scroll position native', a
   await expect(heading).toBeInViewport();
   await expect(heading).toHaveCSS('opacity', '1');
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  await page.keyboard.press('Home');
+  await page.mouse.wheel(0, -top - 750);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(section).toHaveClass(/home-revealed/);
 });
