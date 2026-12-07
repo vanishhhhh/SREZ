@@ -29,8 +29,11 @@ test('wishlists: create, add selected variants and catalog products, reorder, sh
     await login(page, user);
     await page.goto('/wishlists');
     const footer = page.getByRole('contentinfo');
-    await expect(footer).toHaveText(/^© \d{4} SREZ$/);
-    await expect(footer.getByRole('link')).toHaveCount(0);
+    await expect(footer.locator('small')).toHaveText(/^© \d{4} SREZ$/);
+    await expect(footer.getByRole('link', { name: 'Пользовательское соглашение' })).toHaveAttribute(
+      'href',
+      '/agreement',
+    );
     await expect(page.getByRole('heading', { name: 'У вас пока нет вишлистов' })).toBeVisible();
     await expect(page.getByRole('main').locator('a[href="/wishlists/new"]')).toHaveCount(1);
     await page.getByRole('link', { name: /Создать подборку/ }).click();

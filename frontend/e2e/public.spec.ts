@@ -172,7 +172,10 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     const brandCards = page.getByRole('link').and(page.locator('.brand-tile'));
     await expect(brandCards.first()).toHaveAttribute('href', /^\/brands\//);
     const footer = page.getByRole('contentinfo');
-    await expect(footer.getByRole('link')).toHaveCount(1);
+    await expect(footer.getByRole('link', { name: 'Пользовательское соглашение' })).toHaveAttribute(
+      'href',
+      '/agreement',
+    );
     await footer.getByRole('link', { name: 'Наверх' }).click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await page
