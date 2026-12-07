@@ -33,7 +33,7 @@ func inventoryActivationFixture(t *testing.T, expectedDatabase string) pvmFixtur
 	if database != expectedDatabase || !strings.HasPrefix(schema, "catalog_test_") {
 		t.Fatal("only the disposable sandbox schema can enable inventory in tests")
 	}
-	exec(t, f.db, "ALTER TABLE inventory_balances DROP CONSTRAINT inventory_phase_4a_no_activation")
+	exec(t, f.db, "ALTER TABLE inventory_balances DISABLE TRIGGER inventory_qa_activation_guard")
 	return f
 }
 

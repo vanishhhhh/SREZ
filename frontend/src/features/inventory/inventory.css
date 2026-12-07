@@ -93,3 +93,22 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.inventory-operation,
+.inventory-operation fieldset {
+  display: grid;
+  gap: 0.8rem;
+  min-inline-size: 0;
+}
+.inventory-operation fieldset {
+  padding: 0;
+  border: 0;
+}
+.inventory-operation label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.inventory-movement small {
+  display: block;
+  margin-top: 0.35rem;
+}

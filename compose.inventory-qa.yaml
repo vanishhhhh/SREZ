@@ -1,0 +1,31 @@
+# Use with compose.qa.yaml and a dedicated project. All synthetic data is ephemeral.
+services:
+  app:
+    environment:
+      DATABASE_URL: "postgres://srez_inventory_runtime:${POSTGRES_PASSWORD:?set a synthetic QA password}@db:5432/srez_inventory_qa?sslmode=disable"
+      SREZ_INVENTORY_ISOLATED_QA: 'true'
+      SREZ_DEMO_MODE: 'false'
+      SREZ_PAYMENTS_ENABLED: 'false'
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: 'false'
+      SREZ_ADDRESS_SUGGESTIONS_ENABLED: 'false'
+  db:
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${SREZ_INVENTORY_QA_ADMIN_PASSWORD:?set a separate ephemeral PostgreSQL admin password}"
+      SREZ_INVENTORY_RUNTIME_PASSWORD: "${POSTGRES_PASSWORD:?set a synthetic QA runtime password}"
+      POSTGRES_DB: srez_inventory_qa
+    volumes: !override
+      - ./deploy/inventory-qa-init.sh:/docker-entrypoint-initdb.d/inventory-qa.sh:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d srez_inventory_qa"]
+  seaweedfs:
+    volumes: !override
+      - ./deploy/seaweedfs-entrypoint.sh:/etc/srez/seaweedfs-entrypoint.sh:ro
+    tmpfs:
+      - /data
+  mailpit:
+    volumes: !reset []
+    environment:
+      MP_DATABASE: /tmp/srez-inventory-mailpit.db

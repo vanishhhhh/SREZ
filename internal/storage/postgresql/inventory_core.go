@@ -66,7 +66,7 @@ func (t *managementTx) ApplyInventoryCommand(ctx context.Context, actor int64, c
 	if cmd.BrandID != t.brandID {
 		return false, usecase.ErrResourceHidden
 	}
-	if active && (actor <= 0 || cmd.Action != entities.InventoryCorrect) {
+	if active && (actor <= 0 || (cmd.Action != entities.InventoryCorrect && cmd.Action != entities.InventoryReplenish)) {
 		return false, usecase.ErrForbidden
 	}
 	var demo bool

@@ -104,6 +104,28 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
 		}
 	}
+	switch os.Getenv("SREZ_INVENTORY_ISOLATED_QA") {
+	case "", "false":
+	case "true":
+		enabled, err := paymentsEnabled()
+		if err != nil {
+			return nil, err
+		}
+		reconcile, err := reconciliationEnabled(enabled)
+		if err != nil || enabled || reconcile || os.Getenv("SREZ_DEMO_MODE") == "true" ||
+			os.Getenv("SREZ_AUTH_LOCAL_HTTP") != "true" || os.Getenv("SREZ_PUBLIC_ORIGIN") != "http://localhost:5175" {
+			return nil, fmt.Errorf("inventory activation requires loopback QA with payments disabled")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		var allowed bool
+		if err := db.GetContext(ctx, &allowed, "SELECT inventory_qa_activation_allowed()"); err != nil || !allowed {
+			return nil, fmt.Errorf("inventory activation requires the dedicated QA database and role")
+		}
+		management.EnableInventoryQA()
+	default:
+		return nil, fmt.Errorf("invalid inventory QA setting")
+	}
 	return management, nil
 }
 

@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { InventoryControls } from './InventoryControls';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button, Empty, Field, Loading, LoadError, Notice } from '../../components/ui';
+import { Button, Empty, Field, Loading, LoadError } from '../../components/ui';
 import { session } from '../../lib/client';
 import { useLoad } from '../../lib/hooks';
 import './inventory.css';
@@ -14,6 +16,7 @@ type Variant = {
   on_hand: number | null;
   held: number | null;
   allocated: number | null;
+  version: number | null;
   reconciliation: 'unreconciled' | 'active';
   low_stock: boolean;
 };
@@ -24,7 +27,8 @@ const movementLabels = {
   correction: 'Корректировка',
   reservation: 'Резерв',
   release: 'Освобождение резерва',
-  allocation: 'Аллокация',
+  allocation: 'Подтверждён заказ',
+  allocation_release: 'Снято обязательство по заказу',
   shipment_handover: 'Передача отправления',
   return_receipt: 'Приёмка возврата',
 } as const;
@@ -37,6 +41,7 @@ type Movement = {
   held_delta: number;
   allocated_delta: number;
   created_at: string;
+  reason_code: string;
 };
 
 type Page<T> = { items: T[]; next_cursor: string };
@@ -66,10 +71,10 @@ function VariantIdentity({ item }: { item: Variant }) {
 
 function Quantities({ item }: { item: Variant }) {
   const quantities = [
-    ['Доступно', item.available],
-    ['В наличии', item.on_hand],
+    ['Доступно к покупке', item.available],
+    ['Физический остаток', item.on_hand],
     ['В резерве', item.held],
-    ['Аллоцировано', item.allocated],
+    ['Под заказы', item.allocated],
   ] as const;
   return (
     <dl className="inventory-quantities">
@@ -187,20 +192,35 @@ export function InventoryList({ brand }: { brand: number }) {
   );
 }
 
+const reasonLabels: Record<string, string> = {
+  physical_count: 'Физический пересчёт',
+  opening_adjustment: 'Подтверждено расхождение при сверке',
+  stock_damage: 'Порча товара',
+  supplier_receipt: 'Поставка',
+  checkout_reserved: 'Оформление заказа',
+  order_cancelled: 'Отмена заказа',
+  order_expired: 'Истёк срок резерва',
+  payment_allocated: 'Подтверждение платежа',
+};
+
 const delta = (count: number) => (count > 0 ? '+' + count : String(count));
 
 export function InventoryDetail({ brand, variant }: { brand: number; variant: string }) {
   const [params] = useSearchParams();
+  const [revision, setRevision] = useState(0);
   const path = stockPath(brand) + '/' + encodeURIComponent(variant);
   const cursor = params.get('movement_cursor') || '';
-  const item = useLoad((signal) => session.request<Variant>(path, { ...options, signal }), [path]);
+  const item = useLoad(
+    (signal) => session.request<Variant>(path, { ...options, signal }),
+    [path, revision],
+  );
   const history = useLoad(
     (signal) =>
       session.request<Page<Movement>>(path + '/movements?' + new URLSearchParams({ cursor }), {
         ...options,
         signal,
       }),
-    [path, cursor],
+    [path, cursor, revision],
   );
   return (
     <section className="workspace-inventory">
@@ -222,12 +242,12 @@ export function InventoryDetail({ brand, variant }: { brand: number; variant: st
             <StockStatus item={item.data} />
             <Quantities item={item.data} />
           </div>
-          {item.data.reconciliation === 'unreconciled' && (
-            <Notice>
-              Доступный остаток взят из каталога. Складские операции откроются после сверки и
-              подключения учёта.
-            </Notice>
-          )}
+          <InventoryControls
+            key={path}
+            path={path}
+            version={item.data.version}
+            refresh={() => setRevision((value) => value + 1)}
+          />
           <h3>История движений</h3>
           {history.loading ? (
             <Loading />
@@ -241,8 +261,11 @@ export function InventoryDetail({ brand, variant }: { brand: number; variant: st
                   <span>{new Date(movement.created_at).toLocaleString('ru-RU')}</span>
                   <span>{movement.actor_kind === 'system' ? 'Система' : 'Оператор'}</span>
                   <span>
-                    В наличии {delta(movement.on_hand_delta)}, резерв {delta(movement.held_delta)},
-                    аллокация {delta(movement.allocated_delta)}
+                    Физический остаток {delta(movement.on_hand_delta)}, в резерве{' '}
+                    {delta(movement.held_delta)}, под заказы {delta(movement.allocated_delta)}
+                    {reasonLabels[movement.reason_code] && (
+                      <small>{reasonLabels[movement.reason_code]}</small>
+                    )}
                   </span>
                 </li>
               ))}

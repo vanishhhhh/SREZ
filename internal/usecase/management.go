@@ -63,6 +63,7 @@ type ManagementRepository interface {
 type Management struct {
 	repo                  ManagementRepository
 	brandPageWriteVersion int
+	inventoryQA           bool
 }
 
 func NewManagement(repo ManagementRepository) *Management {

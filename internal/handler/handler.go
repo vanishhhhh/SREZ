@@ -121,6 +121,11 @@ func (h *Handler) managementRoutes(x *authHTTP) {
 	add("GET", "/workspace/brands/:id/inventory/variants", h.inventoryVariants)
 	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id", h.inventoryVariant)
 	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id/movements", h.inventoryMovements)
+	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id/reconciliation", h.inventoryReconciliation)
+	if h.management != nil && h.management.InventoryQAEnabled() {
+		add("POST", "/workspace/brands/:id/inventory/variants/:variant_id/reconciliation", h.approveInventory)
+		add("POST", "/workspace/brands/:id/inventory/variants/:variant_id/adjustments", h.adjustInventory)
+	}
 	h.variantRoutes(add)
 }
 
