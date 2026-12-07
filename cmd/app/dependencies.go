@@ -58,7 +58,11 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 		return application{}, err
 	}
 	orderRepo := postgresql.NewOrders(db)
-	if paymentService != nil {
+	demo, err := demoEnabled()
+	if err != nil {
+		return application{}, err
+	}
+	if paymentService != nil || demo {
 		orderRepo = postgresql.NewSandboxOrders(db)
 	}
 	orders := usecase.NewOrders(orderRepo)

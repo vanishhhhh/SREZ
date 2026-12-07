@@ -10,6 +10,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"srez/internal/catalogsearch"
+	"srez/internal/config"
 	"srez/internal/storage/postgresql"
 	"srez/internal/storage/s3"
 	"srez/migrations"
@@ -17,6 +18,10 @@ import (
 
 func openPostgres(databaseURL string) (*sqlx.DB, error) {
 	sandbox, err := paymentsEnabled()
+	if err != nil {
+		return nil, err
+	}
+	demo, err := demoEnabled()
 	if err != nil {
 		return nil, err
 	}
@@ -37,16 +42,25 @@ func openPostgres(databaseURL string) (*sqlx.DB, error) {
 
 	migrationCtx, migrationCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer migrationCancel()
-	if sandbox {
+	if sandbox || demo {
 		var database string
-		if err := db.GetContext(migrationCtx, &database, "SELECT current_database()"); err != nil || database != sandboxDatabase {
+		if err := db.GetContext(migrationCtx, &database, "SELECT current_database()"); err != nil || !allowedPaymentDatabase(database, demo) || (demo && database != "srez") {
 			db.Close()
-			return nil, fmt.Errorf("payments require the isolated %s database", sandboxDatabase)
+			return nil, fmt.Errorf("invalid database for payments or demo mode")
 		}
 	}
 	if err := migrations.Apply(migrationCtx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("не удалось применить миграции: %w", err)
+	}
+	// Validate payment settings before permanently classifying the database.
+	if _, _, err := buildPayments(db, config.Auth{Origin: os.Getenv("SREZ_PUBLIC_ORIGIN")}); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := configureDemoDatabase(migrationCtx, db, demo); err != nil {
+		db.Close()
+		return nil, err
 	}
 	return db, nil
 }

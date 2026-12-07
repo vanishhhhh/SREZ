@@ -19,6 +19,21 @@ var testShopID = regexp.MustCompile(`^[0-9]{1,24}$`)
 
 const sandboxDatabase = "srez_payments_sandbox"
 
+func demoEnabled() (bool, error) {
+	switch os.Getenv("SREZ_DEMO_MODE") {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("SREZ_DEMO_MODE must be true or false")
+	}
+}
+
+func allowedPaymentDatabase(database string, demo bool) bool {
+	return database == sandboxDatabase || (demo && database == "srez")
+}
+
 func paymentsEnabled() (bool, error) {
 	switch os.Getenv("SREZ_PAYMENTS_ENABLED") {
 	case "", "false":
@@ -36,6 +51,10 @@ func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, er
 		return nil, "", err
 	}
 	shop, key := os.Getenv("SREZ_YOOKASSA_SHOP_ID"), os.Getenv("SREZ_YOOKASSA_SECRET_KEY")
+	demo, err := demoEnabled()
+	if err != nil {
+		return nil, "", err
+	}
 	if os.Getenv("SREZ_PAYMENTS_MODE") != "test" || os.Getenv("SREZ_PAYMENT_PROVIDER") != "yookassa" ||
 		!testShopID.MatchString(shop) || !strings.HasPrefix(key, "test_") || len(key) < 16 {
 		return nil, "", fmt.Errorf("payments require YooKassa test shop configuration")
@@ -44,7 +63,8 @@ func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, er
 	if err != nil || origin.User != nil || origin.Host == "" || (origin.Path != "" && origin.Path != "/") ||
 		origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || origin.Opaque != "" ||
 		(origin.Scheme != "https" && !(origin.Scheme == "http" && (origin.Hostname() == "localhost" || origin.Hostname() == "127.0.0.1"))) ||
-		strings.EqualFold(strings.TrimSuffix(origin.Hostname(), "."), "srez.remz.biz") || strings.Contains(strings.ToLower(auth.Origin), "srez.remz.biz") {
+		(!demo && (strings.EqualFold(strings.TrimSuffix(origin.Hostname(), "."), "srez.remz.biz") || strings.Contains(strings.ToLower(auth.Origin), "srez.remz.biz"))) ||
+		(demo && (origin.String() != "https://srez.remz.biz" || auth.Origin != "https://srez.remz.biz")) {
 		return nil, "", fmt.Errorf("payments require a sandbox frontend origin")
 	}
 	operator := os.Getenv("SREZ_PAYMENT_OPERATOR_TOKEN")
@@ -54,8 +74,8 @@ func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, er
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var database string
-	if err = db.GetContext(ctx, &database, "SELECT current_database()"); err != nil || database != sandboxDatabase {
-		return nil, "", fmt.Errorf("payments require the isolated srez_payments_sandbox database")
+	if err = db.GetContext(ctx, &database, "SELECT current_database()"); err != nil || !allowedPaymentDatabase(database, demo) {
+		return nil, "", fmt.Errorf("payments require an authorized test database")
 	}
 	return payments.New(postgresql.NewPayments(db), payments.NewYooKassa(shop, key), strings.TrimSuffix(origin.String(), "/")+"/orders", shop), operator, nil
 }
