@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Modal } from '../../components/Modal';
 import { Button, Field, Loading, LoadError, Notice, useAction } from '../../components/ui';
 import { session } from '../../lib/client';
@@ -23,6 +23,59 @@ const labels = {
   correction: 'Скорректировать остаток',
 };
 
+type Pending = { key: string; operation: Operation; body: Record<string, unknown> };
+
+function readPending(key: string): Pending | null {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  const pending = JSON.parse(raw) as Pending;
+  if (
+    !Object.hasOwn(labels, pending.operation) ||
+    typeof pending.key !== 'string' ||
+    !pending.body ||
+    typeof pending.body !== 'object'
+  ) {
+    throw new Error('Проверьте журнал складских движений перед повтором.');
+  }
+  return pending;
+}
+
+async function submitInventory(path: string, storageKey: string, intended?: Pending) {
+  const send = async () => {
+    const saved = readPending(storageKey);
+    if (saved && intended) throw new Error('Сначала проверьте результат предыдущей операции.');
+    const pending = saved ?? intended;
+    if (!pending) return;
+    if (!saved) localStorage.setItem(storageKey, JSON.stringify(pending));
+    try {
+      await session.request(
+        path + (pending.operation === 'approve' ? '/reconciliation' : '/adjustments'),
+        {
+          auth: true,
+          method: 'POST',
+          headers: { 'Idempotency-Key': pending.key },
+          body: pending.body,
+        },
+      );
+    } catch (error) {
+      // A retry can fail after rights have changed, even if the original write committed.
+      if (
+        !saved &&
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        ![408, 429].includes(error.status)
+      ) {
+        localStorage.removeItem(storageKey);
+      }
+      throw error;
+    }
+    localStorage.removeItem(storageKey);
+  };
+  if (navigator.locks) await navigator.locks.request(storageKey, send);
+  else await send();
+}
+
 export function InventoryControls({
   path,
   version,
@@ -36,6 +89,17 @@ export function InventoryControls({
     (signal) => session.request<Review>(path + '/reconciliation', { auth: true, signal }),
     [path, version],
   );
+  const account = useSyncExternalStore(session.subscribe, session.snapshot).user?.id;
+  const storageKey = 'srez-stock-pending:' + account + ':' + path;
+  const recovery = useAction();
+  const [, updatePending] = useState(0);
+  let pending: Pending | null = null;
+  let storageUnavailable = false;
+  try {
+    pending = readPending(storageKey);
+  } catch {
+    storageUnavailable = true;
+  }
   const [operation, setOperation] = useState<Operation>();
   const refreshAll = () => {
     setOperation(undefined);
@@ -50,6 +114,33 @@ export function InventoryControls({
   const value = review.data;
   return (
     <>
+      {storageUnavailable && (
+        <Notice error>
+          Запись складских операций недоступна: браузер не может проверить незавершённый запрос.
+        </Notice>
+      )}
+      {pending && !operation && (
+        <div className="panel inventory-detail">
+          <Notice>
+            Результат операции «{labels[pending.operation]}» неизвестен. Повторная проверка отправит
+            те же данные и ключ.
+          </Notice>
+          {recovery.error && <Notice error>{recovery.error}</Notice>}
+          <div className="button-row">
+            <Button
+              disabled={recovery.busy}
+              onClick={() =>
+                void recovery.run(async () => {
+                  await submitInventory(path, storageKey);
+                  refreshAll();
+                })
+              }
+            >
+              Повторить предыдущую операцию
+            </Button>
+          </div>
+        </div>
+      )}
       {!value.active && (
         <div className="panel inventory-detail">
           <h3>Начальная сверка</h3>
@@ -72,7 +163,7 @@ export function InventoryControls({
             <Notice>Подготовленный баланс требует отдельной проверки перед активацией.</Notice>
           )}
           <div className="button-row">
-            {value.can_approve && (
+            {value.can_approve && !pending && !storageUnavailable && (
               <Button onClick={() => setOperation('approve')}>Начать сверку</Button>
             )}
             <Button variant="outline" onClick={refreshAll}>
@@ -87,7 +178,7 @@ export function InventoryControls({
           {value.opening_delta}
         </p>
       )}
-      {value.can_adjust && version !== null && (
+      {value.can_adjust && version !== null && !pending && !storageUnavailable && (
         <div className="button-row">
           <Button onClick={() => setOperation('replenishment')}>{labels.replenishment}</Button>
           <Button variant="outline" onClick={() => setOperation('correction')}>
@@ -98,6 +189,9 @@ export function InventoryControls({
       {operation && (
         <InventoryOperation
           path={path}
+          storageKey={storageKey}
+          pendingChanged={() => updatePending((value) => value + 1)}
+          uncertain={!!pending}
           operation={operation}
           review={value}
           version={version}
@@ -111,6 +205,9 @@ export function InventoryControls({
 
 function InventoryOperation({
   path,
+  storageKey,
+  pendingChanged,
+  uncertain,
   operation,
   review,
   version,
@@ -118,6 +215,9 @@ function InventoryOperation({
   refresh,
 }: {
   path: string;
+  storageKey: string;
+  pendingChanged: () => void;
+  uncertain: boolean;
   operation: Operation;
   review: Review;
   version: number | null;
@@ -127,7 +227,6 @@ function InventoryOperation({
   const action = useAction();
   const [quantity, setQuantity] = useState('');
   const [conflict, setConflict] = useState(false);
-  const retry = useRef<{ payload: string; key: string } | undefined>(undefined);
   const approval = operation === 'approve';
   const adding = operation === 'replenishment';
   const discrepancy = quantity === '' ? undefined : Number(quantity) - review.legacy_available;
@@ -155,28 +254,23 @@ function InventoryOperation({
                 expected_version: version,
                 reason_code: fields.get('reason'),
               };
-          const payload = JSON.stringify(body);
-          if (retry.current?.payload !== payload) {
-            retry.current = { payload, key: crypto.randomUUID() };
-          }
-          const key = retry.current.key;
           void action.run(async () => {
             try {
-              await session.request(path + (approval ? '/reconciliation' : '/adjustments'), {
-                auth: true,
-                method: 'POST',
-                headers: { 'Idempotency-Key': key },
+              await submitInventory(path, storageKey, {
+                operation,
                 body,
+                key: crypto.randomUUID(),
               });
             } catch (error) {
               if (error instanceof ApiError && error.status === 409) setConflict(true);
+              pendingChanged();
               throw error;
             }
             refresh();
           }, 'Остатки обновлены');
         }}
       >
-        <fieldset disabled={action.busy || conflict}>
+        <fieldset disabled={action.busy || conflict || uncertain}>
           <Field label={adding ? 'Количество для пополнения' : 'Физический остаток'}>
             <input
               type="number"
@@ -236,7 +330,11 @@ function InventoryOperation({
           <Notice error>{action.error}</Notice>
         ) : null}
         <div className="button-row">
-          {conflict ? (
+          {uncertain ? (
+            <Button type="button" onClick={close}>
+              Закрыть и проверить операцию
+            </Button>
+          ) : conflict ? (
             <Button type="button" onClick={refresh}>
               Обновить данные
             </Button>

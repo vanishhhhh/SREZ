@@ -93,12 +93,34 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   await adjustment.getByRole('button', { name: 'Обновить данные' }).click();
   await expect(adjustment).toHaveCount(0);
 
+  await editorPage.getByRole('button', { name: 'Пополнить остаток' }).click();
+  await adjustment.getByLabel('Количество для пополнения').fill('1');
+  await adjustment.getByLabel('Причина', { exact: true }).selectOption('supplier_receipt');
+  await editorPage.route(
+    '**' + path + '/adjustments',
+    async (route) => {
+      const committed = await route.fetch();
+      expect(committed.status()).toBe(200);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await adjustment.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await adjustment.getByRole('button', { name: 'Закрыть и проверить операцию' }).click();
+  await editorPage.reload();
+  await expect(editorPage.getByRole('button', { name: 'Пополнить остаток' })).toHaveCount(0);
+  await editorPage.getByRole('button', { name: 'Повторить предыдущую операцию' }).click();
+  await expect(editorPage.getByRole('button', { name: 'Пополнить остаток' })).toBeVisible();
+  expect(await (await request.get(path, { headers: owner.headers })).json()).toMatchObject({
+    available: 11,
+    version: 4,
+  });
   await editorPage.close();
   const supportPage = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
   await login(supportPage, support);
   await supportPage.goto(studio);
   await expect(supportPage.getByRole('heading', { name: 'История движений' })).toBeVisible();
-  await expect(supportPage.getByText('Поставка', { exact: true })).toHaveCount(2);
+  await expect(supportPage.getByText('Поставка', { exact: true })).toHaveCount(3);
   await expect(supportPage.getByRole('button', { name: 'Пополнить остаток' })).toHaveCount(0);
   await expect(supportPage.getByRole('button', { name: 'Скорректировать остаток' })).toHaveCount(0);
   expect(
@@ -106,7 +128,7 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   ).toBeLessThanOrEqual(390);
   const denied = await request.post(path + '/adjustments', {
     headers: { ...support.headers, 'Idempotency-Key': randomUUID() },
-    data: { action: 'correction', quantity: 0, expected_version: 3, reason_code: 'physical_count' },
+    data: { action: 'correction', quantity: 0, expected_version: 4, reason_code: 'physical_count' },
   });
   expect(denied.status()).toBe(403);
   await supportPage.close();
