@@ -18,7 +18,7 @@
 
 | Метод и URL                    | Доступ                  | Запрос                               | Успех / ограничения                                                                                                            |
 | ------------------------------ | ----------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| POST /auth/register            | Origin                  | email,username,display_name,password | 201 PublicUser + email_verification_required, email_delivery_status, resend_after_seconds; 409 account unavailable; без сессии |
+| POST /auth/register            | Origin                  | email,username,display_name,password,agreement_accepted,agreement_version | 201 PublicUser + email_verification_required, email_delivery_status, resend_after_seconds; 409 account unavailable; без сессии |
 | POST /auth/login               | Origin                  | identifier,password                  | 200 access_token,csrf_token + refresh-cookie; 401 неверный пароль; 403 pending только после правильного пароля                 |
 | POST /auth/verify-email        | Origin                  | token                                | 200 message; 400 invalid/expired/reused/revoked; без сессии                                                                    |
 | POST /auth/resend-verification | Origin                  | identifier                           | 202 generic message,retry; неизвестный/verified/cooldown не различаются; 429 IP                                                |
@@ -29,6 +29,8 @@
 | POST /auth/logout              | C                       | {}                                   | 204 + очистка cookie; отзыв сессии и access при следующей проверке                                                             |
 | GET /profile                   | B                       | —                                    | 200 Profile                                                                                                                    |
 | PATCH /profile                 | B                       | display_name                         | 200 Profile; avatar_url и поля идентичности запрещены                                                                          |
+
+При регистрации обязательны `agreement_accepted: true` и `agreement_version: "2026-12-07"`. Без согласия или при неверной версии сервер возвращает 400. Версия и время принятия сохраняются при создании аккаунта.
 
 JWT только в JS памяти, refresh HttpOnly. No-store; sensitive страницы no-referrer/CSP. Reset и verification — отдельные 256-bit токены, SHA-256, 30 минут, одноразовые; не JWT.
 

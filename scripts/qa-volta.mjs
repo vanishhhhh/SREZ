@@ -268,7 +268,14 @@ try {
   const email = 'qa@example.test',
     password = 'testonly';
   const login = { identifier: email, password };
-  const registration = { email, username: 'volta_qa', display_name: 'Volta QA', password };
+  const registration = {
+    email,
+    username: 'volta_qa',
+    display_name: 'Volta QA',
+    password,
+    agreement_accepted: true,
+    agreement_version: '2026-12-07',
+  };
   async function mailToken(path) {
     const pattern = new RegExp(
       origin.replaceAll('.', '\\.') + '/' + path + '#token=([A-Za-z0-9_-]{43})',

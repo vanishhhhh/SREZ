@@ -19,7 +19,7 @@ func TestPostgresHTTPPasswordRecovery(t *testing.T) {
 	ctx := context.Background()
 	tokens, _ := security.NewTokens(security.Digest("recovery HTTP jwt"), security.Digest("recovery HTTP csrf"), "srez", "api")
 	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
-	u, e := auth.Register(ctx, "http-reset@example.test", "http_reset", "Reset", "old password for HTTP reset")
+	u, e := auth.Register(ctx, "http-reset@example.test", "http_reset", "Reset", "old password for HTTP reset", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}

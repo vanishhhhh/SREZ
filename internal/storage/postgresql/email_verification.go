@@ -53,7 +53,10 @@ func reserveChallengeIP(ctx context.Context, tx *sqlx.Tx, hash []byte, p usecase
 	_, e := tx.ExecContext(ctx, `UPDATE `+table+` SET minute_started_at=$2,hour_started_at=$3,minute_count=$4,hour_count=$5 WHERE ip_hash=$1`, hash, r.Minute, r.Hour, r.M+1, r.H+1)
 	return e
 }
-func (a *Auth) RegisterUnverified(ctx context.Context, u entities.User, hash, ip []byte, p usecase.VerificationPolicy) (*entities.User, error) {
+func (a *Auth) RegisterUnverified(ctx context.Context, u entities.User, hash, ip []byte, p usecase.VerificationPolicy, version string) (*entities.User, error) {
+	if version != usecase.CurrentAgreementVersion {
+		return nil, entities.ErrInvalidValue
+	}
 	tx, e := a.db.BeginTxx(ctx, nil)
 	if e != nil {
 		return nil, e
@@ -67,7 +70,7 @@ func (a *Auth) RegisterUnverified(ctx context.Context, u entities.User, hash, ip
 		return nil, e
 	}
 	var row userRow
-	e = tx.GetContext(ctx, &row, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at,email_verification_required) VALUES($1,$2,$3,$4,$5,$5,true) RETURNING `+userColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), now)
+	e = tx.GetContext(ctx, &row, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at,email_verification_required,agreement_version,agreement_accepted_at) VALUES($1,$2,$3,$4,$5,$5,true,$6,$5) RETURNING `+userColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), now, version)
 	var pg *pq.Error
 	if errors.As(e, &pg) && pg.Code == "23505" {
 		return nil, usecase.ErrAccountExists

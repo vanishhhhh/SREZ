@@ -168,7 +168,7 @@ func TestPostgresCatalogUsesFixedQueryCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	params := dsn.Query()
-	params.Set("search_path", schema)
+	params.Set("search_path", schema+",public")
 	dsn.RawQuery = params.Encode()
 	connector, err := pq.NewConnector(dsn.String())
 	if err != nil {
@@ -184,8 +184,46 @@ func TestPostgresCatalogUsesFixedQueryCount(t *testing.T) {
 		if err != nil || page.Total != 2 {
 			t.Fatalf("page: %#v %v", page, err)
 		}
-		if got := queries.Load(); got != 3 {
-			t.Fatalf("limit=%d: got %d queries, want 3", limit, got)
+		if got := queries.Load(); got != 4 {
+			t.Fatalf("limit=%d: got %d queries, want 4", limit, got)
 		}
+	}
+}
+
+func TestPostgresFullTextSearch(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	seed(t, db)
+	repo := postgresql.NewProducts(db)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		q    string
+		want int64
+	}{
+		{"футболка", 1}, {"ФУТБОЛК", 1}, {"hoodie", 1}, {"студия", 1}, {"Срез футболка", 1}, {"линия hoodie", 1}, {"хлопковаая", 1}, {"футболко", 1}, {"xyz' OR true --", 0},
+	} {
+		page, err := repo.BrowsePublic(ctx, usecase.ProductQuery{Search: tc.q})
+		if err != nil || page.Total != tc.want {
+			t.Errorf("%q: page=%#v err=%v", tc.q, page, err)
+		}
+	}
+	// The strongest matches in different fields should rank above weaker ones,
+	// regardless of id, even though no single field contains the entire query.
+	exec(t, db, `UPDATE brands SET name=CASE WHEN id=(SELECT brand_id FROM products WHERE category='tshirt' LIMIT 1) THEN 'Срез прочее' ELSE 'Срез' END`)
+	exec(t, db, `UPDATE products SET name=CASE WHEN category='tshirt' THEN 'Футболка прочее' ELSE 'Футболка' END, description='Материал'`)
+	ranked, err := repo.BrowsePublic(ctx, usecase.ProductQuery{Search: "срез футболка"})
+	if err != nil || ranked.Total != 2 || ranked.Items[0].Product.Category() != "hoodie" {
+		t.Fatalf("cross-field ranking: %#v, %v", ranked, err)
+	}
+	// Isolate category matching from the product name and description.
+	exec(t, db, `UPDATE products SET name='База', description='Материал'`)
+	categoryPage, err := repo.BrowsePublic(ctx, usecase.ProductQuery{Search: "футболко"})
+	if err != nil || categoryPage.Total != 1 {
+		t.Fatalf("category typo: %#v, %v", categoryPage, err)
+	}
+	exec(t, db, `UPDATE products SET status='hidden' WHERE category='tshirt'`)
+	page, err := repo.BrowsePublic(ctx, usecase.ProductQuery{Search: "футболка"})
+	if err != nil || page.Total != 0 {
+		t.Fatalf("hidden product exposed: %#v, %v", page, err)
 	}
 }

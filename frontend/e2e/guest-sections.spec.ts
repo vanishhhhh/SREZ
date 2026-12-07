@@ -148,6 +148,7 @@ test('registration keeps the studio destination through the email confirmation p
   await page.getByLabel('Имя пользователя', { exact: true }).fill('member');
   await page.getByLabel('Email', { exact: true }).fill('member@example.com');
   await page.getByLabel('Пароль', { exact: true }).fill('test password 123');
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Проверьте почту.' })).toBeVisible();
   await page.getByRole('link', { name: 'Перейти ко входу' }).click();
@@ -194,7 +195,15 @@ test('public wishlist is still available to guests', async ({ page, context }) =
   const token = 'a'.repeat(43);
   await page.route('**/api/wishlists/shared/' + token, (route) =>
     route.fulfill({
-      json: { title: 'Публичная подборка', description: '', updated_at: timestamp, items: [] },
+      json: {
+        title: 'Публичная подборка',
+        description: '',
+        owner_name: 'Публичное имя',
+        updated_at: timestamp,
+        is_owner: false,
+        item_count: 0,
+        items: [],
+      },
     }),
   );
   await page.goto('/w/' + token);

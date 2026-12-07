@@ -29,8 +29,11 @@ test('wishlists: create, add selected variants and catalog products, reorder, sh
     await login(page, user);
     await page.goto('/wishlists');
     const footer = page.getByRole('contentinfo');
-    await expect(footer).toHaveText(/^© \d{4} SREZ$/);
-    await expect(footer.getByRole('link')).toHaveCount(0);
+    await expect(footer.locator('small')).toHaveText(/^© \d{4} SREZ$/);
+    await expect(footer.getByRole('link', { name: 'Пользовательское соглашение' })).toHaveAttribute(
+      'href',
+      '/agreement',
+    );
     await expect(page.getByRole('heading', { name: 'У вас пока нет вишлистов' })).toBeVisible();
     await expect(page.getByRole('main').locator('a[href="/wishlists/new"]')).toHaveCount(1);
     await page.getByRole('link', { name: /Создать подборку/ }).click();
@@ -131,6 +134,34 @@ test('wishlists: create, add selected variants and catalog products, reorder, sh
     await visitor.setViewportSize({ width: 390, height: 844 });
     await noOverflow(visitor);
     await visitor.screenshot({ path: 'docs/previews/mvp-wishlist-mobile.png', fullPage: true });
+    await expect(visitor.getByText('MVP wish / ВИШЛИСТ')).toBeVisible();
+    await guest.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: qaOrigin });
+    await visitor.getByRole('button', { name: /Копировать ссылку/ }).click();
+    expect((await visitor.evaluate(() => navigator.clipboard.readText())) === old).toBe(true);
+    const giver = await account(api, 'giver');
+    await visitor.getByRole('link', { name: 'Войти, чтобы забронировать' }).first().click();
+    await visitor.getByLabel('Email или имя пользователя', { exact: true }).fill(giver.username);
+    await visitor.getByLabel('Пароль', { exact: true }).fill(giver.password);
+    await visitor.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect.poll(async () => visitor.url() === old).toBe(true);
+    const gift = visitor.locator('.product-tile').first();
+    await expect(gift.getByRole('link')).toHaveAttribute(
+      'href',
+      '/products/' + data.products[1].id,
+    );
+    await gift.getByRole('button', { name: /^Забронировать подарок/ }).click();
+    await expect(gift.getByRole('status')).toHaveText('Ваша бронь');
+    const ownerView = await page.context().newPage();
+    try {
+      await ownerView.goto(old);
+      await expect(ownerView.locator('.product-tile')).toHaveCount(2);
+      await expect(ownerView.locator('[data-reservation]')).toHaveCount(0);
+    } finally {
+      await ownerView.close();
+    }
+    await gift.getByRole('button', { name: /^Отменить мою бронь/ }).click();
+    await expect(gift.getByRole('status')).toHaveText('Свободен');
+
     await page.getByRole('button', { name: 'Закрыть доступ', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Закрыть публичный доступ?' })
@@ -213,7 +244,15 @@ test('wishlists security: owner scoping, mass assignment, hidden catalog and inv
     const token = value.share_path.split('/').at(-1);
     const publicPath = '/api/wishlists/shared/' + token;
     const payload = await (await api.get(publicPath)).json();
-    expect(Object.keys(payload).sort()).toEqual(['description', 'items', 'title', 'updated_at']);
+    expect(Object.keys(payload).sort()).toEqual([
+      'description',
+      'is_owner',
+      'item_count',
+      'items',
+      'owner_name',
+      'title',
+      'updated_at',
+    ]);
     expect(payload.items.length).toBe(1);
     expect(
       (
