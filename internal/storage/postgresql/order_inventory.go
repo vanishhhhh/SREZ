@@ -32,6 +32,10 @@ type orderInventoryItem struct {
 // Checkout and existing-order callers hold the catalog locks before entering
 // this helper. The parent order also serializes all mutations of its holds.
 func applyOrderInventory(ctx context.Context, tx *sqlx.Tx, item orderInventoryItem, action entities.InventoryAction, reason string) (bool, error) {
+	return applyOrderInventoryMovement(ctx, tx, item, action, reason, 0)
+}
+
+func applyOrderInventoryMovement(ctx context.Context, tx *sqlx.Tx, item orderInventoryItem, action entities.InventoryAction, reason string, actor int64) (bool, error) {
 	var before entities.InventoryBalance
 	err := tx.GetContext(ctx, &before, `
  SELECT on_hand,held,allocated,version FROM inventory_balances
@@ -52,6 +56,9 @@ func applyOrderInventory(ctx context.Context, tx *sqlx.Tx, item orderInventoryIt
 		BrandID: item.BrandID, VariantID: item.VariantID, OrderItemID: item.ID,
 		Quantity: item.Quantity, ExpectedVersion: before.Version, Action: action, Reason: reason,
 		SourceKey: fmt.Sprintf("%x-%x-%x-%x-%x", key[:4], key[4:6], key[6:8], key[8:10], key[10:16]),
+	}
+	if action == entities.InventoryRestock {
+		cmd.OrderItemID = 0
 	}
 	if action == entities.InventoryReserve {
 		var allowed bool
@@ -87,7 +94,7 @@ func applyOrderInventory(ctx context.Context, tx *sqlx.Tx, item orderInventoryIt
 	if err != nil {
 		return false, err
 	}
-	if err = adapter.appendInventoryMovement(ctx, cmd, ids, before, after, 0, evidence); err != nil {
+	if err = adapter.appendInventoryMovement(ctx, cmd, ids, before, after, actor, evidence); err != nil {
 		return false, err
 	}
 	return true, nil

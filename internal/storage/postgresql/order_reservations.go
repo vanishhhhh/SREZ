@@ -12,11 +12,15 @@ import (
 )
 
 func lockOrderCatalog(ctx context.Context, tx *sqlx.Tx, uid, id int64) error {
+	return lockOrderCatalogScope(ctx, tx, uid, id, 0)
+}
+
+func lockOrderCatalogScope(ctx context.Context, tx *sqlx.Tx, uid, id, brandID int64) error {
 	var refs []struct {
 		BrandID   int64 `db:"brand_id"`
 		ProductID int64 `db:"product_id"`
 	}
-	if err := tx.SelectContext(ctx, &refs, `SELECT DISTINCT i.brand_id,i.product_id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.id=$1 AND ($2::bigint=0 OR o.user_id=$2)`, id, uid); err != nil {
+	if err := tx.SelectContext(ctx, &refs, `SELECT DISTINCT i.brand_id,i.product_id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.id=$1 AND ($2::bigint=0 OR o.user_id=$2) AND ($3::bigint=0 OR i.brand_id=$3)`, id, uid, brandID); err != nil {
 		return err
 	}
 	if len(refs) == 0 {

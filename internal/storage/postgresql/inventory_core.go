@@ -117,7 +117,9 @@ func (t *managementTx) ApplyInventoryCommand(ctx context.Context, actor int64, c
 
 	var legacy bool
 	if err = t.tx.GetContext(ctx, &legacy, `
- SELECT EXISTS(SELECT 1 FROM order_reservations WHERE product_variant_id=$1 AND released_at IS NULL)`, cmd.VariantID); err != nil {
+ SELECT EXISTS(SELECT 1 FROM order_reservations r WHERE r.product_variant_id=$1 AND r.released_at IS NULL
+ AND NOT EXISTS (SELECT 1 FROM legacy_fulfillment_resolutions resolution
+ WHERE resolution.order_id=r.order_id AND resolution.variant_id=r.product_variant_id AND r.consumed_at IS NOT NULL))`, cmd.VariantID); err != nil {
 		return false, err
 	}
 	if legacy {

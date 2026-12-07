@@ -35,7 +35,9 @@ func (t *managementTx) InventoryReconciliation(ctx context.Context, variant int6
  CROSS JOIN LATERAL (
      SELECT COALESCE(SUM(quantity) FILTER (WHERE consumed_at IS NULL),0)::bigint AS held,
             COALESCE(SUM(quantity) FILTER (WHERE consumed_at IS NOT NULL),0)::bigint AS committed
-     FROM order_reservations WHERE product_variant_id=v.id AND released_at IS NULL
+     FROM order_reservations r WHERE r.product_variant_id=v.id AND r.released_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM legacy_fulfillment_resolutions resolution
+           WHERE resolution.order_id=r.order_id AND resolution.variant_id=r.product_variant_id AND r.consumed_at IS NOT NULL)
  ) legacy
  LEFT JOIN LATERAL (
      SELECT on_hand_delta-legacy_available AS delta FROM inventory_movements
