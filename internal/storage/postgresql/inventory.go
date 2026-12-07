@@ -41,7 +41,10 @@ func (t *managementTx) ListInventoryMovements(ctx context.Context, variant, afte
 	err := t.tx.SelectContext(ctx, &rows, `
  SELECT id,kind,on_hand_delta,held_delta,allocated_delta,reason_code,created_at,
         CASE WHEN actor_user_id IS NULL THEN 'system' ELSE 'operator' END AS actor_kind
- FROM inventory_movements WHERE brand_id=$1 AND variant_id=$2 AND ($3::bigint=0 OR id<$3)
+ FROM inventory_movements AS movement
+ WHERE brand_id=$1 AND variant_id=$2 AND ($3::bigint=0 OR id<$3)
+ AND (command IS NULL OR EXISTS (SELECT 1 FROM inventory_balances AS balance
+     WHERE balance.brand_id=movement.brand_id AND balance.variant_id=movement.variant_id AND balance.activated_at IS NOT NULL))
  ORDER BY id DESC LIMIT $4`, t.brandID, variant, after, limit)
 	return rows, err
 }
