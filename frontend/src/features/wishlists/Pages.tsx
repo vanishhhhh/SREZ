@@ -17,12 +17,15 @@ import {
   useToast,
 } from '../../components/ui';
 import { Modal } from '../../components/Modal';
+import { ServerUnavailable } from '../../components/ServerUnavailable';
+import { session } from '../../lib/client';
+import { money } from '../../lib/format';
 import { useClearUnsavedChanges, useUnsavedChanges } from '../../components/UnsavedChanges';
 import { api } from '../../lib/api';
 import { ApiError } from '../../lib/http';
 import { useLoad } from '../../lib/hooks';
 import { wishlistAPI, wishlistLimits } from './api';
-import type { Wishlist, WishlistItem, WishlistSummary } from './api';
+import type { SharedWishlistItem, Wishlist, WishlistItem, WishlistSummary } from './api';
 
 export function WishlistCard({ list, index }: { list: WishlistSummary; index: number }) {
   return (
@@ -199,7 +202,7 @@ export function WishlistPage() {
           <h2>{list.share_path ? 'Подборка открыта по ссылке' : 'Личное пространство'}</h2>
           <p className="muted">
             {list.share_path
-              ? 'Ссылка позволяет смотреть опубликованные товары без входа. Редактировать список можешь только ты.'
+              ? 'По ссылке видны твоё имя из профиля и опубликованные товары. Редактировать список можешь только ты.'
               : 'Без публичной ссылки список доступен только твоему аккаунту.'}
           </p>
           {list.share_path ? (
@@ -367,7 +370,7 @@ export function WishlistPage() {
         {confirm === 'delete'
           ? 'Список и его элементы будут удалены. Товары, избранное и заказы сохранятся.'
           : confirm === 'rotate' || confirm === 'revoke'
-            ? 'Прежняя публичная ссылка перестанет открывать эту подборку.'
+            ? 'Прежняя ссылка перестанет работать. Все брони подарков по ней будут сняты.'
             : 'Товар останется в каталоге и других подборках.'}
       </Confirm>
       {variant && (
@@ -467,7 +470,7 @@ function ShareLink({ path }: { path: string }) {
             } catch {
               ref.current?.focus();
               ref.current?.select();
-              toast('Ссылка выделена — скопируйте её сочетанием Ctrl+C.');
+              toast('Ссылка выделена. Скопируйте её вручную.');
             }
           })()
         }
@@ -543,7 +546,31 @@ function VariantPicker({
 }
 export function SharedWishlistPage() {
   const { token = '' } = useParams();
-  const feed = useLoad((signal) => wishlistAPI.shared(token, signal), [token]);
+  const auth = useAuth();
+  if (auth.status === 'checking') return <Loading />;
+  if (auth.status === 'unavailable')
+    return (
+      <ServerUnavailable
+        error={auth.error}
+        status={auth.errorStatus}
+        onRetry={() => void session.restore()}
+      />
+    );
+
+  const authenticated = auth.status === 'authenticated';
+  return (
+    <SharedWishlistView
+      key={JSON.stringify([token, auth.status, auth.user?.id])}
+      token={token}
+      authenticated={authenticated}
+    />
+  );
+}
+function SharedWishlistView({ token, authenticated }: { token: string; authenticated: boolean }) {
+  const feed = useLoad(
+    (signal) => wishlistAPI.shared(token, authenticated, signal),
+    [token, authenticated],
+  );
   const reload = feed.reload;
   useEffect(() => {
     const refresh = () => {
@@ -577,36 +604,47 @@ export function SharedWishlistPage() {
       </div>
     );
   const list = feed.data;
+  const path = '/w/' + encodeURIComponent(token);
+  const form = new Intl.PluralRules('ru').select(list.item_count);
+  const count = form === 'one' ? 'желание' : form === 'few' ? 'желания' : 'желаний';
   return (
     <div className="container page shared-wishlist">
-      <section className="shared-wishlist__hero">
+      <header className="shared-wishlist__hero">
         <div>
+          <p className="mono shared-wishlist__owner">{list.owner_name} / ВИШЛИСТ</p>
           <h1>{list.title}</h1>
           {list.description && <p className="shared-wishlist__description">{list.description}</p>}
-          <span className="mono">{list.items.length} ВЕЩЕЙ / ПУБЛИЧНАЯ ПОДБОРКА</span>
         </div>
-        {!!list.items.length && (
-          <div className="shared-wishlist__covers" aria-hidden="true">
-            {list.items.slice(0, 3).map((item) => (
-              <Media key={item.id} src={item.product?.preview_image_url} alt="" />
-            ))}
-          </div>
-        )}
-      </section>
+        <div className="shared-wishlist__share">
+          <p className="shared-wishlist__count">
+            <strong>{list.item_count}</strong> {count}
+          </p>
+          <ShareLink path={path} />
+        </div>
+      </header>
       {list.items.length ? (
-        <div className="product-grid">
-          {list.items.map((item) => (
-            <div key={item.id}>
-              <ProductTile product={item.product!} />
-              {item.variant && (
-                <p className="shared-variant">
-                  Выбор в подборке: {item.variant.color} / {item.variant.size}
-                  {item.variant.stock === 0 ? ' · сейчас закончился' : ''}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+        <section className="shared-wishlist__gifts" aria-label="Подарки">
+          {!list.is_owner && (
+            <p className="shared-wishlist__explanation">
+              Отметьте подарок, который хотите подарить. Бронь не оформляет заказ и не удерживает
+              товар в магазине.
+            </p>
+          )}
+          <ul className="shared-wishlist__grid">
+            {list.items.map((item, index) => (
+              <li key={item.id}>
+                <SharedGiftCard
+                  item={item}
+                  path={path}
+                  token={token}
+                  authenticated={authenticated}
+                  reload={reload}
+                  eager={index < 3}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <Empty title="Подборка ещё собирается">
           Опубликованные вещи появятся здесь, когда владелец добавит их в список.
@@ -618,5 +656,103 @@ export function SharedWishlistPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+function SharedGiftCard({
+  item,
+  path,
+  token,
+  authenticated,
+  reload,
+  eager,
+}: {
+  item: SharedWishlistItem;
+  path: string;
+  token: string;
+  authenticated: boolean;
+  reload: () => Promise<void>;
+  eager: boolean;
+}) {
+  const { product, reservation } = item;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(false);
+  const mine = reservation === 'mine';
+  const action = mine ? 'Отменить мою бронь' : 'Забронировать подарок';
+  async function change() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await wishlistAPI.setReservation(token, item, !mine);
+      await reload();
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+        await reload();
+        setError(
+          err.code === 'gift already reserved'
+            ? 'Другой участник уже забронировал этот подарок.'
+            : 'Список изменился. Проверьте статус подарка.',
+        );
+      } else {
+        setError('Не удалось обновить бронь. Попробуйте ещё раз.');
+      }
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="product-tile shared-wishlist__card">
+      <Media
+        src={product.preview_image_url}
+        alt=""
+        eager={eager}
+        className="shared-wishlist__media"
+      />
+      <header className="shared-wishlist__card-title">
+        <p className="mono">{product.brand_name}</p>
+        <h3>
+          <Link to={'/products/' + product.id}>
+            {product.name} <Icon name="diagonal" size={16} />
+          </Link>
+        </h3>
+      </header>
+      <div className="shared-wishlist__card-details">
+        <strong>{money(product.price_kopecks)}</strong>
+        {item.variant && (
+          <p>
+            {item.variant.color} / {item.variant.size}
+            {item.variant.stock === 0 ? ' · нет в наличии' : ''}
+          </p>
+        )}
+        {!item.variant && !product.is_available && <p>Нет в наличии</p>}
+      </div>
+      {reservation && (
+        <footer className="shared-wishlist__card-actions">
+          <p className="shared-wishlist__status mono" data-reservation={reservation} role="status">
+            {mine ? 'Ваша бронь' : reservation === 'reserved' ? 'Уже забронирован' : 'Свободен'}
+          </p>
+          {reservation !== 'reserved' &&
+            (authenticated ? (
+              <Button
+                variant={mine ? 'outline' : 'solid'}
+                loading={busy}
+                onClick={() => void change()}
+                aria-label={action + ': ' + product.name}
+              >
+                {action}
+              </Button>
+            ) : (
+              <Link className="button button--outline" to="/login" state={{ from: path }}>
+                Войти, чтобы забронировать
+              </Link>
+            ))}
+          <Notice error>{error}</Notice>
+        </footer>
+      )}
+    </article>
   );
 }

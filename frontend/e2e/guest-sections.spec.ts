@@ -194,7 +194,15 @@ test('public wishlist is still available to guests', async ({ page, context }) =
   const token = 'a'.repeat(43);
   await page.route('**/api/wishlists/shared/' + token, (route) =>
     route.fulfill({
-      json: { title: 'Публичная подборка', description: '', updated_at: timestamp, items: [] },
+      json: {
+        title: 'Публичная подборка',
+        description: '',
+        owner_name: 'Публичное имя',
+        updated_at: timestamp,
+        is_owner: false,
+        item_count: 0,
+        items: [],
+      },
     }),
   );
   await page.goto('/w/' + token);

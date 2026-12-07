@@ -164,7 +164,9 @@ func (h *Handler) mediaRoutes(x *authHTTP) {
 }
 
 func (h *Handler) wishlistRoutes(x *authHTTP) {
-	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, h.sharedWishlist)
+	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, x.optionalBearer, h.sharedWishlist)
+	h.router.PUT("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
+	h.router.DELETE("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
 	routes := h.router.Group("/", x.bearer, h.wishlistsReady)
 	routes.GET("/wishlists", h.listWishlists)
 	routes.POST("/wishlists", h.createWishlist)
