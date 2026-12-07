@@ -180,10 +180,10 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                     onChange={(event) => setAgreementAccepted(event.target.checked)}
                   />
                   <label htmlFor="agreement-accepted">
-                    Я принимаю пользовательское соглашение (обязательно).
+                    Я принимаю пользовательское соглашение.
                   </label>{' '}
                   <Link to="/agreement" target="_blank" rel="noopener noreferrer">
-                    Прочитать соглашение (откроется в новой вкладке)
+                    Прочитать соглашение
                   </Link>
                 </div>
               )}
