@@ -1,13 +1,20 @@
 package postgresql_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
+
+	"srez/internal/entities"
 	"srez/internal/payments"
 	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
@@ -27,6 +34,15 @@ func TestPostgresSandboxPaymentLifecycle(t *testing.T) {
 	if _, err = repository.Begin(ctx, f.owner+5000, order.ID(), strings.Repeat("z", 32), "return"); !errors.Is(err, payments.ErrNotFound) {
 		t.Fatal("foreign order exposed", err)
 	}
+
+	// The permanent demo flag must still surface when sandbox payment is off.
+	exec(t, f.db, `UPDATE orders SET payment_sandbox=false WHERE id=$1`, order.ID())
+	demoOrders, _, err := f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 10})
+	pvmCheck(t, err)
+	if len(demoOrders) != 1 || !demoOrders[0].Sandbox {
+		t.Fatal("demo order must remain marked after sandbox payment is disabled")
+	}
+	exec(t, f.db, `UPDATE orders SET payment_sandbox=true WHERE id=$1`, order.ID())
 
 	var wg sync.WaitGroup
 	const attempts = 8
@@ -66,8 +82,52 @@ func TestPostgresSandboxPaymentLifecycle(t *testing.T) {
 	if a.ID == next.ID {
 		t.Fatal("canceled payment cannot be retried")
 	}
+	// The provider reports a success after the local deadline, while the hold is intact.
+	exec(t, f.db, `UPDATE orders SET created_at=created_at-interval '16 minutes',
+		cancel_before=cancel_before-interval '16 minutes' WHERE id=$1`, order.ID())
+	exec(t, f.db, `UPDATE payment_attempts SET created_at=created_at-interval '2 minutes' WHERE order_id=$1`, order.ID())
+	next, err = repository.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
 	event = payments.ProviderPayment{ID: "test-pay-success", Amount: next.Amount, Status: "succeeded"}
 	pvmCheck(t, repository.Apply(ctx, next, event))
+	uncertain, err := repository.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if uncertain.Status != "manual_review" || uncertain.ProviderID != event.ID {
+		t.Fatal("capture without timestamp must await provider evidence")
+	}
+	event.CapturedAt = next.Created.Add(time.Second)
+	exec(t, f.db, `UPDATE payment_attempts SET next_check_at=clock_timestamp() WHERE id=$1`, next.ID)
+	oldClaims, err := repository.Due(ctx)
+	pvmCheck(t, err)
+	if len(oldClaims) != 1 {
+		t.Fatal("expected first claim")
+	}
+	competing, err := repository.Due(ctx)
+	pvmCheck(t, err)
+	if len(competing) != 0 {
+		t.Fatal("worker should not acquire a live lease")
+	}
+	requestObservation, err := repository.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	pvmCheck(t, repository.Apply(ctx, requestObservation, event))
+	stillManual, err := repository.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if stillManual.Status != "manual_review" || stillManual.Claim != oldClaims[0].Claim {
+		t.Fatal("request altered an active claim")
+	}
+	exec(t, f.db, `UPDATE payment_attempts SET lease_until=clock_timestamp() WHERE id=$1`, next.ID)
+	newClaims, err := repository.Due(ctx)
+	pvmCheck(t, err)
+	if len(newClaims) != 1 || newClaims[0].Claim <= oldClaims[0].Claim {
+		t.Fatal("expired claim must be replaced")
+	}
+	pvmCheck(t, repository.Apply(ctx, oldClaims[0], event))
+	uncertain, err = repository.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if uncertain.Status != "manual_review" {
+		t.Fatal("stale worker persisted a result")
+	}
+	pvmCheck(t, repository.Apply(ctx, newClaims[0], event))
 	pvmCheck(t, repository.Apply(ctx, next, event))
 	paid, err := orders.Get(ctx, f.owner, order.ID())
 	pvmCheck(t, err)
@@ -155,7 +215,7 @@ func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
-	event := payments.ProviderPayment{ID: "late-paid", Amount: a.Amount, Status: "succeeded"}
+	event := payments.ProviderPayment{ID: "late-paid", CapturedAt: a.Created, Amount: a.Amount, Status: "succeeded"}
 	pvmCheck(t, repository.Apply(ctx, a, event))
 	pvmCheck(t, repository.Apply(ctx, a, event))
 	saved, err := orders.Get(ctx, f.owner, order.ID())
@@ -174,4 +234,270 @@ func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
 		t.Fatal(projected)
 	}
 
+	old := refunds[0]
+	pvmCheck(t, repository.ApplyRefund(ctx, old, payments.ProviderRefund{ID: "refund-late", PaymentID: event.ID, Amount: old.Amount, Status: "pending"}))
+	exec(t, f.db, `UPDATE payment_refunds SET next_check_at=clock_timestamp() WHERE id=$1`, old.ID)
+	claimed, err := repository.DueRefunds(ctx)
+	pvmCheck(t, err)
+	if len(claimed) != 1 {
+		t.Fatal("expected pending refund claim")
+	}
+	requestRefund := claimed[0]
+	requestRefund.Leased = false
+	pvmCheck(t, repository.ApplyRefund(ctx, requestRefund, payments.ProviderRefund{ID: "refund-late", PaymentID: event.ID, Amount: old.Amount, Status: "succeeded"}))
+	requestView, err := repository.View(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if requestView.Refunded != 0 || !requestView.RefundPending {
+		t.Fatal("request settled a worker-owned refund", requestView)
+	}
+	pvmCheck(t, repository.QueueNotification(ctx, "refund-late", true))
+	competing, err := repository.DueRefunds(ctx)
+	pvmCheck(t, err)
+	if len(competing) != 0 {
+		t.Fatal("webhook invalidated the active refund lease")
+	}
+	exec(t, f.db, `UPDATE payment_refunds SET lease_until=clock_timestamp(),next_check_at=clock_timestamp() WHERE id=$1`, old.ID)
+	reclaimed, err := repository.DueRefunds(ctx)
+	pvmCheck(t, err)
+	if len(reclaimed) != 1 || reclaimed[0].Claim <= claimed[0].Claim {
+		t.Fatal("expected new claim after interruption")
+	}
+	settled := payments.ProviderRefund{ID: "refund-late", PaymentID: event.ID, Amount: old.Amount, Status: "succeeded"}
+	pvmCheck(t, repository.ApplyRefund(ctx, claimed[0], settled))
+	view, err := repository.View(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if view.Refunded != 0 || !view.RefundPending {
+		t.Fatal("stale claim changed refund", view)
+	}
+	pvmCheck(t, repository.ApplyRefund(ctx, reclaimed[0], settled))
+	view, err = repository.View(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if view.Refunded != old.Amount || view.RefundPending {
+		t.Fatal("current claim did not settle refund", view)
+	}
+
+}
+
+func TestPostgresPaymentRacesReservationRelease(t *testing.T) {
+	for _, expiry := range []bool{false, true} {
+		for _, paymentFirst := range []bool{false, true} {
+			t.Run(fmt.Sprintf("expiry_%t_payment_first_%t", expiry, paymentFirst), func(t *testing.T) {
+				f := newPVMFixture(t, true)
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				orderStore := postgresql.NewSandboxOrders(f.db)
+				orders := usecase.NewOrders(orderStore)
+				buyer := usecase.NewShopping(postgresql.NewShopping(f.db))
+				repository := postgresql.NewPayments(f.db)
+				_, err := buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
+				pvmCheck(t, err)
+				order, err := orders.Checkout(ctx, f.owner)
+				pvmCheck(t, err)
+				a, err := repository.Begin(ctx, f.owner, order.ID(), strings.Repeat("c", 32), "return")
+				pvmCheck(t, err)
+				var heldStock int
+				pvmCheck(t, f.db.GetContext(ctx, &heldStock, "SELECT stock FROM product_variants WHERE id=$1", f.variant))
+				event := payments.ProviderPayment{ID: "race-payment", CapturedAt: a.Created, Amount: a.Amount, Status: "succeeded"}
+				paymentDone, releaseDone := make(chan error, 1), make(chan error, 1)
+				pay := func() { paymentDone <- repository.Apply(ctx, a, event) }
+				release := func(entered chan<- struct{}, proceed <-chan struct{}) {
+					_, err := orderStore.WithinOrder(ctx, f.owner, order.ID(), func(o *entities.Order) error {
+						if entered != nil {
+							close(entered)
+							select {
+							case <-proceed:
+							case <-ctx.Done():
+								return ctx.Err()
+							}
+						}
+						if o.Status() == "paid" {
+							return nil
+						}
+						if expiry {
+							return o.Expire(o.CancelBefore())
+						}
+						return o.Cancel(a.Created)
+					})
+					releaseDone <- err
+				}
+				if paymentFirst {
+					// Hold only the attempt row. The payment must acquire the order
+					// row before it can wait on this barrier.
+					barrier, err := f.db.BeginTxx(ctx, nil)
+					pvmCheck(t, err)
+					defer barrier.Rollback()
+					var id string
+					pvmCheck(t, barrier.GetContext(ctx, &id, "SELECT id FROM payment_attempts WHERE id=$1 FOR UPDATE", a.ID))
+					go pay()
+					for {
+						probe, err := f.db.BeginTxx(ctx, nil)
+						pvmCheck(t, err)
+						var id int64
+						err = probe.GetContext(ctx, &id, "SELECT id FROM orders WHERE id=$1 FOR UPDATE NOWAIT", order.ID())
+						_ = probe.Rollback()
+						var lock *pq.Error
+						if errors.As(err, &lock) && lock.Code == "55P03" {
+							break
+						}
+						pvmCheck(t, err)
+						time.Sleep(5 * time.Millisecond)
+					}
+					go release(nil, nil)
+					pvmCheck(t, barrier.Commit())
+				} else {
+					entered, proceed := make(chan struct{}), make(chan struct{})
+					go release(entered, proceed)
+					select {
+					case <-entered:
+					case err := <-releaseDone:
+						t.Fatal(err)
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					}
+					go pay()
+					close(proceed)
+				}
+				pvmCheck(t, <-paymentDone)
+				pvmCheck(t, <-releaseDone)
+				final, err := orders.Get(ctx, f.owner, order.ID())
+				pvmCheck(t, err)
+				current, err := repository.Current(ctx, f.owner, order.ID())
+				pvmCheck(t, err)
+				var stock, reserved, refunds, transitions int
+				pvmCheck(t, f.db.GetContext(ctx, &stock, "SELECT stock FROM product_variants WHERE id=$1", f.variant))
+				pvmCheck(t, f.db.GetContext(ctx, &refunds, "SELECT count(*) FROM payment_refunds WHERE payment_id=$1", a.ID))
+				pvmCheck(t, f.db.GetContext(ctx, &transitions, "SELECT count(*) FROM payment_operations WHERE payment_id=$1 AND operation=$2", a.ID, current.Status))
+				if paymentFirst {
+					pvmCheck(t, f.db.GetContext(ctx, &reserved, "SELECT count(*) FROM order_reservations WHERE order_id=$1 AND consumed_at IS NOT NULL AND released_at IS NULL", order.ID()))
+					if final.Status() != "paid" || current.Status != "succeeded" || stock != heldStock || reserved != 1 || refunds != 0 || transitions != 1 {
+						t.Fatalf("unexpected paid outcome: %s %s stock=%d reserved=%d refunds=%d transitions=%d", final.Status(), current.Status, stock, reserved, refunds, transitions)
+					}
+				} else {
+					pvmCheck(t, f.db.GetContext(ctx, &reserved, "SELECT count(*) FROM order_reservations WHERE order_id=$1 AND released_at IS NOT NULL AND consumed_at IS NULL", order.ID()))
+					status := "cancelled"
+					if expiry {
+						status = "expired"
+					}
+					if final.Status() != status || current.Status != "late_succeeded" || stock != heldStock+1 || reserved != 1 || refunds != 1 || transitions != 1 {
+						t.Fatalf("unexpected release outcome: %s %s stock=%d reserved=%d refunds=%d transitions=%d", final.Status(), current.Status, stock, reserved, refunds, transitions)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestPostgresPaymentRecoveryAudit(t *testing.T) {
+	if os.Getenv("TEST_DISPOSABLE_PAYMENT_ROLES") != "1" {
+		t.Skip("requires a disposable PostgreSQL cluster for role provisioning")
+	}
+	f := newPVMFixture(t, true)
+	ctx := t.Context()
+	admin := postgresql.NewPayments(f.db)
+	buyer := usecase.NewShopping(postgresql.NewShopping(f.db))
+	orders := usecase.NewOrders(postgresql.NewSandboxOrders(f.db))
+	_, err := buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
+	pvmCheck(t, err)
+	order, err := orders.Checkout(ctx, f.owner)
+	pvmCheck(t, err)
+	a, err := admin.Begin(ctx, f.owner, order.ID(), strings.Repeat("d", 32), "return")
+	pvmCheck(t, err)
+	pvmCheck(t, admin.Freeze(ctx, a.ID, false, a.Claim, false))
+	if _, err := admin.RecoveryAttempt(ctx, a.ID); err == nil {
+		t.Fatal("superuser unexpectedly authorized")
+	}
+	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
+	var schema string
+	pvmCheck(t, f.db.Get(&schema, "SELECT current_schema()"))
+	const login = "payment_qa_operator"
+	exec(t, f.db, "CREATE ROLE srez_payment_recovery NOLOGIN")
+	t.Cleanup(func() { exec(t, f.db, "DROP ROLE srez_payment_recovery") })
+	exec(t, f.db, "CREATE ROLE "+login+" LOGIN PASSWORD 'synthetic-only'")
+	t.Cleanup(func() {
+		exec(t, f.db, "DROP OWNED BY "+login)
+		exec(t, f.db, "DROP ROLE "+login)
+	})
+	exec(t, f.db, "GRANT USAGE ON SCHEMA "+pq.QuoteIdentifier(schema)+" TO "+login)
+	exec(t, f.db, "GRANT SELECT ON ALL TABLES IN SCHEMA "+pq.QuoteIdentifier(schema)+" TO "+login)
+	exec(t, f.db, "GRANT UPDATE ON orders, payment_attempts TO "+login)
+	exec(t, f.db, "GRANT INSERT ON payment_recovery_audit, payment_operations TO "+login)
+	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
+	pvmCheck(t, err)
+	u.User = url.UserPassword(login, "synthetic-only")
+	query := u.Query()
+	query.Set("search_path", schema)
+	u.RawQuery = query.Encode()
+	db, err := sqlx.ConnectContext(ctx, "postgres", u.String())
+	pvmCheck(t, err)
+	defer db.Close()
+	store := postgresql.NewPayments(db)
+	if _, err := store.RecoveryAttempt(ctx, a.ID); err == nil {
+		t.Fatal("login without operator grant unexpectedly authorized")
+	}
+	exec(t, f.db, "GRANT srez_payment_recovery TO "+login)
+	a, err = store.RecoveryAttempt(ctx, a.ID)
+	pvmCheck(t, err)
+	evidence := payments.ProviderPayment{ID: "verified-object", ShopID: "123", OrderID: fmt.Sprint(a.OrderID), AttemptID: a.ID, Amount: a.Amount, Status: "succeeded", Test: true}
+	pvmCheck(t, store.BindRecovery(ctx, a, evidence))
+	if err := store.BindRecovery(ctx, a, evidence); !errors.Is(err, payments.ErrConflict) {
+		t.Fatal("replayed evidence was accepted", err)
+	}
+	var actor string
+	pvmCheck(t, f.db.Get(&actor, "SELECT operator_login FROM payment_recovery_audit WHERE payment_id=$1 AND provider_id=$2", a.ID, evidence.ID))
+	if actor != login {
+		t.Fatal("audit did not record the authenticated database login", actor)
+	}
+	view, err := admin.Current(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if view.ProviderID != evidence.ID || view.Status != "manual_review" {
+		t.Fatal("binding must schedule normal reconciliation without changing status", view)
+	}
+	abandoned, err := admin.Due(ctx)
+	pvmCheck(t, err)
+	if len(abandoned) != 1 {
+		t.Fatal("expected a lease to survive worker interruption")
+	}
+	exec(t, f.db, `UPDATE payment_attempts SET lease_until=clock_timestamp() WHERE id=$1`, a.ID)
+	evidence.CapturedAt = a.Created
+	restarted := payments.New(postgresql.NewPayments(f.db), recoveryProvider{result: evidence}, "", evidence.ShopID).ReconciliationOnly()
+	workerCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+	t.Cleanup(stop)
+	done := make(chan struct{})
+	workerErrors := make(chan error, 1)
+	go func() {
+		defer close(done)
+		restarted.Run(workerCtx, func(err error) {
+			select {
+			case workerErrors <- err:
+			default:
+			}
+		})
+	}()
+	t.Cleanup(func() { stop(); <-done })
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case err := <-workerErrors:
+			t.Fatal(err)
+		case <-workerCtx.Done():
+			t.Fatal("restarted reconciliation-only worker did not settle the recovered attempt")
+		case <-ticker.C:
+		}
+		active, err := admin.Current(ctx, f.owner, order.ID())
+		pvmCheck(t, err)
+		if active.Status == "succeeded" {
+			break
+		}
+	}
+
+}
+
+type recoveryProvider struct {
+	payments.PaymentProvider
+	result payments.ProviderPayment
+}
+
+func (p recoveryProvider) Payment(context.Context, string) (payments.ProviderPayment, error) {
+	return p.result, nil
 }

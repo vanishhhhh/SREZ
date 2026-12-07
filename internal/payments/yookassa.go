@@ -85,6 +85,7 @@ func (y *YooKassa) request(ctx context.Context, method, path, key string, input,
 }
 
 type yooPayment struct {
+	CapturedAt   string            `json:"captured_at"`
 	ID           string            `json:"id"`
 	Status       string            `json:"status"`
 	Amount       amount            `json:"amount"`
@@ -132,7 +133,8 @@ func (y *YooKassa) readPayment(ctx context.Context, method, path, key string, in
 	if p.Confirmation.URL != "" && !confirmationURL(p.Confirmation.URL) {
 		return ProviderPayment{}, ErrProvider
 	}
-	return ProviderPayment{ID: p.ID, AttemptID: p.Metadata["srez_attempt"], OrderID: p.Metadata["srez_order"], ShopID: p.Recipient.Account, Status: p.Status, Redirect: p.Confirmation.URL, Amount: n, Test: p.Test}, nil
+	capturedAt, _ := time.Parse(time.RFC3339Nano, p.CapturedAt)
+	return ProviderPayment{CapturedAt: capturedAt, ID: p.ID, AttemptID: p.Metadata["srez_attempt"], OrderID: p.Metadata["srez_order"], ShopID: p.Recipient.Account, Status: p.Status, Redirect: p.Confirmation.URL, Amount: n, Test: p.Test}, nil
 }
 
 func (y *YooKassa) Create(ctx context.Context, a Attempt) (ProviderPayment, error) {

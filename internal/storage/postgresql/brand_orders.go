@@ -12,7 +12,7 @@ import (
 
 // Project facts about the shared order, without returning provider data or refund amounts.
 const brandOrderProjection = `
- SELECT bo.id,bo.created_at,o.status AS lifecycle,o.payment_sandbox AS sandbox,o.cancelled_at,o.expired_at,o.paid_at,
+ SELECT bo.id,bo.created_at,o.status AS lifecycle,(o.is_demo OR o.payment_sandbox) AS sandbox,o.cancelled_at,o.expired_at,o.paid_at,
  CASE
   WHEN COALESCE(pay.review,false) THEN 'manual_review'
   WHEN COALESCE(pay.refund_pending,false) THEN 'refund_pending'

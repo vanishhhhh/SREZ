@@ -20,19 +20,33 @@ type Store interface {
 	QueueNotification(context.Context, string, bool) error
 	ApplyRefund(context.Context, Refund, ProviderRefund) error
 	DueRefunds(context.Context) ([]Refund, error)
-	Freeze(context.Context, string, bool) error
+	Freeze(context.Context, string, bool, int64, bool) error
 }
 type Service struct {
-	store           Store
-	provider        PaymentProvider
-	returnURL, shop string
+	store            Store
+	provider         PaymentProvider
+	returnURL, shop  string
+	creationDisabled bool
 }
 
 func New(store Store, provider PaymentProvider, returnURL, shop string) *Service {
-	return &Service{store, provider, returnURL, shop}
+	return &Service{store: store, provider: provider, returnURL: returnURL, shop: shop}
+}
+
+func (s *Service) ReconciliationOnly() *Service {
+	configured := *s
+	configured.creationDisabled = true
+	return &configured
+}
+
+func (s *Service) CreationEnabled() bool {
+	return !s.creationDisabled
 }
 
 func (s *Service) Begin(ctx context.Context, user, order int64) (View, error) {
+	if s.creationDisabled {
+		return View{}, ErrConflict
+	}
 	var key [16]byte
 	if _, err := rand.Read(key[:]); err != nil {
 		return View{}, err
@@ -50,7 +64,9 @@ func (s *Service) Begin(ctx context.Context, user, order int64) (View, error) {
 	return s.View(ctx, user, order)
 }
 func (s *Service) View(ctx context.Context, user, order int64) (View, error) {
-	return s.store.View(ctx, user, order)
+	view, err := s.store.View(ctx, user, order)
+	view.CanPay = view.CanPay && !s.creationDisabled
+	return view, err
 }
 func (s *Service) verify(a Attempt, p ProviderPayment) error {
 	if !p.Test || p.ShopID != s.shop || p.AttemptID != a.ID || p.OrderID != strconv.FormatInt(a.OrderID, 10) ||
@@ -67,7 +83,7 @@ func (s *Service) sync(ctx context.Context, a Attempt) error {
 	} else {
 		// Leave margin for clock skew and requests in flight before deduplication expires.
 		if time.Since(a.Created) >= 23*time.Hour {
-			if err = s.store.Freeze(ctx, a.ID, false); err != nil {
+			if err = s.store.Freeze(ctx, a.ID, false, a.Claim, a.Leased); err != nil {
 				return err
 			}
 			return ErrManual
@@ -176,7 +192,7 @@ func (s *Service) syncRefund(ctx context.Context, r Refund) error {
 		result, err = s.provider.Refund(ctx, r.ProviderID)
 	} else {
 		if time.Since(r.Created) >= 23*time.Hour {
-			if err = s.store.Freeze(ctx, r.ID, true); err != nil {
+			if err = s.store.Freeze(ctx, r.ID, true, r.Claim, r.Leased); err != nil {
 				return err
 			}
 			return ErrManual
@@ -235,4 +251,20 @@ func (s *Service) Run(ctx context.Context, onError func(error)) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// VerifyRecovery performs only an authenticated read. The store binds the
+// resulting evidence separately and lets the ordinary worker apply the state.
+func (s *Service) VerifyRecovery(ctx context.Context, a Attempt, candidate string) (ProviderPayment, error) {
+	if a.Status != "manual_review" || a.ProviderID != "" || !providerID.MatchString(candidate) {
+		return ProviderPayment{}, ErrConflict
+	}
+	p, err := s.provider.Payment(ctx, candidate)
+	if err != nil {
+		return ProviderPayment{}, err
+	}
+	if p.ID != candidate || s.verify(a, p) != nil {
+		return ProviderPayment{}, ErrProvider
+	}
+	return p, nil
 }

@@ -13,8 +13,8 @@ type Payments struct{ db *sqlx.DB }
 
 func NewPayments(db *sqlx.DB) *Payments { return &Payments{db} }
 
-const attemptCols = "id,order_id,amount_kopecks,COALESCE(provider_id,'') AS provider_id,status,redirect_url,return_url,created_at"
-const refundCols = "r.id,r.payment_id,r.amount_kopecks,COALESCE(r.provider_id,'') AS provider_id,p.provider_id AS provider_payment_id,r.status,r.created_at"
+const attemptCols = "id,order_id,amount_kopecks,COALESCE(provider_id,'') AS provider_id,status,redirect_url,return_url,created_at,claim_generation"
+const refundCols = "r.id,r.payment_id,r.amount_kopecks,COALESCE(r.provider_id,'') AS provider_id,p.provider_id AS provider_payment_id,r.status,r.created_at,r.claim_generation"
 
 func paymentRead(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
@@ -127,6 +127,14 @@ func (s *Payments) Current(ctx context.Context, user, id int64) (a payments.Atte
 	return a, paymentRead(err)
 }
 
+// Every observation carries its original generation. Workers require a live
+// lease, while synchronous requests may persist only without a live lease.
+func activeClaim(ctx context.Context, tx *sqlx.Tx, table, id string, claim int64, leased bool) (bool, error) {
+	var active bool
+	err := tx.GetContext(ctx, &active, "SELECT claim_generation=$2 AND (COALESCE(lease_until>clock_timestamp(),false)=$3) FROM "+table+" WHERE id=$1", id, claim, leased)
+	return active, err
+}
+
 func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed payments.ProviderPayment) error {
 	return s.transact(ctx, func(tx *sqlx.Tx) error {
 		order, err := lockPayableOrder(ctx, tx, initial.OrderID, 0)
@@ -137,6 +145,9 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 		if err = tx.GetContext(ctx, &a, "SELECT "+attemptCols+" FROM payment_attempts WHERE id=$1 AND order_id=$2 FOR UPDATE", initial.ID, initial.OrderID); err != nil {
 			return err
 		}
+		if active, err := activeClaim(ctx, tx, "payment_attempts", a.ID, initial.Claim, initial.Leased); err != nil || !active {
+			return err
+		}
 		if a.Amount != order.Amount || a.Amount != observed.Amount || (a.ProviderID != "" && a.ProviderID != observed.ID) {
 			return payments.ErrProvider
 		}
@@ -145,18 +156,29 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 			return nil
 		}
 		status := observed.Status
+		captureValid := !observed.CapturedAt.IsZero() && !observed.CapturedAt.Before(a.Created)
+		if status == "succeeded" && captureValid {
+			if err := tx.GetContext(ctx, &captureValid, "SELECT $1::timestamptz<=clock_timestamp()", observed.CapturedAt); err != nil {
+				return err
+			}
+		}
+		if status == "succeeded" && !captureValid {
+			status = "manual_review"
+		}
+		if a.Status == "manual_review" && status != "succeeded" && status != "canceled" {
+			status = "manual_review"
+		}
 		if a.Status == "waiting_for_capture" && status == "pending" {
 			return nil
 		}
 		if status == "succeeded" {
-			// Evaluate the time in the update, not before waiting on any row lock.
-			result, err := tx.ExecContext(ctx, `WITH moment AS (SELECT clock_timestamp() AS t)
-   UPDATE orders SET status='paid',paid_at=moment.t FROM moment
-   WHERE id=$1 AND status='unpaid' AND cancel_before>moment.t
+			result, err := tx.ExecContext(ctx, `
+   UPDATE orders SET status='paid',paid_at=$2
+   WHERE id=$1 AND status='unpaid' AND $2>=created_at AND $2<cancel_before
    AND EXISTS(SELECT 1 FROM order_items WHERE order_id=$1)
    AND NOT EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=$1 AND NOT EXISTS
     (SELECT 1 FROM order_reservations r WHERE r.order_id=i.order_id AND r.product_variant_id=i.product_variant_id
-     AND r.quantity=i.quantity AND r.released_at IS NULL AND r.consumed_at IS NULL))`, a.OrderID)
+     AND r.quantity=i.quantity AND r.released_at IS NULL AND r.consumed_at IS NULL))`, a.OrderID, observed.CapturedAt)
 			if err != nil {
 				return err
 			}
@@ -165,7 +187,7 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 				return err
 			}
 			if affected == 1 {
-				if _, err = tx.ExecContext(ctx, `UPDATE order_reservations SET consumed_at=(SELECT paid_at FROM orders WHERE id=$1)
+				if _, err = tx.ExecContext(ctx, `UPDATE order_reservations SET consumed_at=clock_timestamp()
     WHERE order_id=$1 AND released_at IS NULL AND consumed_at IS NULL`, a.OrderID); err != nil {
 					return err
 				}
@@ -181,7 +203,8 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 			redirect = ""
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE payment_attempts SET provider_id=$2,status=$3,redirect_url=$4,
-  updated_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '15 seconds' WHERE id=$1`, a.ID, observed.ID, status, redirect); err != nil {
+  updated_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '15 seconds',
+  lease_until=NULL,claim_generation=claim_generation+1,provider_captured_at=COALESCE($5::timestamptz,provider_captured_at) WHERE id=$1`, a.ID, observed.ID, status, redirect, captureEvidence(status, observed)); err != nil {
 			return err
 		}
 		if a.Status != status {
@@ -200,12 +223,22 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 	})
 }
 
+func captureEvidence(status string, observed payments.ProviderPayment) any {
+	if status == "succeeded" || status == "late_succeeded" {
+		return observed.CapturedAt
+	}
+	return nil
+}
+
 func (s *Payments) Due(ctx context.Context) (rows []payments.Attempt, err error) {
 	err = s.db.SelectContext(ctx, &rows, `WITH due AS (
- SELECT id FROM payment_attempts WHERE status IN ('creating','pending','waiting_for_capture') AND next_check_at<=clock_timestamp()
+ SELECT id FROM payment_attempts WHERE (status IN ('creating','pending','waiting_for_capture') OR (status='manual_review' AND provider_id IS NOT NULL)) AND next_check_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())
  ORDER BY next_check_at,id LIMIT 8 FOR UPDATE SKIP LOCKED)
- UPDATE payment_attempts SET next_check_at=clock_timestamp()+interval '30 seconds'
+ UPDATE payment_attempts SET lease_until=clock_timestamp()+interval '60 seconds',claim_generation=claim_generation+1
  WHERE id IN (SELECT id FROM due) RETURNING `+attemptCols)
+	for i := range rows {
+		rows[i].Leased = true
+	}
 	return rows, err
 }
 func (s *Payments) BeginRefund(ctx context.Context, order int64, key string, amount int64) (r payments.Refund, err error) {
@@ -274,6 +307,9 @@ func (s *Payments) ApplyRefund(ctx context.Context, r payments.Refund, p payment
 		if err := tx.GetContext(ctx, &current, "SELECT "+refundCols+" FROM payment_refunds r JOIN payment_attempts p ON p.id=r.payment_id WHERE r.id=$1 FOR UPDATE OF r", r.ID); err != nil {
 			return err
 		}
+		if active, err := activeClaim(ctx, tx, "payment_refunds", r.ID, r.Claim, r.Leased); err != nil || !active {
+			return err
+		}
 		if current.Amount != p.Amount || current.ProviderPaymentID != p.PaymentID || (current.ProviderID != "" && current.ProviderID != p.ID) {
 			return payments.ErrProvider
 		}
@@ -281,7 +317,7 @@ func (s *Payments) ApplyRefund(ctx context.Context, r payments.Refund, p payment
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE payment_refunds SET provider_id=$2,status=$3,
-  updated_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '15 seconds' WHERE id=$1`, r.ID, p.ID, p.Status); err != nil {
+  updated_at=clock_timestamp(),lease_until=NULL,claim_generation=claim_generation+1,next_check_at=clock_timestamp()+interval '15 seconds' WHERE id=$1`, r.ID, p.ID, p.Status); err != nil {
 			return err
 		}
 		if current.Status == p.Status {
@@ -292,24 +328,27 @@ func (s *Payments) ApplyRefund(ctx context.Context, r payments.Refund, p payment
 }
 func (s *Payments) DueRefunds(ctx context.Context) (rows []payments.Refund, err error) {
 	err = s.db.SelectContext(ctx, &rows, `WITH due AS (
- SELECT id FROM payment_refunds WHERE status IN ('creating','pending') AND next_check_at<=clock_timestamp()
+ SELECT id FROM payment_refunds WHERE status IN ('creating','pending') AND next_check_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())
  ORDER BY next_check_at,id LIMIT 8 FOR UPDATE SKIP LOCKED), claimed AS (
- UPDATE payment_refunds SET next_check_at=clock_timestamp()+interval '30 seconds' WHERE id IN (SELECT id FROM due) RETURNING *)
+ UPDATE payment_refunds SET lease_until=clock_timestamp()+interval '60 seconds',claim_generation=claim_generation+1 WHERE id IN (SELECT id FROM due) RETURNING *)
  SELECT `+refundCols+" FROM claimed r JOIN payment_attempts p ON p.id=r.payment_id")
+	for i := range rows {
+		rows[i].Leased = true
+	}
 	return rows, err
 }
-func (s *Payments) Freeze(ctx context.Context, id string, refund bool) error {
+func (s *Payments) Freeze(ctx context.Context, id string, refund bool, claim int64, leased bool) error {
 	return s.transact(ctx, func(tx *sqlx.Tx) error {
 		var p string
 		var r *string
 		var err error
 		if refund {
 			r = &id
-			err = tx.GetContext(ctx, &p, `UPDATE payment_refunds SET status='manual_review',updated_at=clock_timestamp()
-   WHERE id=$1 AND status='creating' AND provider_id IS NULL RETURNING payment_id`, id)
+			err = tx.GetContext(ctx, &p, `UPDATE payment_refunds SET status='manual_review',lease_until=NULL,claim_generation=claim_generation+1,updated_at=clock_timestamp()
+   WHERE id=$1 AND status='creating' AND provider_id IS NULL AND claim_generation=$2 AND COALESCE(lease_until>clock_timestamp(),false)=$3 RETURNING payment_id`, id, claim, leased)
 		} else {
-			err = tx.GetContext(ctx, &p, `UPDATE payment_attempts SET status='manual_review',updated_at=clock_timestamp()
-   WHERE id=$1 AND status='creating' AND provider_id IS NULL RETURNING id`, id)
+			err = tx.GetContext(ctx, &p, `UPDATE payment_attempts SET status='manual_review',lease_until=NULL,claim_generation=claim_generation+1,updated_at=clock_timestamp()
+   WHERE id=$1 AND status='creating' AND provider_id IS NULL AND claim_generation=$2 AND COALESCE(lease_until>clock_timestamp(),false)=$3 RETURNING id`, id, claim, leased)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
