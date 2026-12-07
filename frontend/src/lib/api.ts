@@ -52,7 +52,10 @@ export const api = {
       !Array.isArray(value) ||
       !value.every(
         (item) =>
-          item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.name === 'string' &&
+          item &&
+          Number.isSafeInteger(item.id) &&
+          item.id > 0 &&
+          typeof item.name === 'string' &&
           (item.brand_name === undefined || typeof item.brand_name === 'string'),
       )
     )
