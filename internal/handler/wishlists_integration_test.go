@@ -110,7 +110,7 @@ func TestPostgresHTTPWishlists(t *testing.T) {
 	if err := json.Unmarshal(public.Body.Bytes(), &fields); err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 4 || fields["title"] == nil || fields["description"] == nil || fields["updated_at"] == nil || fields["items"] == nil {
+	if len(fields) != 7 || fields["title"] == nil || fields["description"] == nil || fields["updated_at"] == nil || fields["items"] == nil || string(fields["owner_name"]) != `"wishlist_owner"` || string(fields["is_owner"]) != "false" || string(fields["item_count"]) != "2" {
 		t.Fatal("public response leaked extra fields")
 	}
 	if public.Header().Get("Cache-Control") != "no-store" || public.Header().Get("Referrer-Policy") != "no-referrer" {

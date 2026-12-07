@@ -22,11 +22,19 @@ export type WishlistItem = {
   variant: WishlistVariant | null;
 };
 export type Wishlist = WishlistSummary & { share_path: string | null; items: WishlistItem[] };
+type Reservation = 'available' | 'reserved' | 'mine';
+export type SharedWishlistItem = Omit<WishlistItem, 'product'> & {
+  product: ProductCard;
+  reservation?: Reservation;
+};
 export type SharedWishlist = {
+  owner_name: string;
+  is_owner: boolean;
+  item_count: number;
   title: string;
   description: string;
   updated_at: string;
-  items: WishlistItem[];
+  items: SharedWishlistItem[];
 };
 export const wishlistLimits = { lists: 20, items: 200, title: 100, description: 2000 };
 const obj = (v: unknown): v is Record<string, unknown> =>
@@ -99,17 +107,38 @@ export function readSharedWishlist(value: unknown): SharedWishlist {
     obj(value) &&
       typeof value.title === 'string' &&
       typeof value.description === 'string' &&
+      typeof value.owner_name === 'string' &&
+      typeof value.is_owner === 'boolean' &&
+      int(value.item_count) &&
       date(value.updated_at),
   );
   const rows = items(value.items);
-  ensure(rows.every((row) => row.product !== null));
+  ensure(rows.length === value.item_count);
+  const sharedItems = rows.map((row): SharedWishlistItem => {
+    const { reservation } = row as WishlistItem & { reservation?: unknown };
+    ensure(row.product !== null);
+    ensure(
+      value.is_owner
+        ? reservation === undefined
+        : reservation === 'available' || reservation === 'reserved' || reservation === 'mine',
+    );
+    const { id, product_id, product_variant_id, position, product, variant } = row;
+    const item = { id, product_id, product_variant_id, position, product, variant };
+    if (reservation === 'available' || reservation === 'reserved' || reservation === 'mine')
+      return { ...item, reservation };
+    return item;
+  });
   return {
+    owner_name: value.owner_name,
+    is_owner: value.is_owner,
+    item_count: value.item_count,
     title: value.title,
     description: value.description,
     updated_at: value.updated_at as string,
-    items: rows,
+    items: sharedItems,
   };
 }
+const sharedPath = (token: string) => '/wishlists/shared/' + encodeURIComponent(token);
 const root = (id: number | string) => '/wishlists/' + encodeURIComponent(id);
 const write = (method: string, path: string, body?: unknown) =>
   session.request<unknown>(path, { method, auth: true, body });
@@ -121,10 +150,14 @@ export const wishlistAPI = {
   },
   get: (id: string | number, signal?: AbortSignal) =>
     session.request<unknown>(root(id), { auth: true, signal }).then(readWishlist),
-  shared: (token: string, signal?: AbortSignal) =>
-    session
-      .request<unknown>('/wishlists/shared/' + encodeURIComponent(token), { signal })
-      .then(readSharedWishlist),
+  shared: (token: string, auth: boolean, signal?: AbortSignal) =>
+    session.request<unknown>(sharedPath(token), { auth, signal }).then(readSharedWishlist),
+  setReservation: (token: string, item: SharedWishlistItem, reserve: boolean) =>
+    write(
+      reserve ? 'PUT' : 'DELETE',
+      sharedPath(token) + '/items/' + item.id + '/reservation',
+      reserve ? { product_variant_id: item.product_variant_id } : undefined,
+    ),
   create: (title: string, description: string) =>
     write('POST', '/wishlists', { title: title.trim(), description: description.trim() }).then(
       readWishlist,
