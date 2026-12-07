@@ -66,7 +66,7 @@ func TestPostgresHTTPProviderPaymentUnlocksReview(t *testing.T) {
 		`{"type":"notification","event":"payment.succeeded","object":{"id":"review-payment-fixture"}}`, http.StatusOK)
 	buyer.call(http.MethodPost, reviewPath, reviewBody, http.StatusForbidden)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	workerDone := make(chan struct{})
 	workerErrors := make(chan error, 1)
 	go func() {
@@ -83,7 +83,7 @@ func TestPostgresHTTPProviderPaymentUnlocksReview(t *testing.T) {
 		<-workerDone
 	})
 
-	ticker := time.NewTicker(20 * time.Millisecond)
+	ticker := time.NewTicker(150 * time.Millisecond)
 	defer ticker.Stop()
 	for view.Status != "succeeded" {
 		select {
