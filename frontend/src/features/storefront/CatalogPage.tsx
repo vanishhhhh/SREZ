@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { categories, categoryName } from '../../lib/types';
@@ -12,6 +12,70 @@ import { ProductCollection, Pagination } from './shared';
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
+  const urlQuery = params.get('q') || '';
+  const [search, setSearch] = useState(urlQuery);
+  const [composing, setComposing] = useState(false);
+  const [suggestions, setSuggestions] = useState<{ id: number; name: string }[]>([]);
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchValue = search.trim();
+  const searchLength = Array.from(searchValue).length;
+  const searchError =
+    searchLength === 1
+      ? 'Введите не менее двух символов.'
+      : searchLength > 120
+        ? 'Введите не более 120 символов.'
+        : searchValue && searchValue.split(/\s+/u).length > 8
+          ? 'Введите не более восьми слов.'
+          : '';
+  const invalidDraft = searchValue !== urlQuery && Boolean(searchError);
+  useEffect(() => setSearch(urlQuery), [urlQuery]);
+  useEffect(() => {
+    if (composing || searchValue === urlQuery || searchError) return;
+    const timer = window.setTimeout(() => {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (searchValue) next.set('q', searchValue);
+          else next.delete('q');
+          next.set('page', '1');
+          return next;
+        },
+        { replace: true },
+      );
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchValue, searchError, urlQuery, composing, setParams]);
+  useEffect(() => {
+    setSuggestions([]);
+    setSuggestionsError(false);
+    if (composing || !showSuggestions || searchLength < 2 || searchError) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api
+        .productSuggestions(searchValue, controller.signal)
+        .then((items) => {
+          if (!controller.signal.aborted) setSuggestions(items);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestionsError(true);
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchValue, searchLength, searchError, composing, showSuggestions]);
+  function submitSearch(event: FormEvent) {
+    event.preventDefault();
+    if (composing || searchError) return;
+    const next = new URLSearchParams(params);
+    if (searchValue) next.set('q', searchValue);
+    else next.delete('q');
+    next.set('page', '1');
+    setParams(next);
+    setShowSuggestions(false);
+  }
   const key = params.toString();
   const [filters, setFilters] = useState<CatalogFilters>(() => filtersFrom(params));
   const [filterError, setFilterError] = useState('');
@@ -47,12 +111,21 @@ export function CatalogPage() {
   const brands = useLoad((signal) => api.brands(signal), []);
   const feed = useLoad(
     (signal) => {
+      if (composing || searchValue !== urlQuery) {
+        return new Promise<never>((_, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      }
       const query = new URLSearchParams(key);
       if (!query.has('limit')) query.set('limit', '12');
-      if (!query.has('sort')) query.set('sort', 'newest');
+      if (!query.has('sort') && !query.has('q')) query.set('sort', 'newest');
       return api.products(query, signal);
     },
-    [key],
+    [key, searchValue, composing],
   );
   const field = (name: keyof CatalogFilters, value: string) =>
     setFilters((previous) => ({ ...previous, [name]: value }));
@@ -69,7 +142,8 @@ export function CatalogPage() {
   }
   function sort(value: string) {
     const next = new URLSearchParams(params);
-    next.set('sort', value);
+    if (value === 'relevance') next.delete('sort');
+    else next.set('sort', value);
     next.set('page', '1');
     setParams(next);
   }
@@ -82,7 +156,9 @@ export function CatalogPage() {
   function reset() {
     setFilters(filtersFrom(new URLSearchParams()));
     setFilterError('');
-    setParams({});
+    const next = new URLSearchParams();
+    if (params.has('q')) next.set('q', params.get('q')!);
+    setParams(next);
   }
   const active = filterNames.flatMap((name) =>
     params.has(name) ? [[name, params.get(name)!]] : [],
@@ -90,6 +166,48 @@ export function CatalogPage() {
   return (
     <div className="container page">
       <PageTitle title="Каталог" />
+      <search className="catalog-search">
+        <form action="/catalog" method="get" onSubmit={submitSearch} aria-label="Поиск товаров">
+          <label htmlFor="catalog-search" className="field__label">
+            Поиск товаров
+          </label>
+          <div className="catalog-search__controls">
+            <input
+              id="catalog-search"
+              type="search"
+              name="q"
+              value={search}
+              placeholder="Название, бренд или категория"
+              enterKeyHint="search"
+              spellCheck={false}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setShowSuggestions(true);
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
+              aria-describedby="catalog-search-hint"
+            />
+            <Button type="submit">Найти</Button>
+          </div>
+          <p id="catalog-search-hint" className="field__hint">
+            {searchError || 'Можно искать по названию, бренду, категории и описанию.'}
+          </p>
+          {showSuggestions && suggestions.length > 0 && (
+            <ul className="catalog-search__suggestions" aria-label="Подсказки поиска">
+              {suggestions.map((item) => (
+                <li key={item.id}>
+                  <Link to={'/products/' + item.id}>{item.name}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {showSuggestions && suggestionsError && (
+            <p className="field__hint">Подсказки недоступны.</p>
+          )}
+        </form>
+      </search>
       <div className="catalog-layout">
         <aside
           ref={filterPanel}
@@ -200,9 +318,10 @@ export function CatalogPage() {
               </button>
               <select
                 aria-label="Сортировка"
-                value={params.get('sort') || 'newest'}
+                value={params.get('sort') || (params.has('q') ? 'relevance' : 'newest')}
                 onChange={(e) => sort(e.target.value)}
               >
+                {params.has('q') && <option value="relevance">По релевантности</option>}
                 <option value="newest">Сначала новые</option>
                 <option value="oldest">Сначала ранние</option>
                 <option value="price_asc">Цена по возрастанию</option>
@@ -238,28 +357,42 @@ export function CatalogPage() {
               ))}
             </div>
           )}
-          <ProductCollection
-            {...feed}
-            catalog
-            empty={
-              <Empty
-                title={
-                  feed.data && feed.data.page > feed.data.pages && feed.data.page > 1
-                    ? 'На этой странице нет вещей'
-                    : 'Пока ничего не нашлось'
-                }
-                action={
-                  <Button variant="outline" onClick={reset}>
-                    Сбросить фильтры
-                  </Button>
-                }
-              >
-                Попробуйте другой размер, цвет или диапазон цены.
-              </Empty>
-            }
-          />
+          {invalidDraft ? (
+            <p role="status">{searchError}</p>
+          ) : (
+            <ProductCollection
+              {...feed}
+              catalog
+              empty={
+                <Empty
+                  title={
+                    feed.data && feed.data.page > feed.data.pages && feed.data.page > 1
+                      ? 'На этой странице нет вещей'
+                      : 'Пока ничего не нашлось'
+                  }
+                  action={
+                    <Button variant="outline" onClick={reset}>
+                      Сбросить фильтры
+                    </Button>
+                  }
+                >
+                  {params.has('q')
+                    ? 'Попробуйте изменить поисковый запрос или фильтры.'
+                    : 'Попробуйте другой размер, цвет или диапазон цены.'}
+                </Empty>
+              }
+            />
+          )}
           {feed.errorStatus === 400 && (
-            <Button variant="outline" onClick={reset}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFilters(filtersFrom(new URLSearchParams()));
+                setFilterError('');
+                setSearch('');
+                setParams(new URLSearchParams());
+              }}
+            >
               Сбросить параметры запроса
             </Button>
           )}

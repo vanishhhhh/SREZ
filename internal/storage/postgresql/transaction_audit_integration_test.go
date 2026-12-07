@@ -25,7 +25,7 @@ func auditConnection(t *testing.T, db *sqlx.DB) (*sqlx.DB, int) {
 	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
 	pvmCheck(t, err)
 	q := u.Query()
-	q.Set("search_path", schema)
+	q.Set("search_path", schema+",public")
 	u.RawQuery = q.Encode()
 	conn, err := sqlx.Connect("postgres", u.String())
 	pvmCheck(t, err)

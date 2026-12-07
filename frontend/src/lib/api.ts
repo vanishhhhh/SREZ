@@ -40,6 +40,24 @@ export const api = {
     );
     return readProductPage(data, headers);
   },
+  async productSuggestions(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<{ id: number; name: string }[]> {
+    const params = new URLSearchParams({ q: query });
+    const value = await session.request<unknown>('/products/suggestions?' + params.toString(), {
+      signal,
+    });
+    if (
+      !Array.isArray(value) ||
+      !value.every(
+        (item) =>
+          item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.name === 'string',
+      )
+    )
+      throw new ApiError(502, 'invalid response');
+    return value;
+  },
   myBrands: (signal?: AbortSignal) => privateGet<MyBrand[]>('/me/brands', signal),
   invitations: (signal?: AbortSignal) => privateGet<MyBrand[]>('/me/brand-invitations', signal),
   manageBrand: (id: string, signal?: AbortSignal) =>

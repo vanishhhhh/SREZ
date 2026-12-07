@@ -28,6 +28,7 @@ type ProductQuery struct {
 	BrandID            int64
 	MinPrice, MaxPrice *int64
 	Size, Color, Sort  string
+	Search             string
 	Page               int64
 	Limit              int
 }
@@ -35,6 +36,10 @@ type ProductQuery struct {
 func NormalizeProductQuery(q ProductQuery) (ProductQuery, error) {
 	invalid := func(field string) (ProductQuery, error) {
 		return ProductQuery{}, fmt.Errorf("%w: %s", ErrInvalidProductQuery, field)
+	}
+	q.Search = strings.TrimSpace(q.Search)
+	if q.Search != "" && (!utf8.ValidString(q.Search) || utf8.RuneCountInString(q.Search) < 2 || utf8.RuneCountInString(q.Search) > 120 || len(strings.Fields(q.Search)) > 8 || strings.ContainsFunc(q.Search, unicode.IsControl)) {
+		return invalid("q")
 	}
 	switch q.Category {
 	case "", entities.CategoryTShirt, entities.CategoryHoodie, entities.CategoryPants,
@@ -60,11 +65,18 @@ func NormalizeProductQuery(q ProductQuery) (ProductQuery, error) {
 		return invalid("size")
 	}
 	if q.Sort == "" {
-		q.Sort = "id_asc"
+		if q.Search != "" {
+			q.Sort = "relevance"
+		} else {
+			q.Sort = "id_asc"
+		}
 	}
 	switch q.Sort {
-	case "id_asc", "price_asc", "price_desc", "newest", "oldest":
+	case "id_asc", "price_asc", "price_desc", "newest", "oldest", "relevance":
 	default:
+		return invalid("sort")
+	}
+	if q.Sort == "relevance" && q.Search == "" {
 		return invalid("sort")
 	}
 	if q.Page == 0 {

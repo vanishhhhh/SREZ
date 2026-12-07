@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -51,6 +52,34 @@ func catalogSelection(q usecase.ProductQuery) (string, []any) {
 		}
 		conditions.WriteString(")")
 	}
+	if q.Search != "" {
+		// Each token may match a different field. Independent candidate sets
+		// keep product and brand indexes usable before the public join.
+		for _, token := range strings.Fields(q.Search) {
+			args = append(args, token)
+			n := len(args)
+			escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(token))
+			args = append(args, "%"+escaped+"%")
+			conditions.WriteString(fmt.Sprintf(` AND p.id IN (
+              SELECT sp.id FROM products sp WHERE sp.status = 'published' AND (
+                sp.search_ru @@ plainto_tsquery('russian', $%[1]d) OR sp.search_en @@ plainto_tsquery('english', $%[1]d)
+                OR lower(sp.name) LIKE $%[2]d ESCAPE '\' OR lower(sp.description) LIKE $%[2]d ESCAPE '\'
+                OR lower(sp.search_category) LIKE $%[2]d ESCAPE '\'
+                OR lower(sp.name) %%> lower($%[1]d) OR lower(sp.description) %%> lower($%[1]d)
+                OR lower(sp.search_category) %%> lower($%[1]d)
+              ) UNION
+              SELECT bp.id FROM brands sb JOIN products bp ON bp.brand_id=sb.id
+              WHERE sb.status='active' AND bp.status='published' AND (
+                to_tsvector('russian', sb.name) @@ plainto_tsquery('russian', $%[1]d)
+                OR to_tsvector('english', sb.name) @@ plainto_tsquery('english', $%[1]d)
+                OR lower(sb.name) LIKE $%[2]d ESCAPE '\' OR lower(sb.name) %%> lower($%[1]d)
+              ))`, n, n+1))
+		}
+		// Keep the original phrase for relevance without introducing raw SQL.
+		args = append(args, q.Search)
+		conditions.WriteString(fmt.Sprintf(" AND length($%d::text) > 0", len(args)))
+	}
+
 	return conditions.String(), args
 }
 
@@ -62,8 +91,13 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 	if err != nil {
 		return nil, err
 	}
-	if p.index != nil {
+	if p.index != nil && q.Search == "" && q.Sort != "relevance" {
 		return p.browseIndexed(ctx, q)
+	}
+	if q.Search != "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
 	}
 	tx, err := p.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -76,9 +110,32 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 		return nil, err
 	}
 	var rows []productCardRow
+	order := productSortSQL[q.Sort]
+	if q.Sort == "relevance" {
+		if q.Search == "" {
+			order = "p.id ASC"
+		} else {
+			phrase := len(args)
+			firstToken := phrase - 2*len(strings.Fields(q.Search))
+			parts := []string{fmt.Sprintf(`CASE WHEN lower(p.name) = lower($%d) THEN 10 ELSE 0 END`, phrase)}
+			for i := range strings.Fields(q.Search) {
+				n := firstToken + 2*i
+				parts = append(parts, fmt.Sprintf(`((CASE WHEN lower(p.name) = lower($%[1]d) THEN 4 ELSE 0 END) +
+                    (CASE WHEN lower(b.name) = lower($%[1]d) THEN 2 ELSE 0 END) +
+                    4*word_similarity(lower($%[1]d), lower(p.name)) +
+                    2*word_similarity(lower($%[1]d), lower(b.name)) +
+                    word_similarity(lower($%[1]d), lower(p.search_category)) +
+                    ts_rank(p.search_ru, plainto_tsquery('russian', $%[1]d)) +
+                    ts_rank(p.search_en, plainto_tsquery('english', $%[1]d)) +
+                    ts_rank(to_tsvector('russian', b.name), plainto_tsquery('russian', $%[1]d)) +
+                    ts_rank(to_tsvector('english', b.name), plainto_tsquery('english', $%[1]d)))`, n))
+			}
+			order = "(" + strings.Join(parts, " + ") + ") DESC, p.id ASC"
+		}
+	}
 	args = append(args, q.Limit, (q.Page-1)*int64(q.Limit))
 	statement := "SELECT " + productColumns + ", b.name AS brand_name, b.slug AS brand_slug" + selection +
-		" ORDER BY " + productSortSQL[q.Sort] + fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+		" ORDER BY " + order + fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args))
 	if err = tx.SelectContext(ctx, &rows, statement, args...); err != nil {
 		return nil, err
 	}
