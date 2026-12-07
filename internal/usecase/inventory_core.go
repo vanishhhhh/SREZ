@@ -7,7 +7,7 @@ import (
 )
 
 type inventoryCoreTx interface {
-	ApplyStagedInventory(context.Context, int64, entities.InventoryCommand) (bool, error)
+	ApplyInventoryCommand(context.Context, int64, entities.InventoryCommand, bool) (bool, error)
 }
 
 // StageInventory is an internal command entry point for operator decisions.
@@ -31,7 +31,7 @@ func (m *Management) StageInventory(ctx context.Context, actor int64, cmd entiti
 		return false, err
 	}
 	err = m.brand(ctx, actor, cmd.BrandID, permission, func(tx ManagementTx, brand *entities.Brand) error {
-		applied, err = stageInventory(ctx, tx, brand, actor, cmd)
+		applied, err = applyInventoryCommand(ctx, tx, brand, actor, cmd, false)
 		return err
 	})
 	return applied && err == nil, err
@@ -49,13 +49,29 @@ func (m *Management) StageOrderInventory(ctx context.Context, cmd entities.Inven
 		return false, err
 	}
 	err = m.repo.WithinBrand(ctx, cmd.BrandID, func(tx ManagementTx, brand *entities.Brand) error {
-		applied, err = stageInventory(ctx, tx, brand, 0, cmd)
+		applied, err = applyInventoryCommand(ctx, tx, brand, 0, cmd, false)
 		return err
 	})
 	return applied && err == nil, err
 }
 
-func stageInventory(ctx context.Context, tx ManagementTx, brand *entities.Brand, actor int64, cmd entities.InventoryCommand) (bool, error) {
+// CorrectActiveInventory is an internal, versioned physical count operation.
+// It has no transport or activation capability.
+func (m *Management) CorrectActiveInventory(ctx context.Context, actor int64, cmd entities.InventoryCommand) (applied bool, err error) {
+	if cmd.Action != entities.InventoryCorrect {
+		return false, ErrForbidden
+	}
+	if err = cmd.Validate(); err != nil {
+		return false, err
+	}
+	err = m.brand(ctx, actor, cmd.BrandID, inventoryManage, func(tx ManagementTx, brand *entities.Brand) error {
+		applied, err = applyInventoryCommand(ctx, tx, brand, actor, cmd, true)
+		return err
+	})
+	return applied && err == nil, err
+}
+
+func applyInventoryCommand(ctx context.Context, tx ManagementTx, brand *entities.Brand, actor int64, cmd entities.InventoryCommand, active bool) (bool, error) {
 	if brand.Status() == entities.BrandSuspended {
 		return false, ErrForbidden
 	}
@@ -63,5 +79,5 @@ func stageInventory(ctx context.Context, tx ManagementTx, brand *entities.Brand,
 	if !ok {
 		return false, ErrInventoryConflict
 	}
-	return core.ApplyStagedInventory(ctx, actor, cmd)
+	return core.ApplyInventoryCommand(ctx, actor, cmd, active)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -70,6 +71,9 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	if order.UserID() != t.userID || order.ID() != 0 || order.Status() != "unpaid" {
 		return nil, entities.ErrInvalidValue
 	}
+	if err := lockInventoryDeployment(ctx, t.tx); err != nil {
+		return nil, err
+	}
 	state := order.State()
 	var saved orderRow
 	if err := t.tx.GetContext(ctx, &saved, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox) VALUES($1,'unpaid',$2,$3,$4,$5) RETURNING id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at`, t.userID, order.TotalKopecks(), order.CreatedAt(), order.CancelBefore(), t.paymentSandbox); err != nil {
@@ -77,7 +81,9 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	}
 	state.ID, state.CreatedAt, state.CancelBefore = saved.ID, saved.CreatedAt, saved.CancelBefore
 	seenBrands := make(map[int64]bool)
-	for _, line := range order.Lines() {
+	lines := order.Lines()
+	sort.Slice(lines, func(i, j int) bool { return lines[i].ProductVariantID < lines[j].ProductVariantID })
+	for _, line := range lines {
 		if !seenBrands[line.BrandID] {
 			if _, err := t.tx.ExecContext(ctx, `INSERT INTO brand_orders(order_id,brand_id,created_at) VALUES($1,$2,$3)`, saved.ID, line.BrandID, saved.CreatedAt); err != nil {
 				return nil, err
@@ -99,37 +105,48 @@ func (t *cartTx) SaveDelivery(ctx context.Context, id int64, d entities.Delivery
 }
 
 func (t *cartTx) reserveOrderLine(ctx context.Context, orderID int64, line entities.OrderLineState) error {
-	// Available stock decreases as a hold, not as a paid sale.
-	result, err := t.tx.ExecContext(ctx, `UPDATE product_variants v SET stock=stock-$3 WHERE v.id=$1 AND stock>=$3
- AND EXISTS(SELECT 1 FROM cart_items ci WHERE ci.user_id=$2 AND ci.product_variant_id=v.id AND ci.quantity=$3)`, line.ProductVariantID, t.userID, line.Quantity)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return usecase.ErrInsufficientStock
-	}
 	amount, err := entities.LineTotal(line.UnitPriceKopecks, line.Quantity)
 	if err != nil {
 		return err
 	}
-	result, err = t.tx.ExecContext(ctx, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks,snapshot_media_id)
+	var itemID int64
+	err = t.tx.GetContext(ctx, &itemID, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks,snapshot_media_id)
  SELECT o.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,
  (SELECT i.media_id FROM product_variants v JOIN product_color_images i ON i.product_color_id=v.product_color_id
   JOIN media_assets a ON a.id=i.media_id AND a.state='ready' AND a.purpose='product_image'
   WHERE v.id=$3 ORDER BY i.position LIMIT 1)
  FROM orders o JOIN cart_items ci ON ci.user_id=o.user_id AND ci.product_variant_id=$3 AND ci.quantity=$9
- WHERE o.id=$1 AND o.user_id=$2`,
+ WHERE o.id=$1 AND o.user_id=$2 RETURNING id`,
 		orderID, t.userID, line.ProductVariantID, line.ProductID, line.BrandID, line.ProductName, line.Color, line.Size, line.Quantity, line.UnitPriceKopecks, amount)
-	if err = changedRow(result, err); err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
+		return usecase.ErrInsufficientStock
+	}
+	if err != nil {
 		return err
 	}
-	if err = changedRow(t.tx.ExecContext(ctx, `INSERT INTO order_reservations(order_id,product_variant_id,quantity,reserved_at)
- SELECT o.id,$3,$4,o.created_at FROM orders o WHERE o.id=$1 AND o.user_id=$2`, orderID, t.userID, line.ProductVariantID, line.Quantity)); err != nil {
+	applied, err := applyOrderInventory(ctx, t.tx, orderInventoryItem{
+		ID: itemID, BrandID: line.BrandID, ProductID: line.ProductID, VariantID: line.ProductVariantID, Quantity: line.Quantity,
+	}, entities.InventoryReserve, "checkout_reserved")
+	if err != nil {
 		return err
+	}
+	if !applied {
+		result, err := t.tx.ExecContext(ctx, `UPDATE product_variants SET stock=stock-$2 WHERE id=$1 AND stock>=$2
+ AND NOT EXISTS (SELECT 1 FROM inventory_balances WHERE variant_id=$1 AND activated_at IS NOT NULL)`, line.ProductVariantID, line.Quantity)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return usecase.ErrInsufficientStock
+		}
+		if err = changedRow(t.tx.ExecContext(ctx, `INSERT INTO order_reservations(order_id,product_variant_id,quantity,reserved_at)
+ SELECT o.id,$3,$4,o.created_at FROM orders o WHERE o.id=$1 AND o.user_id=$2`, orderID, t.userID, line.ProductVariantID, line.Quantity)); err != nil {
+			return err
+		}
 	}
 	if err = changedRow(t.tx.ExecContext(ctx, `DELETE FROM cart_items WHERE user_id=$1 AND product_variant_id=$2 AND quantity=$3`, t.userID, line.ProductVariantID, line.Quantity)); err != nil {
 		return err
@@ -222,7 +239,7 @@ func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64]
 }
 
 // Reservation release follows catalog -> owned order -> reservations.
-// The payment path takes the order and hold locks without changing catalog stock.
+// Payment allocation uses the same catalog and parent-order lock order.
 func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entities.Order) error) (*entities.Order, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -258,6 +275,9 @@ func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entiti
 		}
 		if at == nil {
 			return nil, entities.ErrInvalidTransition
+		}
+		if err = transitionOrderInventory(ctx, tx, id, entities.InventoryRelease, "order_"+order.Status()); err != nil {
+			return nil, err
 		}
 		if err = releaseOrderReservations(ctx, tx, uid, id, *at); err != nil {
 			return nil, err

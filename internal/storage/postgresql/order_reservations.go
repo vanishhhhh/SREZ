@@ -16,7 +16,7 @@ func lockOrderCatalog(ctx context.Context, tx *sqlx.Tx, uid, id int64) error {
 		BrandID   int64 `db:"brand_id"`
 		ProductID int64 `db:"product_id"`
 	}
-	if err := tx.SelectContext(ctx, &refs, `SELECT DISTINCT i.brand_id,i.product_id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.id=$1 AND o.user_id=$2`, id, uid); err != nil {
+	if err := tx.SelectContext(ctx, &refs, `SELECT DISTINCT i.brand_id,i.product_id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.id=$1 AND ($2::bigint=0 OR o.user_id=$2)`, id, uid); err != nil {
 		return err
 	}
 	if len(refs) == 0 {
@@ -55,7 +55,8 @@ func releaseOrderReservations(ctx context.Context, tx *sqlx.Tx, uid, id int64, a
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].VariantID < rows[j].VariantID })
 	for _, r := range rows {
-		result, err := tx.ExecContext(ctx, `UPDATE product_variants SET stock=stock+$2 WHERE id=$1 AND stock<=$3`, r.VariantID, r.Quantity, int64(math.MaxInt64)-r.Quantity)
+		result, err := tx.ExecContext(ctx, `UPDATE product_variants SET stock=stock+$2 WHERE id=$1 AND stock<=$3
+ AND NOT EXISTS (SELECT 1 FROM inventory_balances WHERE variant_id=$1 AND activated_at IS NOT NULL)`, r.VariantID, r.Quantity, int64(math.MaxInt64)-r.Quantity)
 		if err != nil {
 			return err
 		}

@@ -279,10 +279,24 @@ func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
 }
 
 func TestPostgresPaymentRacesReservationRelease(t *testing.T) {
+	testPaymentRacesReservationRelease(t, false)
+}
+
+func TestPostgresOrderInventoryPaymentRaces(t *testing.T) {
+	testPaymentRacesReservationRelease(t, true)
+}
+
+func testPaymentRacesReservationRelease(t *testing.T, active bool) {
 	for _, expiry := range []bool{false, true} {
 		for _, paymentFirst := range []bool{false, true} {
 			t.Run(fmt.Sprintf("expiry_%t_payment_first_%t", expiry, paymentFirst), func(t *testing.T) {
-				f := newPVMFixture(t, true)
+				var f pvmFixture
+				if active {
+					f = inventorySandboxFixture(t)
+					enableSyntheticInventory(t, f, f.variant)
+				} else {
+					f = newPVMFixture(t, true)
+				}
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				orderStore := postgresql.NewSandboxOrders(f.db)
@@ -363,13 +377,27 @@ func TestPostgresPaymentRacesReservationRelease(t *testing.T) {
 				pvmCheck(t, err)
 				current, err := repository.Current(ctx, f.owner, order.ID())
 				pvmCheck(t, err)
+				if active {
+					if paymentFirst {
+						assertOrderInventory(t, f, f.variant, 1, 0, 1, 2, "allocated")
+					} else {
+						assertOrderInventory(t, f, f.variant, 1, 0, 0, 2, "released")
+					}
+					if count(t, f.db, "order_reservations") != 0 {
+						t.Fatal("active hold duplicated in legacy reservations")
+					}
+				}
+				wantLegacy := 1
+				if active {
+					wantLegacy = 0
+				}
 				var stock, reserved, refunds, transitions int
 				pvmCheck(t, f.db.GetContext(ctx, &stock, "SELECT stock FROM product_variants WHERE id=$1", f.variant))
 				pvmCheck(t, f.db.GetContext(ctx, &refunds, "SELECT count(*) FROM payment_refunds WHERE payment_id=$1", a.ID))
 				pvmCheck(t, f.db.GetContext(ctx, &transitions, "SELECT count(*) FROM payment_operations WHERE payment_id=$1 AND operation=$2", a.ID, current.Status))
 				if paymentFirst {
 					pvmCheck(t, f.db.GetContext(ctx, &reserved, "SELECT count(*) FROM order_reservations WHERE order_id=$1 AND consumed_at IS NOT NULL AND released_at IS NULL", order.ID()))
-					if final.Status() != "paid" || current.Status != "succeeded" || stock != heldStock || reserved != 1 || refunds != 0 || transitions != 1 {
+					if final.Status() != "paid" || current.Status != "succeeded" || stock != heldStock || reserved != wantLegacy || refunds != 0 || transitions != 1 {
 						t.Fatalf("unexpected paid outcome: %s %s stock=%d reserved=%d refunds=%d transitions=%d", final.Status(), current.Status, stock, reserved, refunds, transitions)
 					}
 				} else {
@@ -378,7 +406,7 @@ func TestPostgresPaymentRacesReservationRelease(t *testing.T) {
 					if expiry {
 						status = "expired"
 					}
-					if final.Status() != status || current.Status != "late_succeeded" || stock != heldStock+1 || reserved != 1 || refunds != 1 || transitions != 1 {
+					if final.Status() != status || current.Status != "late_succeeded" || stock != heldStock+1 || reserved != wantLegacy || refunds != 1 || transitions != 1 {
 						t.Fatalf("unexpected release outcome: %s %s stock=%d reserved=%d refunds=%d transitions=%d", final.Status(), current.Status, stock, reserved, refunds, transitions)
 					}
 				}

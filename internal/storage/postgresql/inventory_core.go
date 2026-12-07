@@ -62,9 +62,12 @@ func (t *managementTx) lockInventoryOrderItem(ctx context.Context, cmd entities.
 	return order.Status, order.Demo || legacy, err
 }
 
-func (t *managementTx) ApplyStagedInventory(ctx context.Context, actor int64, cmd entities.InventoryCommand) (bool, error) {
+func (t *managementTx) ApplyInventoryCommand(ctx context.Context, actor int64, cmd entities.InventoryCommand, active bool) (bool, error) {
 	if cmd.BrandID != t.brandID {
 		return false, usecase.ErrResourceHidden
+	}
+	if active && (actor <= 0 || cmd.Action != entities.InventoryCorrect) {
+		return false, usecase.ErrForbidden
 	}
 	var demo bool
 	if err := t.tx.GetContext(ctx, &demo, "SELECT demo FROM deployment_mode WHERE singleton FOR SHARE"); err != nil {
@@ -124,7 +127,7 @@ func (t *managementTx) ApplyStagedInventory(ctx context.Context, actor int64, cm
 	var before entities.InventoryBalance
 	err = t.tx.GetContext(ctx, &before, `
  SELECT on_hand,held,allocated,version FROM inventory_balances
- WHERE brand_id=$1 AND variant_id=$2 AND activated_at IS NULL FOR UPDATE`, t.brandID, cmd.VariantID)
+ WHERE brand_id=$1 AND variant_id=$2 AND (activated_at IS NOT NULL)=$3 FOR UPDATE`, t.brandID, cmd.VariantID, active)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
@@ -147,22 +150,32 @@ func (t *managementTx) ApplyStagedInventory(ctx context.Context, actor int64, cm
 	if err != nil {
 		return false, err
 	}
-	if err = t.writeInventoryTransition(ctx, cmd, ids, before, after, state, nextState); err != nil {
+	if err = t.writeInventoryTransition(ctx, cmd, ids, before, after, state, nextState, active); err != nil {
 		return false, err
 	}
-	_, err = t.tx.ExecContext(ctx, `
+	if active {
+		if err = projectInventoryStock(ctx, t.tx, cmd.VariantID, before, after); err != nil {
+			return false, err
+		}
+	}
+	err = t.appendInventoryMovement(ctx, cmd, ids, before, after, actor, evidence)
+	return err == nil, err
+}
+
+func (t *managementTx) appendInventoryMovement(ctx context.Context, cmd entities.InventoryCommand, ids inventoryCatalog, before, after entities.InventoryBalance, actor int64, evidence []byte) error {
+	_, err := t.tx.ExecContext(ctx, `
  INSERT INTO inventory_movements
  (brand_id,variant_id,kind,on_hand_delta,held_delta,allocated_delta,actor_user_id,reason_code,source_key,command,order_item_id,legacy_available)
  VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7,0),$8,$9,$10,NULLIF($11,0),CASE WHEN $3='initial_count' THEN $12::bigint END)`, t.brandID, cmd.VariantID, cmd.Action,
 		after.OnHand-before.OnHand, after.Held-before.Held, after.Allocated-before.Allocated, actor, cmd.Reason, cmd.SourceKey, string(evidence), cmd.OrderItemID, ids.LegacyAvailable)
 	var duplicate *pq.Error
 	if errors.As(err, &duplicate) && duplicate.Code == "23505" {
-		return false, usecase.ErrInventoryConflict
+		return usecase.ErrInventoryConflict
 	}
-	return err == nil, err
+	return err
 }
 
-func (t *managementTx) writeInventoryTransition(ctx context.Context, cmd entities.InventoryCommand, ids inventoryCatalog, before, after entities.InventoryBalance, state, nextState string) error {
+func (t *managementTx) writeInventoryTransition(ctx context.Context, cmd entities.InventoryCommand, ids inventoryCatalog, before, after entities.InventoryBalance, state, nextState string, active bool) error {
 	if before.Version == 0 {
 		_, err := t.tx.ExecContext(ctx, `
  INSERT INTO inventory_balances (brand_id,product_id,color_id,variant_id,on_hand,held,allocated,version)
@@ -171,8 +184,8 @@ func (t *managementTx) writeInventoryTransition(ctx context.Context, cmd entitie
 	}
 	if err := changedRow(t.tx.ExecContext(ctx, `
  UPDATE inventory_balances SET on_hand=$3,held=$4,allocated=$5,version=$6
- WHERE brand_id=$1 AND variant_id=$2 AND version=$7 AND activated_at IS NULL`,
-		t.brandID, cmd.VariantID, after.OnHand, after.Held, after.Allocated, after.Version, before.Version)); err != nil {
+ WHERE brand_id=$1 AND variant_id=$2 AND version=$7 AND (activated_at IS NOT NULL)=$8`,
+		t.brandID, cmd.VariantID, after.OnHand, after.Held, after.Allocated, after.Version, before.Version, active)); err != nil {
 		return err
 	}
 	if !cmd.UsesObligation() {

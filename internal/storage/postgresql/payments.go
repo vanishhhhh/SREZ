@@ -6,7 +6,9 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
+	"srez/internal/entities"
 	"srez/internal/payments"
+	"srez/internal/usecase"
 )
 
 type Payments struct{ db *sqlx.DB }
@@ -137,6 +139,18 @@ func activeClaim(ctx context.Context, tx *sqlx.Tx, table, id string, claim int64
 
 func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed payments.ProviderPayment) error {
 	return s.transact(ctx, func(tx *sqlx.Tx) error {
+		// Active settlement shares catalog locks with checkout and cancellation.
+		if observed.Status == "succeeded" {
+			if err := lockOrderCatalog(ctx, tx, 0, initial.OrderID); err != nil {
+				if errors.Is(err, usecase.ErrResourceHidden) {
+					return payments.ErrNotFound
+				}
+				return err
+			}
+			if err := lockInventoryDeployment(ctx, tx); err != nil {
+				return err
+			}
+		}
 		order, err := lockPayableOrder(ctx, tx, initial.OrderID, 0)
 		if err != nil {
 			return err
@@ -176,9 +190,16 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
    UPDATE orders SET status='paid',paid_at=$2
    WHERE id=$1 AND status='unpaid' AND $2>=created_at AND $2<cancel_before
    AND EXISTS(SELECT 1 FROM order_items WHERE order_id=$1)
-   AND NOT EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=$1 AND NOT EXISTS
-    (SELECT 1 FROM order_reservations r WHERE r.order_id=i.order_id AND r.product_variant_id=i.product_variant_id
-     AND r.quantity=i.quantity AND r.released_at IS NULL AND r.consumed_at IS NULL))`, a.OrderID, observed.CapturedAt)
+   AND NOT EXISTS(
+    SELECT 1 FROM order_items i
+    LEFT JOIN order_reservations r ON r.order_id=i.order_id AND r.product_variant_id=i.product_variant_id
+    LEFT JOIN inventory_obligations io ON io.order_item_id=i.id
+    WHERE i.order_id=$1 AND NOT COALESCE(CASE WHEN io.order_item_id IS NULL
+      THEN r.quantity=i.quantity AND r.released_at IS NULL AND r.consumed_at IS NULL
+      ELSE io.state='held' AND r.order_id IS NULL
+           AND current_database()='srez_payments_sandbox'
+           AND NOT (SELECT demo FROM deployment_mode WHERE singleton)
+    END,false))`, a.OrderID, observed.CapturedAt)
 			if err != nil {
 				return err
 			}
@@ -187,6 +208,9 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 				return err
 			}
 			if affected == 1 {
+				if err = transitionOrderInventory(ctx, tx, a.OrderID, entities.InventoryAllocate, "payment_allocated"); err != nil {
+					return err
+				}
 				if _, err = tx.ExecContext(ctx, `UPDATE order_reservations SET consumed_at=clock_timestamp()
     WHERE order_id=$1 AND released_at IS NULL AND consumed_at IS NULL`, a.OrderID); err != nil {
 					return err

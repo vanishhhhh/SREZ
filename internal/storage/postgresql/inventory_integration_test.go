@@ -33,12 +33,19 @@ func TestPostgresInventoryUpgradePreservesLegacyAvailableAndReservations(t *test
 	}
 	f := seedPVMFixture(t, db, true)
 	ctx := t.Context()
-	shopping := usecase.NewShopping(postgresql.NewShopping(db))
 	orders := usecase.NewOrders(postgresql.NewOrders(db))
-	_, err = shopping.ChangeCart(ctx, f.owner, f.variant, 1, true)
-	pvmCheck(t, err)
-	order, err := orders.Checkout(ctx, f.owner)
-	pvmCheck(t, err)
+	// This fixture represents a checkout written by a pre-inventory binary.
+	// Current checkout requires the complete migration chain before startup.
+	var orderID int64
+	pvmCheck(t, db.Get(&orderID, `
+ WITH instant AS (SELECT clock_timestamp() AS t)
+ INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before)
+ SELECT $1,'unpaid',100,t,t+interval '15 minutes' FROM instant RETURNING id`, f.owner))
+	exec(t, db, "INSERT INTO brand_orders(order_id,brand_id,created_at) SELECT id,$2,created_at FROM orders WHERE id=$1", orderID, f.brand)
+	exec(t, db, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks)
+ VALUES($1,$2,$3,$4,'Historical','Black','One Size',1,100,100)`, orderID, f.variant, f.product, f.brand)
+	exec(t, db, "INSERT INTO order_reservations(order_id,product_variant_id,quantity,reserved_at) SELECT id,$2,1,created_at FROM orders WHERE id=$1", orderID, f.variant)
+	exec(t, db, "UPDATE product_variants SET stock=stock-1 WHERE id=$1", f.variant)
 	auditStock(t, f, 0)
 	migrate(t, db)
 	assertCurrentMigrationJournal(t, db)
@@ -51,7 +58,7 @@ func TestPostgresInventoryUpgradePreservesLegacyAvailableAndReservations(t *test
 	if err = f.m.DeleteVariant(ctx, f.owner, f.product, f.color, f.variant); !errors.Is(err, usecase.ErrInventoryConflict) {
 		t.Fatal("open legacy reservation did not block deletion", err)
 	}
-	_, err = orders.Cancel(ctx, f.owner, order.ID())
+	_, err = orders.Cancel(ctx, f.owner, orderID)
 	pvmCheck(t, err)
 	item, err = f.m.InventoryVariant(ctx, f.owner, f.brand, f.variant)
 	pvmCheck(t, err)
