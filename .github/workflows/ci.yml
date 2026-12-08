@@ -111,11 +111,31 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chrome
       - name: Start isolated browser environment
+        env:
+          SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
+          SREZ_CHECKOUT_DELIVERY_MODE: compatibility
         run: |
           node frontend/scripts/prepare-local.mjs
           docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --build --wait --wait-timeout 120
-      - name: All browser scenarios, no production target
+      - name: Browser scenarios with legacy checkout compatibility
         run: node scripts/qa-browser.mjs all
-      - name: Stop test services, retain volumes
+      - name: Strict checkout browser scenarios
+        if: ${{ !cancelled() }}
+        env:
+          SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
+          SREZ_CHECKOUT_DELIVERY_MODE: strict
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --wait --wait-timeout 120 app
+          node scripts/qa-browser.mjs checkout-address
+      - name: Inventory browser scenario on dedicated disposable database
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+          export SREZ_INVENTORY_QA_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          docker compose -p srez-browser-inventory-qa -f compose.qa.yaml -f compose.inventory-qa.yaml up -d --wait --wait-timeout 120
+          SREZ_QA_PROJECT=srez-browser-inventory-qa node scripts/qa-browser.mjs inventory-reconciliation
+      - name: Stop test services
         if: always()
-        run: docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+          docker compose -p srez-browser-inventory-qa -f compose.qa.yaml stop

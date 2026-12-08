@@ -13,7 +13,11 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
     process.env.SREZ_INVENTORY_QA_E2E !== '1',
     'Requires the disposable inventory QA overlay.',
   );
-  expect(['srez-inventory-phase4b3-qa', 'srez-phase8c-inventory-qa']).toContain(qaProject);
+  expect([
+    'srez-inventory-phase4b3-qa',
+    'srez-phase8c-inventory-qa',
+    'srez-browser-inventory-qa',
+  ]).toContain(qaProject);
   const owner = await account(request, 'count');
   const editor = await account(request, 'editor');
   const support = await account(request, 'help');

@@ -4,7 +4,11 @@ import { dirname, resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), frontend = resolve(root, 'frontend');
 const scope = process.argv[2] || 'all';
-if (!['all', 'wishlists', 'seller', 'buyer', 'auth', 'public', 'email-verification', 'password-recovery'].includes(scope)) throw Error('Unknown QA browser scope');
+const dedicatedSpecs = {
+  'checkout-address': 'checkout-address.spec.ts',
+  'inventory-reconciliation': 'inventory-reconciliation.spec.ts',
+};
+if (!['all', 'wishlists', 'seller', 'buyer', 'auth', 'public', 'email-verification', 'password-recovery', ...Object.keys(dedicatedSpecs)].includes(scope)) throw Error('Unknown QA browser scope');
 const log = resolve(root, `mvp-browser-${scope}.log`), out = createWriteStream(log);
 const redact = text => text.replace(/((?:\/api)?\/wishlists\/shared\/|\/w\/)[A-Za-z0-9_-]+/g, '$1[redacted]')
   .replace(/([#?&]token=)[A-Za-z0-9_%+-]+/g, '$1[redacted]')
@@ -14,6 +18,7 @@ const redact = text => text.replace(/((?:\/api)?\/wishlists\/shared\/|\/w\/)[A-Z
 const qaProject = process.env.SREZ_QA_PROJECT || 'srez-mvp-qa';
 if (!/^srez-[a-z0-9]+(?:-[a-z0-9]+)*-qa$/.test(qaProject)) throw Error('Expected an isolated SREZ Compose QA project');
 const env = { ...process.env, SREZ_QA_PROJECT: qaProject, CI: '1', SREZ_E2E_BASE_URL: 'http://localhost:5175', SREZ_PUBLIC_E2E_URL: 'http://localhost:5175', SREZ_AUTH_E2E_LIVE: '1', SREZ_PUBLIC_E2E_LIVE: '1', SREZ_BUYER_E2E_LIVE: '1', SREZ_MVP_E2E_LIVE: '1', SREZ_EXPIRY_DB: `${qaProject}-db-1` };
+if (scope === 'inventory-reconciliation') env.SREZ_INVENTORY_QA_E2E = '1';
 const cli = resolve(frontend, 'node_modules/@playwright/test/cli.js');
 function qaContainer(service, port) {
   const name = `${qaProject}-${service}-1`;
@@ -55,7 +60,7 @@ if (scope === 'all') {
   const listing = spawnSync(process.execPath, [cli, 'test', '--list', '--reporter=json'], { cwd: frontend, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   if (listing.status !== 0) throw Error('QA test discovery failed');
   const report = JSON.parse(listing.stdout);
-  files = [...new Set(report.suites.map(suite => basename(suite.file)))];
+  files = [...new Set(report.suites.map(suite => basename(suite.file)))].filter(file => !Object.values(dedicatedSpecs).includes(file));
   if (!files.length || files.some(file => !/^[A-Za-z0-9_.-]+\.spec\.ts$/.test(file))) throw Error('Unexpected spec discovery');
 } else files = [scope + '.spec.ts'];
 const results = [];
