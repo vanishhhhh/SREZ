@@ -1,112 +1,83 @@
-.guest-section__hero {
-  border-bottom: 1px solid var(--line);
+.guest-section {
+  --guest-art-position: right 47%;
+  --guest-art-size: cover;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(var(--guest-wash)) 25%,
+      rgb(var(--guest-wash) / 94%) 53%,
+      rgb(var(--guest-wash) / 54%)
+    ),
+    var(--guest-art) var(--guest-art-position) / var(--guest-art-size) no-repeat,
+    rgb(var(--guest-wash));
+}
+.guest-section[data-section='wishlists'] {
+  --guest-wash: 242 237 226;
+  --guest-art: url('../storefront/editorial/guest-cover.webp');
+  --guest-art-position: right 40%;
+}
+.guest-section[data-section='orders'] {
+  --guest-wash: 236 237 229;
+  --guest-art: repeating-linear-gradient(112deg, #c8cabc 0 1px, #e4e5da 1px 20px);
+}
+.guest-section[data-section='favorites'] {
+  --guest-wash: 237 234 226;
+  --guest-art: url('../storefront/editorial/fashion-cover.webp');
+  --guest-art-position: right 38%;
+}
+.guest-section[data-section='cart'] {
+  --guest-wash: 239 236 230;
+  --guest-art: url('../storefront/editorial/guest-catalog.webp');
+  --guest-art-size: min(78%, 820px) auto;
+}
+.guest-section[data-section='studio'] {
+  --guest-wash: 232 234 222;
+  --guest-art: url('../storefront/editorial/guest-brands.webp');
+  --guest-art-position: right 34%;
 }
 .guest-section__inner {
-  padding-block: clamp(48px, 8vw, 116px);
-}
-.guest-section__copy {
-  min-width: 0;
-}
-.guest-section__label {
-  margin: 0 0 24px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  padding-block: clamp(64px, 8vw, 116px);
 }
 .guest-section h1 {
-  max-width: 14ch;
-  font-size: clamp(38px, 7.1vw, 100px);
-  line-height: 0.99;
+  max-width: 15ch;
+  font-size: clamp(38px, 5.3vw, 76px);
+  line-height: 1.06;
   text-wrap: balance;
 }
 .guest-section__description {
-  max-width: 54ch;
-  margin: clamp(20px, 3vw, 32px) 0 0;
-  font-size: clamp(16px, 1.6vw, 22px);
-  color: #51514b;
+  max-width: 42ch;
+  margin: 20px 0 0;
+  font-size: clamp(16px, 1.55vw, 21px);
+  color: #404339;
 }
 .guest-section__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 26px;
-  margin-top: 32px;
+  gap: 12px 24px;
+  margin-top: 28px;
 }
 .guest-section__actions .text-link {
-  padding-block: 10px;
-}
-.guest-section__benefits {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px clamp(20px, 4vw, 56px);
-  margin-block: 0;
-  padding-block: clamp(34px, 6vw, 76px);
-  list-style: none;
-}
-.guest-section__benefits li {
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
-.guest-section__benefits h2 {
-  margin-top: 14px;
-  font-size: clamp(22px, 2.5vw, 32px);
-}
-.guest-section__benefits p {
-  max-width: 35ch;
-  margin: 10px 0 0;
-  color: #51514b;
-}
-.guest-section--studio .guest-section__hero {
-  color: var(--paper);
-  background: var(--ink);
-}
-.guest-section--studio .guest-section__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  display: inline-flex;
   align-items: center;
-  gap: clamp(28px, 5vw, 72px);
-  padding-block: clamp(36px, 6vw, 82px);
-}
-.guest-section--studio h1 {
-  font-size: clamp(38px, 6.1vw, 86px);
-}
-.guest-section--studio .guest-section__description {
-  color: #d4d3cc;
-}
-.guest-section--studio .button--solid {
-  border-color: var(--paper);
-  color: var(--ink);
-  background: var(--paper);
-}
-.guest-section--studio .button--solid:hover {
-  border-color: var(--paper);
-  color: var(--paper);
-  background: transparent;
-}
-.guest-section--studio a:focus-visible {
-  outline-color: var(--paper);
-}
-.guest-section__image img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 @media (max-width: 720px) {
-  .guest-section--studio .guest-section__inner,
-  .guest-section__benefits {
-    grid-template-columns: minmax(0, 1fr);
+  .guest-section {
+    background-image:
+      linear-gradient(110deg, rgb(var(--guest-wash) / 97%) 8%, rgb(var(--guest-wash) / 77%)),
+      var(--guest-art);
   }
-  .guest-section__image img {
-    aspect-ratio: 16 / 10;
+  .guest-section[data-section='wishlists'] {
+    --guest-art: url('../storefront/editorial/guest-cover-mobile.webp');
   }
-}
-@media (max-width: 440px) {
-  .guest-section__actions {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
+  .guest-section[data-section='favorites'] {
+    --guest-art: url('../storefront/editorial/fashion-cover-mobile.webp');
+  }
+  .guest-section[data-section='cart'] {
+    --guest-art-size: min(80%, 480px) auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

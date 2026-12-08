@@ -13,17 +13,18 @@ import (
 )
 
 type Handler struct {
-	router     *gin.Engine
-	users      *usecase.Users
-	brands     *usecase.Brands
-	products   *usecase.Products
-	management *usecase.Management
-	shopping   *usecase.Shopping
-	orders     *usecase.Orders
-	reviews    *usecase.Reviews
-	payments   *payments.Service
-	media      *usecase.Media
-	wishlists  *usecase.Wishlists
+	router      *gin.Engine
+	users       *usecase.Users
+	brands      *usecase.Brands
+	products    *usecase.Products
+	management  *usecase.Management
+	shopping    *usecase.Shopping
+	orders      *usecase.Orders
+	reviews     *usecase.Reviews
+	payments    *payments.Service
+	media       *usecase.Media
+	wishlists   *usecase.Wishlists
+	searchSlots chan struct{}
 }
 
 func NewWithUsers(users *usecase.Users) *Handler {
@@ -34,7 +35,7 @@ func New(users *usecase.Users, brands *usecase.Brands, products *usecase.Product
 	router := gin.New()
 	router.Use(gin.LoggerWithFormatter(safeAccessLog), safeRecovery(gin.DefaultErrorWriter))
 	_ = router.SetTrustedProxies(nil)
-	h := &Handler{router: router, users: users, brands: brands, products: products}
+	h := &Handler{router: router, users: users, brands: brands, products: products, searchSlots: make(chan struct{}, 8)}
 	h.publicRoutes()
 	return h
 }
@@ -46,6 +47,7 @@ func (h *Handler) publicRoutes() {
 		return
 	}
 	h.router.GET("/products", h.GetProducts)
+	h.router.GET("/products/suggestions", h.GetProductSuggestions)
 	h.router.GET("/products/:id", h.GetProduct)
 	h.router.GET("/products/:id/reviews", h.reviewsReady, h.listReviews)
 	h.router.GET("/brands", h.GetBrands)
@@ -167,7 +169,9 @@ func (h *Handler) mediaRoutes(x *authHTTP) {
 }
 
 func (h *Handler) wishlistRoutes(x *authHTTP) {
-	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, h.sharedWishlist)
+	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, x.optionalBearer, h.sharedWishlist)
+	h.router.PUT("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
+	h.router.DELETE("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
 	routes := h.router.Group("/", x.bearer, h.wishlistsReady)
 	routes.GET("/wishlists", h.listWishlists)
 	routes.POST("/wishlists", h.createWishlist)

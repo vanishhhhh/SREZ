@@ -23,7 +23,7 @@ func TestPostgresPasswordRecoveryRevokesAllCredentials(t *testing.T) {
 	const email = "recovery@example.test"
 	const old = "old recovery password 123"
 	const next = "new recovery password 456"
-	u, e := auth.Register(ctx, email, "recovery", "Recovery", old)
+	u, e := auth.Register(ctx, email, "recovery", "Recovery", old, true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -126,7 +126,7 @@ func TestPostgresPasswordRecoveryAtomicityConcurrencyAndRefreshRace(t *testing.T
 	tokens, _ := security.NewTokens(security.Digest("race jwt"), security.Digest("race csrf"), "srez", "api")
 	passwords := security.NewPasswords(2)
 	auth, v, inbox := testsupport.NewAuth(db, passwords, tokens)
-	u, e := auth.Register(ctx, "reset-race@example.test", "reset_race", "Race", "old password for race 123")
+	u, e := auth.Register(ctx, "reset-race@example.test", "reset_race", "Race", "old password for race 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -203,7 +203,7 @@ func TestPostgresPasswordRecoveryRotationExpiryAndPersistentQuota(t *testing.T) 
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("quota jwt"), security.Digest("quota csrf"), "srez", "api")
 	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
-	u, e := auth.Register(ctx, "reset-quota@example.test", "reset_quota", "Quota", "a sufficiently long password")
+	u, e := auth.Register(ctx, "reset-quota@example.test", "reset_quota", "Quota", "a sufficiently long password", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}

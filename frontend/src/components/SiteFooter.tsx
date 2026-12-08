@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { brandChromeStyle } from '../features/brand-page/IdentityStyles';
 import type { BrandPageConfig } from '../lib/brand-page';
@@ -19,6 +20,7 @@ export function SiteFooter({
     >
       <div className="container footer__content">
         <small>© {year} SREZ</small>
+        <Link to="/agreement">Пользовательское соглашение</Link>
         {storefront && <a href="#site-top">Наверх</a>}
       </div>
     </footer>

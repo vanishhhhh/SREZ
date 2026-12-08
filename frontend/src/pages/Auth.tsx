@@ -7,9 +7,11 @@ import { session } from '../lib/client';
 import { ApiError } from '../lib/http';
 import { passwordValid, validReturnPath } from '../lib/format';
 import { InputField, PasswordField } from '../components/forms';
+import { HeaderWordmark } from '../components/HeaderWordmark';
 import { UploadField } from '../features/media/UploadField';
 import { deleteAvatar } from '../features/media/api';
 import { Avatar, Button, Icon, Notice, PageTitle, useAction } from '../components/ui';
+import { AGREEMENT_VERSION } from './Agreement';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
   const auth = useAuth();
@@ -17,6 +19,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const navigate = useNavigate();
   const action = useAction();
   const [needsVerification, setNeedsVerification] = useState('');
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [form, setForm] = useState({
     identifier: '',
     email: '',
@@ -36,6 +39,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     await action.run(async () => {
       const identifier = form.identifier;
       if (creating) {
+        if (!agreementAccepted) throw new Error('Для регистрации необходимо принять соглашение.');
         if (!passwordValid(form.password))
           throw new Error('Пароль: минимум 8 символов и максимум 1024 байта.');
         if (!form.display_name.trim()) throw new Error('Укажите имя.');
@@ -44,6 +48,8 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           username: form.username.trim(),
           display_name: form.display_name.trim(),
           password: form.password,
+          agreement_accepted: agreementAccepted,
+          agreement_version: AGREEMENT_VERSION,
         });
         setForm((previous) => ({ ...previous, password: '' }));
         navigate('/verify-email/pending', {
@@ -72,11 +78,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     }, undefined);
   }
   return (
-    <div className="auth-page">
+    <main id="main" className="auth-page" tabIndex={-1}>
       <div className="auth-story">
-        <Link to="/" className="wordmark">
-          SREZ<span>®</span>
-        </Link>
+        <HeaderWordmark />
       </div>
       <div className="auth-panel">
         <div className="auth-form">
@@ -164,6 +168,24 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 onChange={(e) => field('password', e.target.value)}
                 placeholder="Введите пароль"
               />
+              {creating && (
+                <div className="agreement-consent">
+                  <input
+                    id="agreement-accepted"
+                    name="agreement_accepted"
+                    type="checkbox"
+                    required
+                    checked={agreementAccepted}
+                    onChange={(event) => setAgreementAccepted(event.target.checked)}
+                  />
+                  <label htmlFor="agreement-accepted">
+                    Я принимаю пользовательское соглашение.
+                  </label>{' '}
+                  <Link to="/agreement" target="_blank" rel="noopener noreferrer">
+                    Прочитать соглашение
+                  </Link>
+                </div>
+              )}
               <Notice error>
                 {auth.status === 'unavailable' && formError === auth.error ? null : formError}
               </Notice>
@@ -185,7 +207,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 className="full-width"
               >
                 {creating ? 'Создать аккаунт' : 'Войти'}
-                <Icon name="arrow" />
               </Button>
             </fieldset>
           </form>
@@ -201,7 +222,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -232,7 +253,7 @@ export function AccountPage() {
           <h2>{user.display_name}</h2>
           <p className="muted">@{user.username}</p>
           <Link className="button button--outline full-width" to="/studio">
-            Студия бренда <Icon name="diagonal" size={16} />
+            Студия бренда
           </Link>
           <Button
             variant="ghost"
@@ -276,7 +297,7 @@ export function AccountPage() {
                 </p>
               )}
               <Button type="submit" loading={action.busy} disabled={!dirty}>
-                Сохранить профиль <Icon name="arrow" />
+                Сохранить профиль
               </Button>
             </fieldset>
           </form>

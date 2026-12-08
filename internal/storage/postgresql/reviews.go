@@ -16,7 +16,7 @@ func NewReviews(db *sqlx.DB) *Reviews { return &Reviews{db} }
 
 const visibleReviewProduct = `EXISTS(SELECT 1 FROM products p JOIN brands b ON b.id=p.brand_id WHERE p.id=$1 AND p.status='published' AND b.status='active')`
 const eligibleReviewPurchase = `EXISTS(SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.user_id=$2 AND i.product_id=$1 AND o.status='paid' AND o.paid_at IS NOT NULL)`
-const reviewSelect = `SELECT r.id,r.product_id,r.rating,r.body,r.created_at,r.updated_at,u.id AS "author.author_id",u.display_name AS "author.display_name" FROM product_reviews r JOIN users u ON u.id=r.user_id `
+const reviewSelect = `SELECT r.id,r.product_id,r.rating,r.body,r.created_at,r.updated_at,u.display_name AS "author.display_name" FROM product_reviews r JOIN users u ON u.id=r.user_id `
 
 func (s *Reviews) ListReviews(ctx context.Context, p int64, sort string, page, limit int) (*usecase.ReviewPage, error) {
 	tx, e := s.db.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})

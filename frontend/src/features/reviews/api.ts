@@ -5,7 +5,7 @@ export interface Review {
   product_id: number;
   rating: number;
   text: string;
-  author: { id: number; display_name: string };
+  author: { display_name: string };
   created_at: string;
   updated_at: string;
 }

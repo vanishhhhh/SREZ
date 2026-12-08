@@ -17,7 +17,14 @@ async function account(api: APIRequestContext, origin: string) {
     'buyer_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
   const registered = await api.post('/api/auth/register', {
     headers: { Origin: origin },
-    data: { username, email: username + '@example.com', display_name: 'Автор SREZ', password },
+    data: {
+      username,
+      email: username + '@example.com',
+      display_name: 'Автор SREZ',
+      password,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
+    },
   });
   expect(registered.status()).toBe(201);
   await verifyFixtureAccount(api, username + '@example.com');

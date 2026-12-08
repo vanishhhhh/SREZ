@@ -5,7 +5,7 @@ import { ApiError } from '../lib/http';
 import { validReturnPath } from '../lib/format';
 import { verificationLinkToken, forgetVerificationLink } from '../lib/verification-link';
 import { InputField } from '../components/forms';
-import { Button, Icon, Notice, useAction } from '../components/ui';
+import { Button, Notice, useAction } from '../components/ui';
 import { AuthFrame as Frame } from '../components/AuthFrame';
 const mask = (value: string) => {
   const index = value.indexOf('@');
@@ -55,9 +55,6 @@ export function VerificationPendingPage() {
   }
   return (
     <Frame>
-      <div className="verification-symbol">
-        <Icon name="arrow" size={32} />
-      </div>
       <h1>{initial.delivery === 'sent' ? 'Проверьте почту.' : 'Подтвердите email.'}</h1>
       {initial.delivery === 'sent' ? (
         <p className="muted">
@@ -106,7 +103,7 @@ export function VerificationPendingPage() {
         Mailpit — настоящая почта не используется.
       </p>
       <Link className="text-link" to="/login" state={{ from }}>
-        Перейти ко входу <Icon name="arrow" size={16} />
+        Перейти ко входу
       </Link>
     </Frame>
   );
@@ -132,7 +129,7 @@ export function VerifyEmailPage() {
         <>
           <p className="muted">Адрес подтверждён. Теперь можно войти в SREZ с вашим паролем.</p>
           <Link className="button button--solid" to="/login" state={{ from: '/account' }}>
-            Войти в SREZ <Icon name="arrow" />
+            Войти в SREZ
           </Link>
         </>
       ) : (
@@ -148,7 +145,7 @@ export function VerifyEmailPage() {
             </Notice>
           ) : (
             <Button onClick={() => void confirm()} loading={action.busy}>
-              Подтвердить почту <Icon name="arrow" />
+              Подтвердить почту
             </Button>
           )}
           <Notice error>{action.error}</Notice>

@@ -40,11 +40,11 @@ func TestAuthRejectsInvalidBeforeStorage(t *testing.T) {
 	a := NewAuth(repo, security.NewPasswords(1), tokens)
 	ctx := context.Background()
 	for _, email := range []string{"invalid", "юзер@example.com", strings.Repeat("a", 255) + "@example.com"} {
-		if _, err := a.Register(ctx, email, "valid_user", "Test", "a long enough password"); !errors.Is(err, entities.ErrInvalidValue) {
+		if _, err := a.Register(ctx, email, "valid_user", "Test", "a long enough password", true, CurrentAgreementVersion); !errors.Is(err, entities.ErrInvalidValue) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.Register(ctx, "valid@example.com", "valid_user", "Test", "short"); err == nil {
+	if _, err := a.Register(ctx, "valid@example.com", "valid_user", "Test", "short", true, CurrentAgreementVersion); err == nil {
 		t.Fatal("short password")
 	}
 	if _, err := a.Refresh(ctx, "bad", "csrf", false); !errors.Is(err, ErrAuth) {

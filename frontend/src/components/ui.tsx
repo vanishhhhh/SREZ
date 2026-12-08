@@ -39,11 +39,6 @@ const paths: Record<string, ReactNode> = {
       <path d="M4 12h15M13 5l7 7-7 7" />
     </>
   ),
-  diagonal: (
-    <>
-      <path d="M5 19 19 5M5 5h14v14" />
-    </>
-  ),
   plus: <path d="M12 4v16M4 12h16" />,
   close: <path d="m5 5 14 14M5 19 19 5" />,
   menu: <path d="M3 7h18M3 12h18M3 17h18" />,

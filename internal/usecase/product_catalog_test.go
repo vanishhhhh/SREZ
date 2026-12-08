@@ -26,7 +26,7 @@ func TestBrowseValidatesBeforeRepository(t *testing.T) {
 	for _, q := range []ProductQuery{
 		{Category: "not-a-category"}, {BrandID: -1}, {MinPrice: &negative}, {MaxPrice: &negative},
 		{MinPrice: &high, MaxPrice: &low}, {Size: strings.Repeat("я", 21)}, {Size: "\xff"},
-		{Color: "blue\x00"}, {Sort: "price; DROP TABLE products"}, {Page: -1},
+		{Color: "blue\x00"}, {Sort: "price; DROP TABLE products"}, {Sort: "relevance"}, {Sort: "relevance", Search: "   "}, {Page: -1},
 		{Limit: -1}, {Limit: 101}, {Page: math.MaxInt64, Limit: 100},
 	} {
 		r := &browsingRepoSpy{}
@@ -53,5 +53,19 @@ func TestBrowseDefaultsNormalizationAndErrors(t *testing.T) {
 	zero := int64(0)
 	if _, err := NormalizeProductQuery(ProductQuery{MinPrice: &zero, MaxPrice: &zero, Page: math.MaxInt64, Limit: 1}); err != nil {
 		t.Fatalf("valid boundaries rejected: %v", err)
+	}
+}
+
+func TestRelevanceSortRequiresSearch(t *testing.T) {
+	for _, q := range []ProductQuery{{Sort: "relevance"}, {Sort: "relevance", Search: "  "}} {
+		if _, err := NormalizeProductQuery(q); !errors.Is(err, ErrInvalidProductQuery) {
+			t.Fatalf("query %#v: %v", q, err)
+		}
+	}
+	for _, q := range []ProductQuery{{Sort: "relevance", Search: "hoodie"}, {Search: "hoodie"}} {
+		normalized, err := NormalizeProductQuery(q)
+		if err != nil || normalized.Sort != "relevance" {
+			t.Fatalf("query %#v: %#v %v", q, normalized, err)
+		}
 	}
 }

@@ -17,7 +17,6 @@ var (
 )
 
 type ReviewAuthor struct {
-	ID          int64  `json:"id" db:"author_id"`
 	DisplayName string `json:"display_name" db:"display_name"`
 }
 type Review struct {

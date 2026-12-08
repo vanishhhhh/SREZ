@@ -53,8 +53,8 @@ func (s *Wishlists) List(ctx context.Context, uid int64) ([]entities.Wishlist, e
 func (s *Wishlists) Detail(ctx context.Context, uid, id int64) (*usecase.WishlistDetail, error) {
 	return s.read(ctx, uid, id, nil)
 }
-func (s *Wishlists) Shared(ctx context.Context, hash []byte) (*usecase.WishlistDetail, error) {
-	return s.read(ctx, 0, 0, hash)
+func (s *Wishlists) Shared(ctx context.Context, hash []byte, viewer int64) (*usecase.WishlistDetail, error) {
+	return s.read(ctx, viewer, 0, hash)
 }
 func (s *Wishlists) read(ctx context.Context, uid, id int64, hash []byte) (*usecase.WishlistDetail, error) {
 	tx, err := s.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
@@ -109,6 +109,26 @@ func (s *Wishlists) read(ctx context.Context, uid, id int64, hash []byte) (*usec
 		}
 	}
 	detail := &usecase.WishlistDetail{Wishlist: meta.entity(), Items: []usecase.WishlistItem{}}
+	reservations := map[int64]bool{}
+	if hash != nil {
+		detail.IsOwner = uid == meta.OwnerID
+		if err = tx.GetContext(ctx, &detail.OwnerName, `SELECT display_name FROM users WHERE id=$1`, meta.OwnerID); err != nil {
+			return nil, err
+		}
+		if !detail.IsOwner {
+			var booked []struct {
+				Item int64 `db:"item_id"`
+				Mine bool  `db:"mine"`
+			}
+			if err = tx.SelectContext(ctx, &booked, `SELECT r.item_id,r.reserved_by=$2 AS mine
+ FROM wishlist_gift_reservations r JOIN wishlist_items i ON i.id=r.item_id WHERE i.wishlist_id=$1`, meta.ID, uid); err != nil {
+				return nil, err
+			}
+			for _, r := range booked {
+				reservations[r.Item] = r.Mine
+			}
+		}
+	}
 	for _, r := range rows {
 		index, visible := positions[r.ProductID]
 		// Public links never reveal a hidden product's identifiers or a tombstone.
@@ -131,6 +151,15 @@ func (s *Wishlists) read(ctx context.Context, uid, id int64, hash []byte) (*usec
 		// Public positions are compact: gaps must not reveal the hidden count.
 		if hash != nil {
 			item.Position = len(detail.Items)
+			if !detail.IsOwner {
+				item.Reservation = "available"
+				if mine, booked := reservations[item.ID]; booked {
+					item.Reservation = "reserved"
+					if mine {
+						item.Reservation = "mine"
+					}
+				}
+			}
 		}
 		detail.Items = append(detail.Items, item)
 	}
@@ -328,7 +357,13 @@ func (s *Wishlists) Reorder(ctx context.Context, uid, id int64, items []int64) e
 	})
 }
 func (s *Wishlists) Share(ctx context.Context, uid, id int64, hash, sealed []byte) error {
-	return s.within(ctx, uid, id, func(tx *sqlx.Tx, _ *wishlistRow) error {
+	return s.within(ctx, uid, id, func(tx *sqlx.Tx, row *wishlistRow) error {
+		if row.Visibility == "public" {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM wishlist_gift_reservations r USING wishlist_items i
+ WHERE r.item_id=i.id AND i.wishlist_id=$1`, id); err != nil {
+				return err
+			}
+		}
 		visibility := "private"
 		var digest, ciphertext any
 		if hash != nil {
