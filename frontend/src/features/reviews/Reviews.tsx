@@ -213,22 +213,7 @@ export function Reviews({ productId, inline = false }: { productId: number; inli
           ) : editing ? (
             <form onSubmit={submit} aria-labelledby={formHeadingId}>
               <h3 id={formHeadingId}>{own ? 'Изменить отзыв' : 'Ваш отзыв'}</h3>
-              <fieldset className="reviews__rating">
-                <legend>Оценка</legend>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <label key={n}>
-                    <input
-                      type="radio"
-                      name="rating"
-                      value={n}
-                      required
-                      checked={rating === n}
-                      onChange={() => setRating(n)}
-                    />{' '}
-                    {n} ★
-                  </label>
-                ))}
-              </fieldset>
+              <ReviewRating rating={rating} onChange={setRating} />
               <Field label="Отзыв" hint="До 2000 символов">
                 <textarea
                   name="text"
@@ -279,4 +264,63 @@ export function Reviews({ productId, inline = false }: { productId: number; inli
       </div>
     </section>
   );
+}
+
+export function ReviewRating({
+  rating,
+  onChange,
+}: {
+  rating: number;
+  onChange: (value: number) => void;
+}) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  return (
+    <fieldset
+      className="reviews__rating"
+      onPointerLeave={() => setHovered(null)}
+      onPointerCancel={() => setHovered(null)}
+      onPointerDown={(event) => {
+        if (event.pointerType !== 'mouse') setHovered(null);
+      }}
+    >
+      <legend>Оценка</legend>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <label
+          key={n}
+          onPointerEnter={(event) => {
+            if (event.pointerType === 'mouse') setHovered(n);
+          }}
+        >
+          <input
+            type="radio"
+            name="rating"
+            value={n}
+            required
+            checked={rating === n}
+            onChange={() => {
+              setHovered(null);
+              onChange(n);
+            }}
+          />
+          <svg
+            className={
+              isRatingStarFilled(n, rating, hovered)
+                ? 'reviews__star reviews__star--selected'
+                : 'reviews__star'
+            }
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M12 2.5 14.94 8.46 21.52 9.42 16.76 14.06 17.88 20.62 12 17.52 6.12 20.62 7.24 14.06 2.48 9.42 9.06 8.46 12 2.5Z" />
+          </svg>
+          <span className="sr-only">{n} из 5</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function isRatingStarFilled(star: number, rating: number, hovered: number | null) {
+  return star <= (hovered ?? rating);
 }
