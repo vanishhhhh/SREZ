@@ -1,3 +1,4 @@
+import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
 import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
 import { UploadField } from '../features/media/UploadField';
@@ -646,12 +647,7 @@ export function BrandStudioPage() {
         </nav>
       </div>
       {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
-      {allowed && tab === 'overview' && (
-        <section className="panel">
-          <h2>Обзор</h2>
-          <p>Выберите раздел кабинета для работы с брендом.</p>
-        </section>
-      )}
+      {allowed && tab === 'overview' && <WorkspaceDashboard key={brand.id} brand={brand.id} />}
       {allowed &&
         (tab === 'orders' || tab === 'delivery') &&
         (brandOrderId ? (
