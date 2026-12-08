@@ -20,7 +20,7 @@ func (m *Management) FulfillBrandOrder(ctx context.Context, actor int64, cmd ent
 		return false, err
 	}
 	err = m.brand(ctx, actor, cmd.BrandID, ordersFulfill, func(tx ManagementTx, brand *entities.Brand) error {
-		if brand.Status() == entities.BrandSuspended {
+		if brand.Status() == entities.BrandSuspended && !allowedWhileSuspended(cmd.Action) {
 			return ErrForbidden
 		}
 		repo, ok := tx.(fulfillmentTx)
@@ -37,7 +37,7 @@ func (m *Management) ResolveLegacyFulfillment(ctx context.Context, actor int64, 
 	if err := resolution.Validate(); err != nil {
 		return false, err
 	}
-	err = m.brand(ctx, actor, resolution.BrandID, ordersFulfill, func(tx ManagementTx, _ *entities.Brand) error {
+	err = m.brand(ctx, actor, resolution.BrandID, inventoryReconcile, func(tx ManagementTx, _ *entities.Brand) error {
 		repo, ok := tx.(fulfillmentTx)
 		if !ok {
 			return ErrFulfillmentIneligible

@@ -205,37 +205,32 @@ func (t *managementTx) fulfillmentInventory(ctx context.Context, orderID, actor 
 		return usecase.ErrFulfillmentIneligible
 	}
 	if allowNone {
-		allAbsent := true
-		for _, item := range items {
-			allAbsent = allAbsent && item.State == ""
-		}
-		if allAbsent {
-			var unresolved bool
-			if err := t.tx.GetContext(ctx, &unresolved, `
+		var unresolved bool
+		if err := t.tx.GetContext(ctx, &unresolved, `
  SELECT EXISTS(SELECT 1 FROM order_reservations r
  JOIN order_items i ON i.order_id=r.order_id AND i.product_variant_id=r.product_variant_id
  WHERE r.order_id=$1 AND i.brand_id=$2 AND r.released_at IS NULL
+ AND NOT EXISTS (SELECT 1 FROM inventory_obligations o WHERE o.order_item_id=i.id)
  AND NOT EXISTS (SELECT 1 FROM legacy_fulfillment_resolutions resolution
-     WHERE resolution.order_id=r.order_id AND resolution.variant_id=r.product_variant_id))`, orderID, t.brandID); err != nil {
-				return err
-			}
-			if unresolved {
-				return usecase.ErrFulfillmentIneligible
-			}
-			return nil
+     WHERE resolution.order_id=r.order_id AND resolution.variant_id=r.product_variant_id
+       AND r.consumed_at IS NOT NULL))`, orderID, t.brandID); err != nil {
+			return err
 		}
-	}
-	for _, item := range items {
-		if item.State != expected {
+		if unresolved {
 			return usecase.ErrFulfillmentIneligible
 		}
 	}
-	if action == "" {
-		return nil
-	}
 	for _, item := range items {
-		if _, err := applyOrderInventoryMovement(ctx, t.tx, item, action, reason, actor); err != nil {
-			return err
+		if allowNone && (item.State == "" || item.State == "released") {
+			continue
+		}
+		if item.State != expected {
+			return usecase.ErrFulfillmentIneligible
+		}
+		if action != "" {
+			if _, err := applyOrderInventoryMovement(ctx, t.tx, item, action, reason, actor); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

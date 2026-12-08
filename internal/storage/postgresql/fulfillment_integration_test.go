@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -281,12 +282,18 @@ func TestPostgresFulfillmentLegacyResolutionUnlocksReconciliation(t *testing.T) 
 	if _, err := f.m.ResolveLegacyFulfillment(ctx, f.owner, handover); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
 		t.Fatal("sandbox order recorded a real handover", err)
 	}
-	applied, err := f.m.ResolveLegacyFulfillment(ctx, f.owner, cmd)
+	cmd.Evidence = "25000000-0000-4000-8000-000000000001"
+	if _, err := f.m.ResolveShipmentLegacy(ctx, f.owner, cmd); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
+		t.Fatal("unknown evidence cleared a legacy obligation", err)
+	}
+	exec(t, f.db, `INSERT INTO fulfillment_operator_evidence(id,brand_order_id,actor_user_id,action,provenance,variant_id,record_digest)
+ VALUES ($1,$2,$3,$4,'verified_disposition',$5,$6)`, cmd.Evidence, bo, f.owner, cmd.Reason, f.variant, strings.Repeat("a", 64))
+	applied, err := f.m.ResolveShipmentLegacy(ctx, f.owner, cmd)
 	pvmCheck(t, err)
 	if !applied {
 		t.Fatal("confirmed resolution not recorded")
 	}
-	applied, err = f.m.ResolveLegacyFulfillment(ctx, f.owner, cmd)
+	applied, err = f.m.ResolveShipmentLegacy(ctx, f.owner, cmd)
 	pvmCheck(t, err)
 	if applied || count(t, f.db, "legacy_fulfillment_resolutions") != 1 || count(t, f.db, "inventory_obligations") != 0 {
 		t.Fatal("historical fulfillment replay or artificial allocation")
