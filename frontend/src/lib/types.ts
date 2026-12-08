@@ -51,6 +51,8 @@ export interface CardColor {
   available_sizes: string[];
 }
 export interface ProductCard extends Product {
+  average_rating?: number;
+  review_count?: number;
   preview_image_url: string;
   brand_name: string;
   brand_slug: string;

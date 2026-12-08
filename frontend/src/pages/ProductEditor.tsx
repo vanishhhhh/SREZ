@@ -141,7 +141,6 @@ function ProductForm({
       <Notice error>{action.error}</Notice>
       <Button type="submit" loading={action.busy}>
         {create ? 'Создать черновик' : 'Сохранить товар'}
-        <Icon name="arrow" size={16} />
       </Button>
     </form>
   );
@@ -397,7 +396,7 @@ export function ProductEditorPage() {
       <div className="container page">
         <LoadError message={feed.error || 'Товар недоступен.'} retry={feed.reload} />
         <Link to={'/studio/brands/' + brandId} className="text-link">
-          К бренду <Icon name="arrow" />
+          К бренду
         </Link>
       </div>
     );
@@ -433,7 +432,7 @@ export function ProductEditorPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Посмотреть <Icon name="diagonal" size={16} />
+                  Посмотреть
                 </Link>
                 <Button
                   variant="outline"
@@ -449,7 +448,7 @@ export function ProductEditorPage() {
                 disabled={brand.status !== 'active' || unsaved}
                 onClick={() => transition('publish')}
               >
-                Опубликовать товар <Icon name="diagonal" size={16} />
+                Опубликовать товар
               </Button>
             )}
             {product.status === 'hidden' && (
@@ -470,9 +469,7 @@ export function ProductEditorPage() {
         <Notice>
           Перед публикацией товара нужно опубликовать бренд.{' '}
           {role === 'owner' ? (
-            <Link to={`/studio/brands/${brand.id}?tab=settings`}>
-              Перейти к настройкам бренда →
-            </Link>
+            <Link to={`/studio/brands/${brand.id}?tab=settings`}>Перейти к настройкам бренда</Link>
           ) : (
             'Попросите владельца завершить настройки бренда.'
           )}

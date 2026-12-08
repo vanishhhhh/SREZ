@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandLogoArtwork } from './BrandLogoArtwork';
 import { resolveLogoFrame } from '../lib/brand-visual-composition';
@@ -9,11 +10,13 @@ export function HeaderWordmark({
   authenticated = false,
   logoStyle,
   identity,
+  onClick,
 }: {
   brand?: Brand;
   authenticated?: boolean;
   logoStyle?: BrandLogoStyle;
   identity?: BrandLogoIdentity;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   return brand ? (
     <BrandWordmark
@@ -24,7 +27,7 @@ export function HeaderWordmark({
       identity={identity}
     />
   ) : (
-    <Link to="/" className="wordmark" aria-label="SREZ — главная">
+    <Link to="/" className="wordmark" aria-label="SREZ — главная" onClick={onClick}>
       SREZ<span>®</span>
     </Link>
   );

@@ -90,7 +90,7 @@ export function DashboardLayout() {
           )}
           <div className="dashboard-sidebar__foot">
             <Link className="text-link" to="/catalog">
-              Вернуться к вещам <Icon name="diagonal" size={16} />
+              Вернуться к вещам
             </Link>
           </div>
         </aside>

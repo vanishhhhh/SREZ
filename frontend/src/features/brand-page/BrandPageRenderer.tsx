@@ -166,7 +166,7 @@ export function BrandPageRenderer({
                     {catalog?.heading === 'custom' ? catalog.title || 'Вещи бренда' : 'Вещи бренда'}
                   </h2>
                   <Link className="text-link" to={'/catalog?brand_id=' + brand.id}>
-                    Фильтры каталога <Icon name="arrow" />
+                    Фильтры каталога
                   </Link>
                 </div>
                 <ProductCollection {...products} preview={!!preview} />
@@ -296,19 +296,15 @@ function BrandContacts({
         <div className="brand-contacts">
           {website && (
             <a href={website} target="_blank" rel="noopener noreferrer">
-              Сайт бренда <Icon name="diagonal" size={15} />
+              Сайт бренда
             </a>
           )}
           {telegram && (
             <a href={telegram} target="_blank" rel="noopener noreferrer">
-              Telegram <Icon name="diagonal" size={15} />
+              Telegram
             </a>
           )}
-          {email && (
-            <a href={'mailto:' + email}>
-              Написать бренду <Icon name="diagonal" size={15} />
-            </a>
-          )}
+          {email && <a href={'mailto:' + email}>Написать бренду</a>}
         </div>
       </div>
     </section>

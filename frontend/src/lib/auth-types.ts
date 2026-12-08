@@ -26,6 +26,8 @@ export interface RegisterInput {
   username: string;
   display_name: string;
   password: string;
+  agreement_accepted: boolean;
+  agreement_version: string;
 }
 
 export interface ProfilePatch {

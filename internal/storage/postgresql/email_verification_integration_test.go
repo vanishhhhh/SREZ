@@ -21,7 +21,7 @@ func TestPostgresEmailVerificationAtomicAndIssuanceGate(t *testing.T) {
 	ctx := context.Background()
 	tokens, _ := security.NewTokens(security.Digest("email jwt test"), security.Digest("email csrf test"), "srez", "api")
 	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
-	user, e := auth.Register(ctx, "verify@example.com", "verify_user", "Verify", "a long verification password")
+	user, e := auth.Register(ctx, "verify@example.com", "verify_user", "Verify", "a long verification password", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -100,7 +100,7 @@ func TestPostgresEmailResendRotationExpiryAndPersistentLimits(t *testing.T) {
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("rotate jwt"), security.Digest("rotate csrf"), "srez", "api")
 	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
-	u, e := auth.Register(ctx, "rotate@example.com", "rotate_user", "Rotate", "long rotate password 123")
+	u, e := auth.Register(ctx, "rotate@example.com", "rotate_user", "Rotate", "long rotate password 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -150,7 +150,7 @@ func TestPostgresEmailVerificationRollbackAndLegacy(t *testing.T) {
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("rollback jwt"), security.Digest("rollback csrf"), "srez", "api")
 	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
-	user, e := auth.Register(ctx, "rollback@example.com", "rollback_user", "Rollback", "rollback password 123")
+	user, e := auth.Register(ctx, "rollback@example.com", "rollback_user", "Rollback", "rollback password 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -186,7 +186,7 @@ func TestPostgresEmailVerificationRollbackAndLegacy(t *testing.T) {
 	// Token collision rolls back the account INSERT and IP quota atomically.
 	another, _ := entities.NewUser("atomic@example.com", "atomic_user", "Atomic", hash, time.Now().UTC())
 	before := count(t, db, "users")
-	if _, e = repo.RegisterUnverified(ctx, *another, security.Digest(raw), security.Digest("rollback ip"), usecase.DefaultVerificationPolicy()); e == nil {
+	if _, e = repo.RegisterUnverified(ctx, *another, security.Digest(raw), security.Digest("rollback ip"), usecase.DefaultVerificationPolicy(), usecase.CurrentAgreementVersion); e == nil {
 		t.Fatal("expected unique token failure")
 	}
 	if count(t, db, "users") != before {

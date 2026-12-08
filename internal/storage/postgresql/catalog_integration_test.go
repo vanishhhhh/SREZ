@@ -50,7 +50,7 @@ func testDB(t *testing.T) *sqlx.DB {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	q.Set("search_path", schema)
+	q.Set("search_path", schema+",public")
 	u.RawQuery = q.Encode()
 	db, err := sqlx.Connect("postgres", u.String())
 	if err != nil {

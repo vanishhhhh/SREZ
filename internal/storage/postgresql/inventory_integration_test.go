@@ -2,11 +2,8 @@ package postgresql_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,19 +15,7 @@ import (
 
 func TestPostgresInventoryUpgradePreservesLegacyAvailableAndReservations(t *testing.T) {
 	db := testDB(t)
-	exec(t, db, `CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`)
-	files, err := os.ReadDir(migrationsDir)
-	pvmCheck(t, err)
-	for _, entry := range files {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".sql") || name >= "024_" {
-			continue
-		}
-		body, err := os.ReadFile(migrationsDir + "/" + name)
-		pvmCheck(t, err)
-		exec(t, db, string(body))
-		exec(t, db, "INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)", name, fmt.Sprintf("%x", sha256.Sum256(body)))
-	}
+	applyMigrationPrefix(t, db, "026_")
 	f := seedPVMFixture(t, db, true)
 	ctx := t.Context()
 	orders := usecase.NewOrders(postgresql.NewOrders(db))

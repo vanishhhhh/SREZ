@@ -75,15 +75,15 @@ func TestPostgresFulfillmentRecipientHTTPExpiryAndRevocation(t *testing.T) {
 	call(true, "GET", "/recipient", "", "", 404)
 }
 
-func TestPostgresFulfillmentUpgradeFrom029(t *testing.T) {
+func TestPostgresFulfillmentUpgradeFrom031(t *testing.T) {
 	db := testDB(t)
-	applyMigrationPrefix(t, db, "030_")
+	applyMigrationPrefix(t, db, "032_")
 	f := seedPVMFixture(t, db, true)
 	order, bo := checkoutFulfillment(t, f, f.variant)
 	var before int64
 	pvmCheck(t, db.Get(&before, "SELECT count(*) FROM order_delivery_snapshots WHERE order_id=$1", order))
-	if before != 1 || count(t, db, "schema_migrations") != 29 {
-		t.Fatal("expected populated migration 029 fixture")
+	if before != 1 || count(t, db, "schema_migrations") != 33 {
+		t.Fatal("expected populated migration 031 fixture")
 	}
 	migrate(t, db)
 	migrate(t, db)

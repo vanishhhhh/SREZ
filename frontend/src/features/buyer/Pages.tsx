@@ -20,6 +20,7 @@ import { useBuyer } from './Buyer';
 import { buyerStore } from './store';
 import { buyerAPI } from './api';
 import { PaymentPanel } from './PaymentPanel';
+import { OrderReviewLink } from './OrderReviewLink';
 import type { CartLine, Order } from './types';
 import { money } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -66,7 +67,7 @@ export function FavoritesPage() {
           title="Здесь будет ваш выбор"
           action={
             <Link className="button button--solid" to="/catalog">
-              Найти своё <Icon name="arrow" />
+              Найти своё
             </Link>
           }
         >
@@ -146,7 +147,7 @@ export function CartPage() {
           title="Пока ни одной вещи"
           action={
             <Link className="button button--solid" to="/catalog">
-              Перейти в каталог <Icon name="arrow" />
+              Перейти в каталог
             </Link>
           }
         >
@@ -241,12 +242,12 @@ export function CartPage() {
                   loading={state.busy}
                   disabled={!!invalid || !!state.cartError || state.cartLoading}
                 >
-                  Зарезервировать на 15 минут <Icon name="arrow" />
+                  Зарезервировать на 15 минут
                 </Button>
               </form>
             )}
             <Link className="text-link" to="/orders">
-              Проверить историю заказов <Icon name="diagonal" />
+              Проверить историю заказов
             </Link>
           </aside>
         </div>
@@ -265,7 +266,10 @@ export const orderDate = (value: string) =>
   new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
   );
-function useOrderClock(active: boolean, reload: () => Promise<void>) {
+export const isActiveReservation = (order: Order, now: number) =>
+  order.status === 'unpaid' && now < Date.parse(order.cancel_before);
+
+export function useOrderClock(active: boolean, reload: () => Promise<void>) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let inFlight = false;
@@ -280,7 +284,9 @@ function useOrderClock(active: boolean, reload: () => Promise<void>) {
     window.addEventListener('focus', refresh);
     window.addEventListener('srez-shopping-updated', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const clock = active ? setInterval(() => setNow(Date.now()), 1000) : undefined;
+    const tick = () => setNow(Date.now());
+    if (active) tick();
+    const clock = active ? setInterval(tick, 1000) : undefined;
     const poll = active ? setInterval(refresh, 5000) : undefined;
     return () => {
       clearInterval(clock);
@@ -351,9 +357,7 @@ export function OrdersPage() {
                   {orderStatus(order.status)}
                 </span>
                 <h2>
-                  <Link to={'/orders/' + order.id}>
-                    Заказ №{order.id} <Icon name="diagonal" />
-                  </Link>
+                  <Link to={'/orders/' + order.id}>Заказ №{order.id}</Link>
                 </h2>
                 <p>
                   {orderDate(order.created_at)} · {order.items.length} поз.
@@ -364,7 +368,7 @@ export function OrdersPage() {
                 <strong>{money(order.total_kopecks)}</strong>
                 <Reservation order={order} now={now} />
                 <Link className="text-link" to={'/orders/' + order.id}>
-                  Подробнее <Icon name="arrow" />
+                  Подробнее
                 </Link>
               </div>
             </article>
@@ -375,7 +379,7 @@ export function OrdersPage() {
           title="История ещё впереди"
           action={
             <Link className="button button--solid" to="/catalog">
-              Выбрать вещи <Icon name="arrow" />
+              Выбрать вещи
             </Link>
           }
         >
@@ -415,7 +419,7 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
         <LoadError message={order.error || 'Заказ недоступен.'} retry={order.reload} />
       </div>
     );
-  const canCancel = value.status === 'unpaid' && now < Date.parse(value.cancel_before);
+  const canCancel = isActiveReservation(value, now);
   return (
     <div className="container page">
       <Link className="text-link" to="/orders">
@@ -428,7 +432,7 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
       <div className="cart-layout">
         <section>
           <div className="order-lines">
-            {value.items.map((line) => (
+            {value.items.map((line, index) => (
               <article key={line.product_variant_id}>
                 <div>
                   <h2>{line.product_name}</h2>
@@ -438,6 +442,13 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
                   <p>{money(line.unit_price_kopecks)} за штуку</p>
                 </div>
                 <strong>{money(line.subtotal_kopecks)}</strong>
+                {value.items.findIndex((item) => item.product_id === line.product_id) === index && (
+                  <OrderReviewLink
+                    status={value.status}
+                    productId={line.product_id}
+                    productName={line.product_name}
+                  />
+                )}
               </article>
             ))}
           </div>

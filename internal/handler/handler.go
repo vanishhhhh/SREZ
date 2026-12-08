@@ -25,6 +25,8 @@ type Handler struct {
 	refundGatewayKey   *[32]byte
 	media              *usecase.Media
 	wishlists          *usecase.Wishlists
+	reviews            *usecase.Reviews
+	searchSlots        chan struct{}
 }
 
 func NewWithUsers(users *usecase.Users) *Handler {
@@ -35,7 +37,7 @@ func New(users *usecase.Users, brands *usecase.Brands, products *usecase.Product
 	router := gin.New()
 	router.Use(gin.LoggerWithFormatter(safeAccessLog), safeRecovery(gin.DefaultErrorWriter))
 	_ = router.SetTrustedProxies(nil)
-	h := &Handler{router: router, users: users, brands: brands, products: products}
+	h := &Handler{router: router, users: users, brands: brands, products: products, searchSlots: make(chan struct{}, 8)}
 	h.publicRoutes()
 	return h
 }
@@ -47,7 +49,9 @@ func (h *Handler) publicRoutes() {
 		return
 	}
 	h.router.GET("/products", h.GetProducts)
+	h.router.GET("/products/suggestions", h.GetProductSuggestions)
 	h.router.GET("/products/:id", h.GetProduct)
+	h.router.GET("/products/:id/reviews", h.reviewsReady, h.listReviews)
 	h.router.GET("/brands", h.GetBrands)
 	h.router.GET("/brands/:slug", h.GetBrand)
 }
@@ -89,6 +93,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
 	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)
+	h.reviewRoutes(x)
 	h.mediaRoutes(x)
 	h.wishlistRoutes(x)
 	return nil
@@ -190,7 +195,9 @@ func (h *Handler) mediaRoutes(x *authHTTP) {
 }
 
 func (h *Handler) wishlistRoutes(x *authHTTP) {
-	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, h.sharedWishlist)
+	h.router.GET("/wishlists/shared/:token", h.wishlistsReady, x.optionalBearer, h.sharedWishlist)
+	h.router.PUT("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
+	h.router.DELETE("/wishlists/shared/:token/items/:item_id/reservation", h.wishlistsReady, x.bearer, h.setGiftReservation)
 	routes := h.router.Group("/", x.bearer, h.wishlistsReady)
 	routes.GET("/wishlists", h.listWishlists)
 	routes.POST("/wishlists", h.createWishlist)
