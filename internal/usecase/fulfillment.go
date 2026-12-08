@@ -12,7 +12,6 @@ var ErrFulfillmentIneligible = errors.New("order is not eligible for fulfillment
 type fulfillmentTx interface {
 	BrandFulfillment(context.Context, int64) (entities.FulfillmentStatus, error)
 	ApplyFulfillment(context.Context, int64, entities.FulfillmentCommand) (bool, error)
-	ResolveLegacyFulfillment(context.Context, int64, entities.LegacyFulfillmentResolution) (bool, error)
 }
 
 func (m *Management) FulfillBrandOrder(ctx context.Context, actor int64, cmd entities.FulfillmentCommand) (applied bool, err error) {
@@ -28,21 +27,6 @@ func (m *Management) FulfillBrandOrder(ctx context.Context, actor int64, cmd ent
 			return ErrFulfillmentIneligible
 		}
 		applied, err = repo.ApplyFulfillment(ctx, actor, cmd)
-		return err
-	})
-	return applied && err == nil, err
-}
-
-func (m *Management) ResolveLegacyFulfillment(ctx context.Context, actor int64, resolution entities.LegacyFulfillmentResolution) (applied bool, err error) {
-	if err := resolution.Validate(); err != nil {
-		return false, err
-	}
-	err = m.brand(ctx, actor, resolution.BrandID, inventoryReconcile, func(tx ManagementTx, _ *entities.Brand) error {
-		repo, ok := tx.(fulfillmentTx)
-		if !ok {
-			return ErrFulfillmentIneligible
-		}
-		applied, err = repo.ResolveLegacyFulfillment(ctx, actor, resolution)
 		return err
 	})
 	return applied && err == nil, err

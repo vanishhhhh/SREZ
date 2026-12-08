@@ -3,6 +3,7 @@ import { Button, Empty, Field, Loading, LoadError, Media, Notice } from '../../c
 import { session } from '../../lib/client';
 import { money } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
+import { OrderFulfillment } from './Fulfillment';
 import './orders.css';
 
 const lifecycle = {
@@ -62,7 +63,13 @@ function OrderStates({ order }: { order: Order }) {
   );
 }
 
-export function BrandOrdersList({ brand }: { brand: number }) {
+export function BrandOrdersList({
+  brand,
+  delivery = false,
+}: {
+  brand: number;
+  delivery?: boolean;
+}) {
   const [params, setParams] = useSearchParams();
   const filters = new URLSearchParams();
   for (const key of keyList) {
@@ -78,13 +85,14 @@ export function BrandOrdersList({ brand }: { brand: number }) {
   );
   return (
     <section className="brand-orders">
-      <h2>Заказы</h2>
+      <h2>{delivery ? 'Доставка' : 'Заказы'}</h2>
+      {delivery && <p>Откройте заказ, чтобы проверить состояние сборки и отгрузки.</p>}
       <form
         className="brand-order-filters"
         key={filterOnly.toString()}
         onSubmit={(event) => {
           event.preventDefault();
-          const next = new URLSearchParams({ tab: 'orders' });
+          const next = new URLSearchParams({ tab: delivery ? 'delivery' : 'orders' });
           for (const [k, v] of new FormData(event.currentTarget)) {
             const value = String(v).trim();
             if (value) next.set(k, value);
@@ -133,7 +141,7 @@ export function BrandOrdersList({ brand }: { brand: number }) {
         <div className="button-row">
           <Button type="submit">Найти</Button>
           {query && (
-            <Link className="text-link" to="?tab=orders">
+            <Link className="text-link" to={delivery ? '?tab=delivery' : '?tab=orders'}>
               Сбросить
             </Link>
           )}
@@ -203,7 +211,7 @@ export function BrandOrderDetail({ brand, id }: { brand: number; id: string }) {
   const after = params.get('after_item');
   const back = new URLSearchParams(params);
   back.delete('after_item');
-  back.set('tab', 'orders');
+  back.set('tab', params.get('tab') === 'delivery' ? 'delivery' : 'orders');
   const feed = useLoad(
     (signal) =>
       session.request<Detail>(
@@ -275,6 +283,7 @@ export function BrandOrderDetail({ brand, id }: { brand: number; id: string }) {
               </Button>
             )}
           </div>
+          <OrderFulfillment brand={brand} order={id} />
           <h3>История заказа</h3>
           <ul>
             {(

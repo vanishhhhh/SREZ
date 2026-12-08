@@ -236,7 +236,7 @@ func (t *managementTx) fulfillmentInventory(ctx context.Context, orderID, actor 
 	return nil
 }
 
-func (t *managementTx) ResolveLegacyFulfillment(ctx context.Context, actor int64, cmd entities.LegacyFulfillmentResolution) (bool, error) {
+func (t *managementTx) resolveLegacyFulfillment(ctx context.Context, actor int64, cmd entities.LegacyFulfillmentResolution) (bool, error) {
 	if cmd.BrandID != t.brandID {
 		return false, usecase.ErrResourceHidden
 	}

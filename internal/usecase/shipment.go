@@ -22,12 +22,15 @@ type FulfillmentEvent struct {
 }
 
 type ShipmentView struct {
-	State    entities.FulfillmentState    `json:"state"`
-	Version  int64                        `json:"version"`
-	Returned bool                         `json:"returned"`
-	Shipment *Shipment                    `json:"shipment"`
-	Actions  []entities.FulfillmentAction `json:"actions"`
-	Events   []FulfillmentEvent           `json:"events"`
+	CanSetShipment     bool                         `json:"can_set_shipment"`
+	CanAccessRecipient bool                         `json:"can_access_recipient"`
+	CanResolveLegacy   bool                         `json:"can_resolve_legacy"`
+	State              entities.FulfillmentState    `json:"state"`
+	Version            int64                        `json:"version"`
+	Returned           bool                         `json:"returned"`
+	Shipment           *Shipment                    `json:"shipment"`
+	Actions            []entities.FulfillmentAction `json:"actions"`
+	Events             []FulfillmentEvent           `json:"events"`
 }
 
 type Recipient struct {
@@ -73,7 +76,15 @@ func (m *Management) ShipmentView(ctx context.Context, actor, brand, order int64
 			return can
 		}
 		view, err = repo.ShipmentView(ctx, order, can == nil, suspended)
-		return err
+		if err != nil {
+			return err
+		}
+		legacy := authorize(ctx, tx, actor, inventoryReconcile)
+		view.CanResolveLegacy = legacy == nil
+		if legacy != nil && legacy != ErrForbidden {
+			return legacy
+		}
+		return nil
 	})
 	return
 }

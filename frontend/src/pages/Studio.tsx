@@ -547,7 +547,11 @@ export function BrandStudioPage() {
   const { brandId = '', brandOrderId } = useParams();
   const [tabParams] = useSearchParams();
   const inventoryVariant = tabParams.get('variant');
-  const requestedTab = brandOrderId ? 'orders' : tabParams.get('tab');
+  const requestedTab = brandOrderId
+    ? tabParams.get('tab') === 'delivery'
+      ? 'delivery'
+      : 'orders'
+    : tabParams.get('tab');
   const feed = useLoad((signal) => loadBrandContext(brandId, signal), [brandId]);
   const canListProducts = !!feed.data?.permissions.includes('products.manage');
   const listProducts =
@@ -649,7 +653,7 @@ export function BrandStudioPage() {
         </section>
       )}
       {allowed &&
-        tab === 'orders' &&
+        (tab === 'orders' || tab === 'delivery') &&
         (brandOrderId ? (
           <BrandOrderDetail
             key={brand.id + ':' + brandOrderId}
@@ -657,7 +661,11 @@ export function BrandStudioPage() {
             id={brandOrderId}
           />
         ) : (
-          <BrandOrdersList key={brand.id} brand={brand.id} />
+          <BrandOrdersList
+            key={brand.id + ':' + tab}
+            brand={brand.id}
+            delivery={tab === 'delivery'}
+          />
         ))}
       {allowed &&
         tab === 'inventory' &&
@@ -670,11 +678,6 @@ export function BrandStudioPage() {
         ) : (
           <InventoryList key={brand.id} brand={brand.id} />
         ))}
-      {allowed && tab === 'delivery' && (
-        <Empty title={sections.find(({ id }) => id === tab)?.label || ''}>
-          Раздел пока недоступен.
-        </Empty>
-      )}
       {allowed && tab === 'products' && (
         <section>
           {products.loading ? (

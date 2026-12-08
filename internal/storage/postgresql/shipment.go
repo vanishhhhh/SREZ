@@ -39,6 +39,10 @@ func (t *managementTx) ShipmentView(ctx context.Context, id int64, operate, susp
  UNION ALL
  SELECT e.action,'',e.provenance,e.recorded_at,e.id FROM fulfillment_operator_evidence e
  JOIN shipment_metadata_events m ON m.evidence_id=e.id WHERE e.brand_order_id=$1
+ UNION ALL
+ SELECT l.reason,'',e.provenance,l.resolved_at,l.source_key FROM legacy_fulfillment_resolutions l
+ JOIN fulfillment_operator_evidence e ON e.id::text=l.evidence AND e.brand_order_id=$1
+ JOIN brand_orders bo ON bo.id=e.brand_order_id AND bo.order_id=l.order_id AND bo.brand_id=l.brand_id
  ) events ORDER BY created_at DESC,event_id DESC LIMIT 50`, id)
 	if err != nil || !operate || state.Returned {
 		return view, err
@@ -54,6 +58,14 @@ func (t *managementTx) ShipmentView(ctx context.Context, id int64, operate, susp
 	finance, err := t.fulfillmentFinance(ctx, order, synthetic)
 	if err != nil {
 		return view, err
+	}
+	if !suspended && finance == "clear" && order.Delivery && state.Synthetic == synthetic &&
+		(state.State == entities.FulfillmentReady || state.State == entities.FulfillmentPicking) {
+		err = t.fulfillmentInventory(ctx, order.ID, 0, "allocated", "", "", false)
+		if err != nil && !errors.Is(err, usecase.ErrFulfillmentIneligible) {
+			return view, err
+		}
+		view.CanSetShipment, view.CanAccessRecipient = err == nil, err == nil
 	}
 	for _, action := range []entities.FulfillmentAction{
 		entities.FulfillmentApprove, entities.FulfillmentPick, entities.FulfillmentPack, entities.FulfillmentHandover,
@@ -218,7 +230,7 @@ func (t *managementTx) ResolveVerifiedLegacy(ctx context.Context, actor int64, c
 	if !verified {
 		return false, usecase.ErrFulfillmentIneligible
 	}
-	return t.ResolveLegacyFulfillment(ctx, actor, cmd)
+	return t.resolveLegacyFulfillment(ctx, actor, cmd)
 }
 
 func (t *managementTx) RecipientAccess(ctx context.Context, actor, id, version int64, key string) (recipient usecase.Recipient, err error) {
@@ -251,12 +263,19 @@ func (t *managementTx) RecipientAccess(ctx context.Context, actor, id, version i
 		if version != state.Version {
 			return recipient, usecase.ErrConflict
 		}
-		var match bool
-		err = t.tx.GetContext(ctx, &match, `SELECT brand_order_id=$2 AND actor_user_id=$3 AND fulfillment_version=$4
+		var replay struct {
+			Match   bool `db:"match"`
+			Current bool `db:"current"`
+		}
+		err = t.tx.GetContext(ctx, &replay, `SELECT brand_order_id=$2 AND actor_user_id=$3 AND fulfillment_version=$4 AS match,
+ created_at>clock_timestamp()-interval '10 minutes' AS current
  FROM fulfillment_recipient_audit WHERE source_key=$1`, key, id, actor, version)
 		if err == nil {
-			if !match {
+			if !replay.Match {
 				return recipient, usecase.ErrConflict
+			}
+			if !replay.Current {
+				return recipient, usecase.ErrForbidden
 			}
 			return recipient, nil
 		}

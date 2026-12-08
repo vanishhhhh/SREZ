@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -263,9 +264,11 @@ func TestPostgresFulfillmentLegacyResolutionUnlocksReconciliation(t *testing.T) 
 	cmd := entities.LegacyFulfillmentResolution{
 		BrandID: f.brand, BrandOrderID: bo, VariantID: f.variant,
 		SourceKey: "22000000-0000-4000-8000-000000000001",
-		Reason:    "verified_other_resolution", Evidence: "verified-synthetic-disposition",
+		Reason:    "verified_other_resolution", Evidence: "25000000-0000-4000-8000-000000000001",
 	}
-	if _, err := f.m.ResolveLegacyFulfillment(ctx, f.owner, cmd); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
+	exec(t, f.db, `INSERT INTO fulfillment_operator_evidence(id,brand_order_id,actor_user_id,action,provenance,variant_id,record_digest)
+ VALUES ($1,$2,$3,$4,'verified_disposition',$5,$6)`, cmd.Evidence, bo, f.owner, cmd.Reason, f.variant, strings.Repeat("a", 64))
+	if _, err := f.m.ResolveShipmentLegacy(ctx, f.owner, cmd); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
 		t.Fatal("an unconsumed reservation was resolved", err)
 	}
 	approveSyntheticPayment(t, f, order)
@@ -279,15 +282,30 @@ func TestPostgresFulfillmentLegacyResolutionUnlocksReconciliation(t *testing.T) 
 	}
 	handover := cmd
 	handover.Reason = "verified_handover"
-	if _, err := f.m.ResolveLegacyFulfillment(ctx, f.owner, handover); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
+	handover.Evidence = "25000000-0000-4000-8000-000000000002"
+	exec(t, f.db, `INSERT INTO fulfillment_operator_evidence(id,brand_order_id,actor_user_id,action,provenance,variant_id,record_digest)
+ VALUES ($1,$2,$3,$4,'verified_disposition',$5,$6)`, handover.Evidence, bo, f.owner, handover.Reason, f.variant, strings.Repeat("a", 64))
+	if _, err := f.m.ResolveShipmentLegacy(ctx, f.owner, handover); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
 		t.Fatal("sandbox order recorded a real handover", err)
 	}
-	cmd.Evidence = "25000000-0000-4000-8000-000000000001"
-	if _, err := f.m.ResolveShipmentLegacy(ctx, f.owner, cmd); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
+	unknown := cmd
+	unknown.Evidence = "25000000-0000-4000-8000-000000000003"
+	if _, err := f.m.ResolveShipmentLegacy(ctx, f.owner, unknown); !errors.Is(err, usecase.ErrFulfillmentIneligible) {
 		t.Fatal("unknown evidence cleared a legacy obligation", err)
 	}
-	exec(t, f.db, `INSERT INTO fulfillment_operator_evidence(id,brand_order_id,actor_user_id,action,provenance,variant_id,record_digest)
- VALUES ($1,$2,$3,$4,'verified_disposition',$5,$6)`, cmd.Evidence, bo, f.owner, cmd.Reason, f.variant, strings.Repeat("a", 64))
+
+	query, err := os.ReadFile("../../../scripts/record-fulfillment-evidence.sql")
+	pvmCheck(t, err)
+	cmd.Evidence = "25000000-0000-4000-8000-000000000004"
+	var audit struct {
+		ID         string    `db:"id"`
+		RecordedBy string    `db:"recorded_by"`
+		RecordedAt time.Time `db:"recorded_at"`
+	}
+	pvmCheck(t, f.db.Get(&audit, string(query), cmd.Evidence, bo, f.owner, f.variant, cmd.Reason, strings.Repeat("b", 64)))
+	if audit.ID != cmd.Evidence || audit.RecordedBy == "" || audit.RecordedAt.IsZero() {
+		t.Fatal("evidence intake failed to preserve verifier provenance")
+	}
 	applied, err := f.m.ResolveShipmentLegacy(ctx, f.owner, cmd)
 	pvmCheck(t, err)
 	if !applied {
@@ -297,6 +315,11 @@ func TestPostgresFulfillmentLegacyResolutionUnlocksReconciliation(t *testing.T) 
 	pvmCheck(t, err)
 	if applied || count(t, f.db, "legacy_fulfillment_resolutions") != 1 || count(t, f.db, "inventory_obligations") != 0 {
 		t.Fatal("historical fulfillment replay or artificial allocation")
+	}
+	view, err := f.m.ShipmentView(ctx, f.owner, f.brand, bo)
+	pvmCheck(t, err)
+	if len(view.Events) != 1 || view.Events[0].Provenance != "verified_disposition" {
+		t.Fatal("missing verified resolution history")
 	}
 	auditStock(t, f, 0)
 	var consumed bool
