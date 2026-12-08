@@ -139,8 +139,12 @@ const membershipGrants = `ARRAY(SELECT grant_name FROM brand_membership_grants g
 const membershipColumns = `user_id,brand_id,CASE WHEN role='staff' THEN 'editor' ELSE role END AS role,status,invited_by_user_id,invited_at,joined_at,created_at,updated_at,` + membershipGrants
 
 func (t *managementTx) Membership(ctx context.Context, uid int64) (*entities.BrandMembership, error) {
+	return t.readMembership(ctx, uid, "FOR UPDATE")
+}
+
+func (t *managementTx) readMembership(ctx context.Context, uid int64, lock string) (*entities.BrandMembership, error) {
 	var row membershipRow
-	e := t.tx.GetContext(ctx, &row, `SELECT `+membershipColumns+` FROM brand_memberships m WHERE brand_id=$1 AND user_id=$2 FOR UPDATE`, t.brandID, uid)
+	e := t.tx.GetContext(ctx, &row, `SELECT `+membershipColumns+` FROM brand_memberships m WHERE brand_id=$1 AND user_id=$2 `+lock, t.brandID, uid)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, nil
 	}

@@ -72,7 +72,8 @@ type DashboardWorkload struct {
 	Orders int64  `db:"orders" json:"orders"`
 }
 
-type dashboardTx interface {
+type DashboardTx interface {
+	Membership(context.Context, int64) (*entities.BrandMembership, error)
 	DashboardFinance(context.Context, DashboardRange) (*DashboardFinance, error)
 	DashboardCatalog(context.Context) (*DashboardCatalog, error)
 	DashboardInventory(context.Context) (*DashboardInventory, error)
@@ -81,16 +82,25 @@ type dashboardTx interface {
 
 func (m *Management) Dashboard(ctx context.Context, actor, brand int64, period DashboardRange) (Dashboard, error) {
 	view := Dashboard{From: period.From.Format("2006-01-02"), Until: period.Until.Format("2006-01-02")}
-	err := m.brand(ctx, actor, brand, "", func(tx ManagementTx, _ *entities.Brand) error {
-		member, err := tx.Membership(ctx, actor)
+	if actor <= 0 || brand <= 0 {
+		return view, ErrForbidden
+	}
+	store, ok := m.repo.(interface {
+		WithinDashboard(context.Context, int64, func(DashboardTx) error) error
+	})
+	if !ok {
+		return view, ErrForbidden
+	}
+	err := store.WithinDashboard(ctx, brand, func(repo DashboardTx) error {
+		member, err := repo.Membership(ctx, actor)
 		if err != nil {
 			return err
 		}
-		permissions := BrandPermissions(member.Role(), member.Grants())
-		repo, ok := tx.(dashboardTx)
-		if !ok {
-			return ErrForbidden
+		if member == nil || member.Status() != entities.MembershipActive ||
+			(member.Role() != entities.BrandOwner && member.Role() != entities.BrandEditor) {
+			return ErrResourceHidden
 		}
+		permissions := BrandPermissions(member.Role(), member.Grants())
 		if slices.Contains(permissions, financeRead) {
 			view.Finance, err = repo.DashboardFinance(ctx, period)
 			if err != nil {

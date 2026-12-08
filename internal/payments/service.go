@@ -164,6 +164,27 @@ func (s *Service) Refund(ctx context.Context, order int64, key string, amount in
 	if err != nil {
 		return err
 	}
+	return s.finishRefund(ctx, r)
+}
+
+func (s *Service) OperatorRefund(ctx context.Context, operator, order int64, key string, amount int64) error {
+	if operator <= 0 || !providerID.MatchString(key) || len(key) > 48 || amount < 0 {
+		return ErrConflict
+	}
+	store, ok := s.store.(interface {
+		BeginOperatorRefund(context.Context, int64, int64, string, int64) (Refund, error)
+	})
+	if !ok {
+		return ErrNotFound
+	}
+	r, err := store.BeginOperatorRefund(ctx, operator, order, "operator-"+key, amount)
+	if err != nil {
+		return err
+	}
+	return s.finishRefund(ctx, r)
+}
+
+func (s *Service) finishRefund(ctx context.Context, r Refund) error {
 	if r.Status == "succeeded" {
 		return nil
 	}
@@ -215,35 +236,70 @@ func (s *Service) syncRefund(ctx context.Context, r Refund) error {
 	return nil
 }
 
+type RecoveryRequest struct {
+	ID        int64
+	Claim     int64
+	PaymentID string `db:"payment_id"`
+	Candidate string
+	Attempt   Attempt `db:"-"`
+}
+
+func (s *Service) reconcileRecovery(ctx context.Context) error {
+	store, ok := s.store.(interface {
+		ClaimRecovery(context.Context) (*RecoveryRequest, error)
+		FinishRecovery(context.Context, RecoveryRequest, *ProviderPayment) error
+	})
+	if !ok {
+		return nil
+	}
+	request, err := store.ClaimRecovery(ctx)
+	if err != nil || request == nil {
+		return err
+	}
+	proof, err := s.VerifyRecovery(ctx, request.Attempt, request.Candidate)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return store.FinishRecovery(ctx, *request, nil)
+	}
+	return store.FinishRecovery(ctx, *request, &proof)
+}
+
 func (s *Service) Run(ctx context.Context, onError func(error)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
 		pass, cancel := context.WithTimeout(ctx, 60*time.Second)
-		attempts, err := s.store.Due(pass)
-		if err != nil && ctx.Err() == nil {
+		if err := s.reconcileRecovery(pass); err != nil && ctx.Err() == nil {
 			onError(err)
 		}
-		refunds, err := s.store.DueRefunds(pass)
-		if err != nil && ctx.Err() == nil {
-			onError(err)
-		}
-		// Alternate batches so upstream failures cannot permanently starve refunds.
-		for i := 0; i < len(attempts) || i < len(refunds); i++ {
-			if pass.Err() != nil {
-				break
-			}
-			if i < len(attempts) {
-				if err = s.sync(pass, attempts[i]); err != nil && ctx.Err() == nil {
+		paymentsDue, refundsDue := true, true
+		for i := 0; i < 8 && pass.Err() == nil && (paymentsDue || refundsDue); i++ {
+			// Claim just before provider I/O so a slow request cannot lease an
+			// entire tail of work this pass does not have time to process.
+			if paymentsDue {
+				attempts, err := s.store.Due(pass)
+				paymentsDue = err == nil && len(attempts) != 0
+				if paymentsDue {
+					err = s.sync(pass, attempts[0])
+				}
+				if err != nil && ctx.Err() == nil {
 					onError(err)
 				}
 			}
-			if i < len(refunds) {
-				if err = s.syncRefund(pass, refunds[i]); err != nil && ctx.Err() == nil {
+			if refundsDue && pass.Err() == nil {
+				refunds, err := s.store.DueRefunds(pass)
+				refundsDue = err == nil && len(refunds) != 0
+				if refundsDue {
+					err = s.syncRefund(pass, refunds[0])
+				}
+				if err != nil && ctx.Err() == nil {
 					onError(err)
 				}
 			}
 		}
+
 		cancel()
 		select {
 		case <-ctx.Done():

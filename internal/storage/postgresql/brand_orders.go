@@ -13,39 +13,9 @@ import (
 // Project facts about the shared order, without returning provider data or refund amounts.
 const brandOrderProjection = `
  SELECT bo.id,bo.created_at,o.status AS lifecycle,(o.is_demo OR o.payment_sandbox) AS sandbox,o.cancelled_at,o.expired_at,o.paid_at,
- CASE
-  WHEN COALESCE(pay.review,false) THEN 'manual_review'
-  WHEN COALESCE(pay.refund_pending,false) THEN 'refund_pending'
-  WHEN pay.captured>0 AND pay.refunded=pay.captured THEN 'refunded'
-  WHEN COALESCE(pay.refund_canceled,false) THEN 'manual_review'
-  WHEN pay.refunded>0 AND pay.refunded<pay.captured THEN 'partially_refunded'
-  WHEN COALESCE(pay.late,false) OR pay.refunded>COALESCE(pay.captured,0) THEN 'manual_review'
-  WHEN o.status='paid' AND COALESCE(pay.settled,false) THEN 'paid'
-  WHEN o.status='paid' THEN 'manual_review'
-  WHEN COALESCE(pay.pending,false) THEN 'pending'
-  ELSE 'unpaid'
- END AS payment_state
+ financial.state AS payment_state
  FROM brand_orders bo JOIN orders o ON o.id=bo.order_id
- LEFT JOIN LATERAL (
-  SELECT bool_or(p.status='manual_review' OR COALESCE(r.review,false)
-    OR (p.status IN ('succeeded','late_succeeded') AND (p.provider_id IS NULL OR NOT p.test OR p.amount_kopecks<>o.total_kopecks))) AS review,
-   bool_or(r.pending) AS refund_pending,
-   bool_or(r.canceled) AS refund_canceled,
-   bool_or(p.status='late_succeeded') AS late,
-   bool_or(p.status='succeeded' AND p.provider_id IS NOT NULL AND p.test AND p.amount_kopecks=o.total_kopecks) AS settled,
-   bool_or(p.status IN ('creating','pending','waiting_for_capture')) AS pending,
-   SUM(p.amount_kopecks) FILTER (WHERE p.status IN ('succeeded','late_succeeded') AND p.provider_id IS NOT NULL AND p.test AND p.amount_kopecks=o.total_kopecks) AS captured,
-   COALESCE(SUM(r.refunded),0) AS refunded
-  FROM payment_attempts p
-  LEFT JOIN LATERAL (
-   SELECT bool_or(status='manual_review') AS review,
-    bool_or(status IN ('creating','pending')) AS pending,
-    bool_or(status='canceled') AS canceled,
-    SUM(amount_kopecks) FILTER (WHERE status='succeeded' AND provider_id IS NOT NULL) AS refunded
-   FROM payment_refunds WHERE payment_id=p.id
-  ) r ON true WHERE p.order_id=o.id AND p.status<>'canceled'
- ) pay ON true
-`
+` + orderFinanceJoin
 
 func (t *managementTx) ListBrandOrders(ctx context.Context, q usecase.BrandOrderQuery) ([]usecase.BrandOrder, error) {
 	var anchor *time.Time

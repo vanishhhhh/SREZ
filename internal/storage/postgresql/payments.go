@@ -257,7 +257,7 @@ func captureEvidence(status string, observed payments.ProviderPayment) any {
 func (s *Payments) Due(ctx context.Context) (rows []payments.Attempt, err error) {
 	err = s.db.SelectContext(ctx, &rows, `WITH due AS (
  SELECT id FROM payment_attempts WHERE (status IN ('creating','pending','waiting_for_capture') OR (status='manual_review' AND provider_id IS NOT NULL)) AND next_check_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())
- ORDER BY next_check_at,id LIMIT 8 FOR UPDATE SKIP LOCKED)
+ ORDER BY next_check_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
  UPDATE payment_attempts SET lease_until=clock_timestamp()+interval '60 seconds',claim_generation=claim_generation+1
  WHERE id IN (SELECT id FROM due) RETURNING `+attemptCols)
 	for i := range rows {
@@ -265,8 +265,25 @@ func (s *Payments) Due(ctx context.Context) (rows []payments.Attempt, err error)
 	}
 	return rows, err
 }
-func (s *Payments) BeginRefund(ctx context.Context, order int64, key string, amount int64) (r payments.Refund, err error) {
+func (s *Payments) BeginRefund(ctx context.Context, order int64, key string, amount int64) (payments.Refund, error) {
+	return s.beginRefund(ctx, 0, order, key, amount)
+}
+
+func (s *Payments) BeginOperatorRefund(ctx context.Context, operator, order int64, key string, amount int64) (payments.Refund, error) {
+	if operator <= 0 {
+		return payments.Refund{}, payments.ErrNotFound
+	}
+	return s.beginRefund(ctx, operator, order, key, amount)
+}
+
+func (s *Payments) beginRefund(ctx context.Context, operator, order int64, key string, amount int64) (r payments.Refund, err error) {
 	err = s.transact(ctx, func(tx *sqlx.Tx) error {
+		if operator != 0 {
+			var current int64
+			if err := tx.GetContext(ctx, &current, "SELECT user_id FROM payment_refund_operators WHERE user_id=$1 FOR SHARE", operator); err != nil {
+				return paymentRead(err)
+			}
+		}
 		_, err := lockPayableOrder(ctx, tx, order, 0)
 		if err != nil {
 			return err
@@ -283,6 +300,15 @@ func (s *Payments) BeginRefund(ctx context.Context, order int64, key string, amo
 		if err == nil {
 			if existing.Payment != a.ID || existing.Requested == nil || *existing.Requested != amount {
 				return payments.ErrConflict
+			}
+			if operator != 0 {
+				var owner int64
+				if err = tx.GetContext(ctx, &owner, "SELECT operator_id FROM payment_refund_operator_audit WHERE refund_id=$1", key); err != nil {
+					return paymentRead(err)
+				}
+				if owner != operator {
+					return payments.ErrNotFound
+				}
 			}
 			return tx.GetContext(ctx, &r, "SELECT "+refundCols+" FROM payment_refunds r JOIN payment_attempts p ON p.id=r.payment_id WHERE r.id=$1", key)
 		}
@@ -304,6 +330,11 @@ func (s *Payments) BeginRefund(ctx context.Context, order int64, key string, amo
 		if _, err = tx.ExecContext(ctx, `INSERT INTO payment_refunds(id,payment_id,amount_kopecks,status,requested_amount,next_check_at)
   VALUES($1,$2,$3,'creating',$4,clock_timestamp()+interval '20 seconds')`, key, a.ID, amount, requested); err != nil {
 			return err
+		}
+		if operator != 0 {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO payment_refund_operator_audit(refund_id,operator_id) VALUES($1,$2)", key, operator); err != nil {
+				return err
+			}
 		}
 		if err = recordPayment(ctx, tx, a.ID, &key, "operator_refund_requested"); err != nil {
 			return err
@@ -353,7 +384,7 @@ func (s *Payments) ApplyRefund(ctx context.Context, r payments.Refund, p payment
 func (s *Payments) DueRefunds(ctx context.Context) (rows []payments.Refund, err error) {
 	err = s.db.SelectContext(ctx, &rows, `WITH due AS (
  SELECT id FROM payment_refunds WHERE status IN ('creating','pending') AND next_check_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())
- ORDER BY next_check_at,id LIMIT 8 FOR UPDATE SKIP LOCKED), claimed AS (
+ ORDER BY next_check_at,id LIMIT 1 FOR UPDATE SKIP LOCKED), claimed AS (
  UPDATE payment_refunds SET lease_until=clock_timestamp()+interval '60 seconds',claim_generation=claim_generation+1 WHERE id IN (SELECT id FROM due) RETURNING *)
  SELECT `+refundCols+" FROM claimed r JOIN payment_attempts p ON p.id=r.payment_id")
 	for i := range rows {

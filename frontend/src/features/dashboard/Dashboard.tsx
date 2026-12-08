@@ -64,8 +64,8 @@ function SalesSummary({ sales }: { sales: Sales }) {
       />
       {sales.unallocated_refund_orders > 0 && (
         <Notice>
-          Заказы с возвратами общего заказа: {sales.unallocated_refund_orders}. Суммы возвратов по
-          брендам недоступны.
+          Заказы с попытками возврата общего заказа: {sales.unallocated_refund_orders}. Суммы
+          возвратов по брендам недоступны.
         </Notice>
       )}
       {sales.trend.length > 0 ? (
@@ -149,6 +149,10 @@ function DashboardContent({ brand }: { brand: number }) {
           </Link>
         )}
       </form>
+      <p>
+        Период отбирает заказы по дате создания. Статусы заказов, каталог и остатки показаны на
+        текущий момент.
+      </p>
       {feed.loading && <Loading />}
       {feed.error && (
         <LoadError

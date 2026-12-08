@@ -68,71 +68,121 @@ export function OrderFulfillment({ brand, order }: { brand: number; order: strin
   const account = useSyncExternalStore(session.subscribe, session.snapshot).user?.id;
   return account ? (
     <Fulfillment
+      account={account}
       key={account + ':' + brand + ':' + order}
       path={`/workspace/brands/${brand}/orders/${encodeURIComponent(order)}`}
     />
   ) : null;
 }
 
-function Fulfillment({ path }: { path: string }) {
+function readPending(key: string): Command | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    const command: Command | null = raw ? JSON.parse(raw) : null;
+    if (!command || !/^[-0-9a-f]{36}$/.test(command.key) || !command.body) return null;
+    if (command.route === '/shipment' && command.method === 'PUT') return command;
+    if (
+      command.method === 'POST' &&
+      ['/fulfillment/transitions', '/fulfillment/legacy-resolution'].includes(command.route)
+    )
+      return command;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function Fulfillment({ path, account }: { path: string; account: number }) {
+  const storageKey = 'srez-fulfillment-pending:' + account + ':' + path;
   const feed = useLoad(
     (signal) => session.request<View>(path + '/fulfillment', { auth: true, signal }),
     [path],
   );
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<Command | null>(null);
+  const [pending, setPending] = useState<Command | null>(() => readPending(storageKey));
   const [grant, setGrant] = useState<{ version: number; until: number } | null>(null);
   const [recipient, setRecipient] = useState<Recipient | null>(null);
   const active = useRef<AbortController | null>(null);
+  const visibilityGeneration = useRef(0);
   const view = feed.loading || feed.error ? null : feed.data;
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
-    if (!grant || !view?.can_access_recipient || grant.version !== view.version) return;
+    const changed = () => {
+      if (document.hidden) {
+        visibilityGeneration.current++;
+        setGrant(null);
+        setRecipient(null);
+      }
+    };
+    document.addEventListener('visibilitychange', changed);
+    return () => document.removeEventListener('visibilitychange', changed);
+  }, []);
+
+  useEffect(() => {
+    if (!grant) return;
+    if (!view?.can_access_recipient || grant.version !== view.version) {
+      setGrant(null);
+      setRecipient(null);
+      return;
+    }
     const controller = new AbortController();
     const clear = () => {
       controller.abort();
       setGrant(null);
       setRecipient(null);
     };
+    let checking = false;
+    const requestVisibility = visibilityGeneration.current;
     const recheck = async () => {
       if (Date.now() >= grant.until || document.hidden) {
         clear();
         return;
       }
+      if (checking) return;
+      checking = true;
       try {
         const data = await session.request<Recipient>(path + '/recipient', {
           auth: true,
           signal: controller.signal,
         });
-        if (!controller.signal.aborted) setRecipient(data);
+        if (!controller.signal.aborted && requestVisibility === visibilityGeneration.current) {
+          setRecipient(data);
+        }
       } catch {
         if (!controller.signal.aborted) {
           clear();
           setMessage('Доступ к получателю истёк или больше недоступен. Проверьте заказ.');
         }
+      } finally {
+        checking = false;
       }
     };
     const timer = window.setTimeout(clear, Math.max(0, grant.until - Date.now()));
     const interval = window.setInterval(() => void recheck(), 10_000);
-    const visibility = () => {
-      if (document.hidden) clear();
-    };
-    document.addEventListener('visibilitychange', visibility);
     void recheck();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
       window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', visibility);
     };
   }, [grant, path, view?.can_access_recipient, view?.version]);
 
   async function send(command: Command) {
     if (active.current) return;
+    const persisted = command.route !== '/recipient-access';
+    if (persisted) {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(command));
+      } catch {
+        setMessage('Хранилище восстановления недоступно. Команда не отправлена.');
+        return;
+      }
+    }
     const controller = new AbortController();
     active.current = controller;
+    const requestVisibility = visibilityGeneration.current;
     setBusy(true);
     setGrant(null);
     setRecipient(null);
@@ -146,8 +196,10 @@ function Fulfillment({ path }: { path: string }) {
         headers: { 'Idempotency-Key': command.key },
       });
       if (controller.signal.aborted) return;
+      if (persisted) sessionStorage.removeItem(storageKey);
       setPending(null);
       if (command.route === '/recipient-access') {
+        if (document.hidden || requestVisibility !== visibilityGeneration.current) return;
         setGrant({
           version: Number(command.body.expected_version),
           until: command.started + 9 * 60_000,
@@ -163,6 +215,7 @@ function Fulfillment({ path }: { path: string }) {
         error.status < 500 &&
         ![408, 429].includes(error.status)
       ) {
+        if (persisted) sessionStorage.removeItem(storageKey);
         setPending(null);
         setMessage(
           error.status === 409
@@ -171,7 +224,7 @@ function Fulfillment({ path }: { path: string }) {
         );
         await feed.reload();
       } else {
-        setPending(command);
+        if (persisted) setPending(command);
         setMessage('Ответ не получен. Повторите ту же команду, чтобы проверить результат.');
       }
     } finally {
@@ -196,7 +249,7 @@ function Fulfillment({ path }: { path: string }) {
       {feed.loading && <Loading />}
       {feed.error && <LoadError message={feed.error} retry={feed.reload} />}
       {message && <Notice error>{message}</Notice>}
-      {pending && (
+      {pending && view && (
         <Button disabled={busy} onClick={() => void send(pending)}>
           Повторить ту же команду
         </Button>

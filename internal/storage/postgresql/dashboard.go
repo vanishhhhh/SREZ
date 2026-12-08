@@ -2,10 +2,44 @@ package postgresql
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"math/big"
+	"srez/internal/entities"
 
 	"srez/internal/usecase"
 )
+
+// A dashboard holds only a shared membership lock. Management writes still
+// lock the membership exclusively before changing grants, while checkout does
+// not need this row. This avoids holding the catalog write lock for aggregates.
+func (s *Management) WithinDashboard(ctx context.Context, brand int64, fn func(usecase.DashboardTx) error) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = fn(&dashboardReader{managementTx{tx, brand}}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type dashboardReader struct{ managementTx }
+
+func (t *dashboardReader) Membership(ctx context.Context, uid int64) (*entities.BrandMembership, error) {
+	var locked int64
+	err := t.tx.GetContext(ctx, &locked, `SELECT user_id FROM brand_memberships
+ WHERE brand_id=$1 AND user_id=$2 FOR SHARE`, t.brandID, uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// A fresh statement sees grants committed by a writer we waited on.
+	return t.readMembership(ctx, uid, "")
+}
 
 func (t *managementTx) DashboardFinance(ctx context.Context, period usecase.DashboardRange) (*usecase.DashboardFinance, error) {
 	// Migrations constrain attempts to test=true and paid orders to sandbox.
@@ -14,12 +48,10 @@ func (t *managementTx) DashboardFinance(ctx context.Context, period usecase.Dash
 	err := t.tx.SelectContext(ctx, &result.Demo.Trend, `
  WITH facts AS (
    SELECT (bo.created_at AT TIME ZONE 'UTC')::date AS day, bo.order_id, bo.brand_id,
-     EXISTS(SELECT 1 FROM payment_attempts p WHERE p.order_id=o.id AND p.status='succeeded' AND p.test
-       AND p.provider_id<>'' AND p.currency='RUB' AND p.amount_kopecks=o.total_kopecks
-       AND p.provider_captured_at=o.paid_at AND o.status='paid') AS paid,
-     EXISTS(SELECT 1 FROM payment_refunds r JOIN payment_attempts a ON a.id=r.payment_id WHERE a.order_id=o.id) AS refund
+     financial.verified AS paid, financial.present AS refund
    FROM brand_orders bo
    JOIN orders o ON o.id=bo.order_id
+ `+orderFinanceJoin+`
    WHERE bo.brand_id=$1 AND bo.created_at >= $2 AND bo.created_at < $3
      AND (o.is_demo OR o.payment_sandbox)
  )

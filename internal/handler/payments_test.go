@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,11 +15,15 @@ import (
 type notificationTestStore struct {
 	payments.Store
 	checks int
+	fail   bool
 }
 
 func (s *notificationTestStore) QueueNotification(_ context.Context, id string, refund bool) error {
 	if id == "payment-1" && !refund {
 		s.checks++
+		if s.fail {
+			return errors.New("synthetic database outage")
+		}
 	}
 	return nil
 }
@@ -47,6 +52,15 @@ func TestSandboxPaymentHTTPRejectsBuyerAmountAndOperatorWithoutToken(t *testing.
 	}
 	if db.checks != 2 {
 		t.Fatal(db.checks)
+	}
+	const hint = `{"type":"notification","event":"payment.succeeded","object":{"id":"payment-1"}}`
+	db.fail = true
+	if got := call("/payments/yookassa/webhook", hint); got != http.StatusServiceUnavailable {
+		t.Fatal(got)
+	}
+	db.fail = false
+	if got := call("/payments/yookassa/webhook", hint); got != http.StatusOK {
+		t.Fatal(got)
 	}
 	if got := call("/payments/yookassa/webhook", `{"type":"notification","object":{}}`); got != 400 {
 		t.Fatal(got)

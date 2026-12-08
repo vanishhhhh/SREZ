@@ -22,6 +22,7 @@ type Handler struct {
 	orders             *usecase.Orders
 	addressSuggestions *usecase.AddressSuggestions
 	payments           *payments.Service
+	refundGatewayKey   *[32]byte
 	media              *usecase.Media
 	wishlists          *usecase.Wishlists
 }
@@ -83,6 +84,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.router.POST("/auth/logout", x.source, x.logout)
 	h.router.GET("/profile", x.bearer, h.profile)
 	h.router.PATCH("/profile", x.bearer, h.patchProfile)
+	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)

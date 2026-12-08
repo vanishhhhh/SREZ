@@ -105,6 +105,8 @@ test('Delivery shares the order detail, retries the same command, and clears rev
   await expect(page.getByText('Разрешить историческое обязательство')).toHaveCount(0);
   await page.getByLabel('Трек-номер (ввод вручную)').fill('QA-TRACK');
   await page.getByRole('button', { name: 'Сохранить отгрузку' }).click();
+  await expect(page.getByText('Ответ не получен.', { exact: false })).toBeVisible();
+  await page.reload();
   await page.getByRole('button', { name: 'Повторить ту же команду' }).click();
   await expect(page.getByText('Почта · QA-TRACK (внесено вручную)')).toBeVisible();
   expect(keys).toHaveLength(2);

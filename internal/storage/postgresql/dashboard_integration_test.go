@@ -1,6 +1,7 @@
 package postgresql_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -97,4 +98,35 @@ func TestPostgresDashboard(t *testing.T) {
 	if _, err = f.m.Dashboard(ctx, staff, f.brand, range1); !errors.Is(err, usecase.ErrResourceHidden) {
 		t.Fatal("revoked request:", err)
 	}
+}
+
+func TestPostgresDashboardCheckoutLockIndependence(t *testing.T) {
+	f := newPVMFixture(t, true)
+	ctx := t.Context()
+	shopping := usecase.NewShopping(postgresql.NewShopping(f.db))
+	_, err := shopping.ChangeCart(ctx, f.owner, f.variant, 1, true)
+	pvmCheck(t, err)
+	m := postgresql.NewManagement(f.db)
+	err = m.WithinDashboard(ctx, f.brand, func(r usecase.DashboardTx) error {
+		if _, err := r.Membership(ctx, f.owner); err != nil {
+			return err
+		}
+		// Checkout must finish while the dashboard still owns its membership lock.
+		child, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		orders := usecase.NewOrders(postgresql.NewOrders(f.db))
+		_, err := orders.Checkout(child, f.owner)
+		return err
+	})
+	pvmCheck(t, err)
+	lock, err := f.db.BeginTxx(ctx, nil)
+	pvmCheck(t, err)
+	defer lock.Rollback()
+	_, err = lock.ExecContext(ctx, "SELECT id FROM brands WHERE id=$1 FOR UPDATE", f.brand)
+	pvmCheck(t, err)
+	child, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	now := time.Now().UTC()
+	_, err = f.m.Dashboard(child, f.owner, f.brand, usecase.DashboardRange{From: now.AddDate(0, 0, -1), Until: now.AddDate(0, 0, 1)})
+	pvmCheck(t, err)
 }

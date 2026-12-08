@@ -431,9 +431,10 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 	a, err := admin.Begin(ctx, f.owner, order.ID(), strings.Repeat("d", 32), "return")
 	pvmCheck(t, err)
 	pvmCheck(t, admin.Freeze(ctx, a.ID, false, a.Claim, false))
-	if _, err := admin.RecoveryAttempt(ctx, a.ID); err == nil {
-		t.Fatal("superuser unexpectedly authorized")
+	if err := admin.RequestRecovery(ctx, a.ID, "verified-object"); err == nil {
+		t.Fatal("superuser unexpectedly authorized to submit")
 	}
+
 	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
 	var schema string
 	pvmCheck(t, f.db.Get(&schema, "SELECT current_schema()"))
@@ -446,9 +447,10 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 		exec(t, f.db, "DROP ROLE "+login)
 	})
 	exec(t, f.db, "GRANT USAGE ON SCHEMA "+pq.QuoteIdentifier(schema)+" TO "+login)
-	exec(t, f.db, "GRANT SELECT ON ALL TABLES IN SCHEMA "+pq.QuoteIdentifier(schema)+" TO "+login)
-	exec(t, f.db, "GRANT UPDATE ON orders, payment_attempts TO "+login)
-	exec(t, f.db, "GRANT INSERT ON payment_recovery_audit, payment_operations TO "+login)
+	exec(t, f.db, "GRANT EXECUTE ON FUNCTION "+pq.QuoteIdentifier(schema)+".request_sandbox_payment_recovery(TEXT,TEXT) TO srez_payment_recovery")
+	t.Cleanup(func() {
+		exec(t, f.db, "REVOKE EXECUTE ON FUNCTION "+pq.QuoteIdentifier(schema)+".request_sandbox_payment_recovery(TEXT,TEXT) FROM srez_payment_recovery")
+	})
 	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
 	pvmCheck(t, err)
 	u.User = url.UserPassword(login, "synthetic-only")
@@ -459,16 +461,51 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 	pvmCheck(t, err)
 	defer db.Close()
 	store := postgresql.NewPayments(db)
-	if _, err := store.RecoveryAttempt(ctx, a.ID); err == nil {
+	if err := store.RequestRecovery(ctx, a.ID, "verified-object"); err == nil {
 		t.Fatal("login without operator grant unexpectedly authorized")
 	}
 	exec(t, f.db, "GRANT srez_payment_recovery TO "+login)
-	a, err = store.RecoveryAttempt(ctx, a.ID)
+	pvmCheck(t, store.RequestRecovery(ctx, a.ID, "verified-object"))
+	pvmCheck(t, store.RequestRecovery(ctx, a.ID, "verified-object"))
+	if count(t, f.db, "sandbox_payment_recovery_requests") != 1 {
+		t.Fatal("duplicate recovery request")
+	}
+	for _, statement := range []string{
+		"SELECT * FROM payment_attempts",
+		"UPDATE payment_attempts SET status='succeeded'",
+		"UPDATE inventory_balances SET on_hand=0",
+		"DELETE FROM sandbox_payment_recovery_requests",
+		"DELETE FROM payment_recovery_audit",
+	} {
+		if _, err := db.Exec(statement); err == nil {
+			t.Fatalf("forbidden recovery grant: %s", statement)
+		}
+	}
+	request, err := admin.ClaimRecovery(ctx)
 	pvmCheck(t, err)
+	if request == nil || request.Candidate != "verified-object" {
+		t.Fatal("request was not claimed")
+	}
+	if second, err := admin.ClaimRecovery(ctx); err != nil || second != nil {
+		t.Fatal("active request claimed again", err)
+	}
 	evidence := payments.ProviderPayment{ID: "verified-object", ShopID: "123", OrderID: fmt.Sprint(a.OrderID), AttemptID: a.ID, Amount: a.Amount, Status: "succeeded", Test: true}
-	pvmCheck(t, store.BindRecovery(ctx, a, evidence))
-	if err := store.BindRecovery(ctx, a, evidence); !errors.Is(err, payments.ErrConflict) {
-		t.Fatal("replayed evidence was accepted", err)
+	exec(t, f.db, "REVOKE srez_payment_recovery FROM "+login)
+	pvmCheck(t, admin.FinishRecovery(ctx, *request, &evidence))
+	if count(t, f.db, "payment_recovery_audit") != 0 {
+		t.Fatal("proof persisted after the operator grant was revoked")
+	}
+	exec(t, f.db, "UPDATE sandbox_payment_recovery_requests SET created_at=clock_timestamp()-interval '2 minutes'")
+	exec(t, f.db, "GRANT srez_payment_recovery TO "+login)
+	pvmCheck(t, store.RequestRecovery(ctx, a.ID, "verified-object"))
+	request, err = admin.ClaimRecovery(ctx)
+	pvmCheck(t, err)
+	if request == nil {
+		t.Fatal("no recovery claim after resubmission")
+	}
+	pvmCheck(t, admin.FinishRecovery(ctx, *request, &evidence))
+	if err := admin.FinishRecovery(ctx, *request, &evidence); !errors.Is(err, payments.ErrNotFound) {
+		t.Fatal("replayed completion", err)
 	}
 	var actor string
 	pvmCheck(t, f.db.Get(&actor, "SELECT operator_login FROM payment_recovery_audit WHERE payment_id=$1 AND provider_id=$2", a.ID, evidence.ID))

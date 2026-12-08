@@ -1,4 +1,4 @@
-// payment-recover binds verified sandbox payment identity without changing state.
+// payment-recover submits a sandbox provider candidate for trusted verification.
 package main
 
 import (
@@ -6,46 +6,34 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
-	"srez/internal/payments"
 	"srez/internal/storage/postgresql"
 )
 
+var recoveryID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
 func run() error {
-	shop, key := os.Getenv("SREZ_YOOKASSA_SHOP_ID"), os.Getenv("SREZ_YOOKASSA_SECRET_KEY")
-	if len(os.Args) != 3 || !regexp.MustCompile(`^[0-9]{1,24}$`).MatchString(shop) ||
-		len(key) < 16 || !strings.HasPrefix(key, "test_") || os.Getenv("SREZ_PAYMENTS_MODE") != "test" ||
-		os.Getenv("DATABASE_URL") == "" {
-		return fmt.Errorf("invalid recovery arguments or sandbox configuration")
+	if len(os.Args) != 3 || len(os.Args[1]) != 32 || !recoveryID.MatchString(os.Args[1]) ||
+		!recoveryID.MatchString(os.Args[2]) || os.Getenv("DATABASE_URL") == "" {
+		return fmt.Errorf("invalid recovery arguments or PostgreSQL configuration")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	db, err := sqlx.ConnectContext(ctx, "postgres", os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	store := postgresql.NewPayments(db)
-	attempt, err := store.RecoveryAttempt(ctx, os.Args[1])
-	if err != nil {
-		return err
-	}
-	service := payments.New(store, payments.NewYooKassa(shop, key), "", shop)
-	evidence, err := service.VerifyRecovery(ctx, attempt, os.Args[2])
-	if err != nil {
-		return err
-	}
-	return store.BindRecovery(ctx, attempt, evidence)
+	return postgresql.NewPayments(db).RequestRecovery(ctx, os.Args[1], os.Args[2])
 }
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "Recovery refused or unavailable. Check sandbox configuration, operator grant, operation and provider evidence.")
+		fmt.Fprintln(os.Stderr, "Recovery request refused or unavailable. Check sandbox access and arguments.")
 		os.Exit(1)
 	}
-	fmt.Println("Verified provider identity bound; reconciliation scheduled.")
+	fmt.Println("Recovery candidate submitted. Confirm the outcome in the operator audit.")
 }

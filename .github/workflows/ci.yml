@@ -53,6 +53,26 @@ jobs:
       - name: Stop test services, retain volumes
         if: always()
         run: docker compose -p srez-mvp-tests -f compose.tests.yaml stop
+  postgres-specialized:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [payment, inventory, inventory-ordinary, activation, recovery]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Run required PostgreSQL scenarios with race detection
+        run: node scripts/qa-go-lanes.mjs ${{ matrix.lane }}
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -146,50 +146,36 @@ func (t *managementTx) applyFulfillmentDecision(ctx context.Context, actor int64
 // and refunds to serialize with worker result persistence. NO KEY UPDATE is
 // compatible with the KEY SHARE taken by foreign keys in payment_operations.
 func (t *managementTx) fulfillmentFinance(ctx context.Context, order fulfillmentOrder, synthetic bool) (string, error) {
-	var attempts []struct {
-		ID         string     `db:"id"`
-		Status     string     `db:"status"`
-		ProviderID *string    `db:"provider_id"`
-		CapturedAt *time.Time `db:"provider_captured_at"`
-		Amount     int64      `db:"amount_kopecks"`
-		Test       bool       `db:"test"`
-	}
-	if err := t.tx.SelectContext(ctx, &attempts, `
- SELECT id,status,provider_id,provider_captured_at,amount_kopecks,test
- FROM payment_attempts WHERE order_id=$1 AND status<>'canceled' ORDER BY id FOR NO KEY UPDATE`, order.ID); err != nil {
-		return "", err
-	}
-	if len(attempts) == 0 {
-		return "none", nil
-	}
-	p := attempts[0]
-	if len(attempts) != 1 || order.Status != "paid" || p.Status != "succeeded" || p.ProviderID == nil || *p.ProviderID == "" ||
-		p.Test != synthetic || p.Amount != order.Total || order.PaidAt == nil || p.CapturedAt == nil || !p.CapturedAt.Equal(*order.PaidAt) {
+	if order.Sandbox != synthetic {
 		return "unresolved", nil
 	}
-	var refunds []struct {
-		Status     string  `db:"status"`
-		ProviderID *string `db:"provider_id"`
-		Amount     int64   `db:"amount_kopecks"`
-	}
-	if err := t.tx.SelectContext(ctx, &refunds, `
- SELECT status,provider_id,amount_kopecks FROM payment_refunds WHERE payment_id=$1 ORDER BY id FOR NO KEY UPDATE`, p.ID); err != nil {
+	var attempts, refunds []string
+	if err := t.tx.SelectContext(ctx, &attempts, `
+ SELECT id FROM payment_attempts WHERE order_id=$1 AND status<>'canceled' ORDER BY id FOR NO KEY UPDATE`, order.ID); err != nil {
 		return "", err
 	}
-	if len(refunds) == 0 {
+	if err := t.tx.SelectContext(ctx, &refunds, `
+ SELECT id FROM payment_refunds WHERE payment_id=ANY($1) ORDER BY id FOR NO KEY UPDATE`, pq.Array(attempts)); err != nil {
+		return "", err
+	}
+	var result struct {
+		State    string `db:"state"`
+		Verified bool   `db:"verified"`
+	}
+	if err := t.tx.GetContext(ctx, &result, `
+ SELECT financial.state,financial.verified FROM orders o `+orderFinanceJoin+` WHERE o.id=$1`, order.ID); err != nil {
+		return "", err
+	}
+	switch result.State {
+	case "unpaid":
+		return "none", nil
+	case "paid":
 		return "clear", nil
-	}
-	remaining := p.Amount
-	for _, refund := range refunds {
-		if refund.Status != "succeeded" || refund.ProviderID == nil || *refund.ProviderID == "" || refund.Amount > remaining {
-			return "unresolved", nil
+	case "refunded":
+		if result.Verified {
+			return "refunded", nil
 		}
-		remaining -= refund.Amount
 	}
-	if remaining == 0 {
-		return "refunded", nil
-	}
-	// A partial refund has no verified brand/item allocation.
 	return "unresolved", nil
 }
 
