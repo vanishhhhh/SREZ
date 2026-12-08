@@ -138,12 +138,22 @@ test.describe('auth UI and controlled failure responses', () => {
     await anonymous(page);
     await page.route('**/api/auth/login', (route) => route.fulfill({ json: authFixture }));
     await page.route('**/api/profile', (route) => route.fulfill({ json: fixtureProfile }));
-    await page.goto('/account');
+    await page.goto('/account?source=auth-test');
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByRole('link', { name: 'Присоединиться' }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Войти', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.getByLabel('Email или имя пользователя', { exact: true }).fill('auth_reader');
-    await page.getByLabel('Пароль', { exact: true }).fill('test password');
+    const password = page.getByLabel('Пароль', { exact: true });
+    await password.fill('test password');
+    await page.getByRole('button', { name: 'Показать пароль' }).click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Скрыть пароль' }).click();
+    await expect(password).toHaveAttribute('type', 'password');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/account\?source=auth-test$/);
   });
   test('registration retains the pending account when SMTP fails and never auto logs in', async ({
     page,

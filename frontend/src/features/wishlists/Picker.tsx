@@ -171,7 +171,7 @@ function Picker({ selection, close }: { selection: Selection; close: () => void 
               else close();
             }}
           >
-            Все мои вишлисты <Icon name="arrow" size={16} />
+            Все мои вишлисты
           </Link>
         </form>
       )}

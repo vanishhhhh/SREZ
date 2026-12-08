@@ -23,7 +23,7 @@ export function ProductPage() {
       <div className="container page">
         <LoadError message={details.error || 'Товар недоступен.'} retry={details.reload} />
         <Link className="text-link" to="/catalog">
-          В каталог <Icon name="arrow" />
+          В каталог
         </Link>
       </div>
     );
@@ -120,9 +120,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         <div className="product-info">
           <p className="eyebrow">
             {brand ? (
-              <Link to={'/brands/' + brand.slug}>
-                {brand.name} <Icon name="diagonal" size={13} />
-              </Link>
+              <Link to={'/brands/' + brand.slug}>{brand.name}</Link>
             ) : (
               categoryName(p.category)
             )}
@@ -269,7 +267,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 </div>
                 <p>{brand.description}</p>
                 <Link className="text-link" to={'/brands/' + brand.slug}>
-                  История и коллекция <Icon name="diagonal" />
+                  История и коллекция
                 </Link>
               </aside>
             )

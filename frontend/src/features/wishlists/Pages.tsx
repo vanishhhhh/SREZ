@@ -42,9 +42,7 @@ export function WishlistCard({ list, index }: { list: WishlistSummary; index: nu
       <p>{list.description || 'Вещи, к которым хочется вернуться.'}</p>
       <div className="wishlist-card__bottom">
         <span>{list.item_count} вещей</span>
-        <span>
-          {new Date(list.updated_at).toLocaleDateString('ru-RU')} <Icon name="diagonal" />
-        </span>
+        <span>{new Date(list.updated_at).toLocaleDateString('ru-RU')}</span>
       </div>
     </Link>
   );
@@ -136,7 +134,7 @@ export function NewWishlistPage() {
         </fieldset>
         <Notice error>{action.error}</Notice>
         <Button type="submit" loading={action.busy}>
-          Создать вишлист <Icon name="arrow" size={18} />
+          Создать вишлист
         </Button>
       </form>
     </div>
@@ -167,7 +165,7 @@ export function WishlistPage() {
       <div className="container page">
         <LoadError message={feed.error || 'Вишлист недоступен.'} retry={feed.reload} />
         <Link className="text-link" to="/wishlists">
-          Все мои вишлисты <Icon name="arrow" />
+          Все мои вишлисты
         </Link>
       </div>
     );
@@ -231,7 +229,7 @@ export function WishlistPage() {
                 )
               }
             >
-              Создать публичную ссылку <Icon name="diagonal" size={18} />
+              Создать публичную ссылку
             </Button>
           )}
           <small className="muted">
@@ -315,7 +313,7 @@ export function WishlistPage() {
           title="Место для твоих находок"
           action={
             <Link className="button button--solid" to="/catalog">
-              Открыть каталог <Icon name="diagonal" />
+              Открыть каталог
             </Link>
           }
         >
@@ -592,7 +590,7 @@ function SharedWishlistView({ token, authenticated }: { token: string; authentic
             title="Эта подборка недоступна"
             action={
               <Link className="button button--solid" to="/catalog">
-                Открыть каталог <Icon name="diagonal" />
+                Открыть каталог
               </Link>
             }
           >
@@ -652,7 +650,7 @@ function SharedWishlistView({ token, authenticated }: { token: string; authentic
       )}
       <div className="shared-wishlist__footer">
         <Link className="button button--outline" to="/wishlists">
-          Собрать свою подборку <Icon name="diagonal" />
+          Собрать свою подборку
         </Link>
       </div>
     </div>

@@ -97,6 +97,8 @@ function AppProviders() {
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route element={<AppProviders />}>
+      <Route path="login" element={<AuthPage key="login" />} />
+      <Route path="register" element={<AuthPage key="register" register />} />
       <Route path="verify-email" element={<VerifyEmailPage />} />
       <Route path="verify-email/pending" element={<VerificationPendingPage />} />
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
@@ -111,11 +113,23 @@ const router = createBrowserRouter(
           <Route path="brands/:slug" element={<BrandPage />} />
           <Route path="w/:token" element={<SharedWishlistPage />} />
         </Route>
-        <Route path="login" element={<AuthPage key="login" />} />
-        <Route path="register" element={<AuthPage key="register" register />} />
         <Route path="account" element={protect(<AccountPage />)} />
-        <Route path="favorites" element={protect(<FavoritesPage />)} />
-        <Route path="cart" element={protect(<CartPage />)} />
+        <Route
+          path="favorites"
+          element={
+            <RequireAuth guest={{ path: '/favorites', page: <GuestSection section="favorites" /> }}>
+              <FavoritesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="cart"
+          element={
+            <RequireAuth guest={{ path: '/cart', page: <GuestSection section="cart" /> }}>
+              <CartPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="orders"
           element={
