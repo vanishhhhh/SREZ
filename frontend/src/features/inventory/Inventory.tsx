@@ -201,6 +201,9 @@ const reasonLabels: Record<string, string> = {
   order_cancelled: 'Отмена заказа',
   order_expired: 'Истёк срок резерва',
   payment_allocated: 'Подтверждение платежа',
+  shipment_confirmed: 'Передача перевозчику',
+  fulfillment_cancelled: 'Отмена исполнения',
+  physical_return_received: 'Физический возврат получен',
 };
 
 const delta = (count: number) => (count > 0 ? '+' + count : String(count));

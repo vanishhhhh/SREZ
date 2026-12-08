@@ -36,3 +36,31 @@
   padding: 0.5rem;
   border-bottom: 1px solid var(--line);
 }
+
+.workspace-dashboard > .panel {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.75rem);
+}
+.workspace-block-scope {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0 0 0.35rem;
+}
+.workspace-metrics dd {
+  font-variant-numeric: tabular-nums;
+}
+.workspace-trend__value {
+  display: grid;
+  grid-template-columns: minmax(2ch, auto) minmax(2rem, 6rem);
+  gap: 0.5rem;
+  align-items: center;
+}
+.workspace-trend__track {
+  display: block;
+  background: var(--line);
+}
+.workspace-trend__track > span {
+  display: block;
+  height: 0.35rem;
+  background: var(--ink);
+}

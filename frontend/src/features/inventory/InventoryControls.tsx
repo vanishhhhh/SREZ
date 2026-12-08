@@ -307,16 +307,17 @@ function InventoryOperation({
                 Доступно по каталогу: {review.legacy_available}. Расхождение:{' '}
                 {discrepancy ?? 'Укажите остаток'}.
               </p>
-              <label>
-                <input type="checkbox" name="held" required /> Нет действующих старых резервов
+              <label className="inventory-operation__check">
+                <input type="checkbox" name="held" required />
+                <span>Нет действующих старых резервов</span>
               </label>
-              <label>
-                <input type="checkbox" name="orders" required /> Нет незакрытых обязательств по
-                заказам
+              <label className="inventory-operation__check">
+                <input type="checkbox" name="orders" required />
+                <span>Нет незакрытых обязательств по заказам</span>
               </label>
-              <label>
-                <input type="checkbox" name="delta" required /> Подтверждаю физический остаток и
-                расхождение
+              <label className="inventory-operation__check">
+                <input type="checkbox" name="delta" required />
+                <span>Подтверждаю физический остаток и расхождение</span>
               </label>
             </>
           )}

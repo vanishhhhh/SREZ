@@ -71,3 +71,15 @@
 .brand-fulfillment form button {
   justify-self: start;
 }
+
+.brand-order-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: flex-start;
+}
+.brand-order-states span {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+}

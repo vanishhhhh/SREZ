@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { chooseStudioPhoto, openStudioBlockActions, stylePanel } from './studio-fixtures';
 import { expect, test } from '@playwright/test';
@@ -5,6 +7,66 @@ import { uploadFixture } from './media-fixture';
 import { account, login, requireMVP, seedCatalog } from './mvp-fixtures';
 
 const photoPath = (id: number) => `/api/media/assets/${id}/content`;
+const selectedHeroMedia = '.campaign-hero__media [data-media-src]';
+
+// Compare the bytes rendered from a Blob URL with the actual expected derivative.
+// The media annotation alone can change before the new image is ready.
+type BlobWindow = Window & { qaImageBlobs?: Map<string, Blob> };
+async function trackImageBlobs(page: Page) {
+  await page.addInitScript(() => {
+    const blobs = new Map<string, Blob>();
+    (window as BlobWindow).qaImageBlobs = blobs;
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (obj) => {
+      const url = create(obj);
+      if (obj instanceof Blob && obj.type.startsWith('image/')) blobs.set(url, obj);
+      return url;
+    };
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (url) => {
+      blobs.delete(url);
+      revoke(url);
+    };
+  });
+}
+async function expectDecodedDerivative(
+  media: Locator,
+  api: APIRequestContext,
+  asset: number,
+  headers?: Record<string, string>,
+) {
+  await expect(media).toHaveAttribute(
+    'data-media-src',
+    new RegExp(`/assets/${asset}/content[?]width=`),
+  );
+  const derivative = await media.getAttribute('data-media-src');
+  const expected = await api.get('/api' + derivative, { headers });
+  expect(expected.ok()).toBe(true);
+  const digest = createHash('sha256')
+    .update(await expected.body())
+    .digest('hex');
+  await expect
+    .poll(async () =>
+      media.locator('img').evaluate(async (img: HTMLImageElement) => {
+        const view = img.ownerDocument.defaultView as BlobWindow;
+        const blob =
+          view.qaImageBlobs?.get(img.currentSrc) ??
+          (view.parent as BlobWindow).qaImageBlobs?.get(img.currentSrc);
+        if (!blob) return null;
+        try {
+          await img.decode();
+          if (!img.naturalWidth) return null;
+          const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+          return Array.from(new Uint8Array(hash), (byte) =>
+            byte.toString(16).padStart(2, '0'),
+          ).join('');
+        } catch {
+          return null;
+        }
+      }),
+    )
+    .toBe(digest);
+}
 
 test('legacy split keeps the actual image, long title and link in their respective columns', async ({
   page,
@@ -89,6 +151,8 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
   requireMVP(baseURL);
   const api = await playwright.request.newContext({ baseURL });
   const visitor = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await trackImageBlobs(page);
+  await trackImageBlobs(visitor);
   try {
     const owner = await account(api, 'visual');
     const { brand, headers, products } = await seedCatalog(api, owner, 1);
@@ -203,13 +267,14 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
       '/products/' + products[0].id,
     );
     await button('Телефон').click();
-    await expect(frame.locator('.campaign-hero__media')).toHaveAttribute(
+    await expect(frame.locator(selectedHeroMedia)).toHaveAttribute(
       'data-media-src',
       new RegExp('/' + mobile + '/'),
     );
     await expect(frame.locator('.campaign-hero__media img')).toHaveCSS('object-position', '0% 50%');
     const previewImage = frame.locator('.campaign-hero__media img');
     await expect(previewImage).toBeVisible();
+    await expectDecodedDerivative(frame.locator(selectedHeroMedia), api, mobile, headers);
     await save.click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     expect((await getDraft()).schema_version).toBe(4);
@@ -222,13 +287,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
 
     await visitor.goto(publicRoute);
     await expect(visitor.locator('.campaign-hero__media img')).toBeVisible();
-    await expect
-      .poll(() =>
-        visitor
-          .locator('.campaign-hero__media img')
-          .evaluate((image: HTMLImageElement) => image.currentSrc),
-      )
-      .toContain(photoPath(desktop));
+    await expectDecodedDerivative(visitor.locator(selectedHeroMedia), api, desktop);
     const [photoBounds, imageBounds] = await Promise.all([
       visitor.locator('.campaign-hero__photo').boundingBox(),
       visitor.locator('.campaign-hero__media img').boundingBox(),
@@ -253,13 +312,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     ).toHaveAttribute('href', '/brands');
     await expect(visitor.locator('.campaign-hero__photo')).toHaveCSS('--campaign-overlay', '0.01');
     await visitor.setViewportSize({ width: 390, height: 844 });
-    await expect
-      .poll(() =>
-        visitor
-          .locator('.campaign-hero__media img')
-          .evaluate((image: HTMLImageElement) => image.currentSrc),
-      )
-      .toContain(photoPath(mobile));
+    await expectDecodedDerivative(visitor.locator(selectedHeroMedia), api, mobile);
     const menu = visitor.getByRole('button', { name: 'Открыть меню', exact: true });
     await menu.focus();
     await menu.press('Enter');
@@ -398,13 +451,21 @@ test('a separate mobile viewport Hero selects a derivative for the cover height'
         deviceScaleFactor: dpr,
       });
       try {
+        await trackImageBlobs(visitor);
         await visitor.goto('/brands/' + brand.slug);
+        await expectDecodedDerivative(
+          visitor.locator(selectedHeroMedia),
+          api,
+          width < 550 ? mobile.media_id : desktop.media_id,
+        );
         const photo = visitor.locator('.campaign-hero__media img');
         await expect(photo).toBeVisible();
         const sample = await photo.evaluate(async (photo: HTMLImageElement) => {
           await photo.decode();
           const box = photo.getBoundingClientRect();
-          const selected = new URL(photo.currentSrc);
+          const declared = photo.closest<HTMLElement>('[data-media-src]')?.dataset.mediaSrc;
+          if (!declared) throw new Error('Hero derivative URL is missing');
+          const selected = new URL(declared, location.origin);
           return {
             source: selected.pathname,
             derivative: Number(selected.searchParams.get('width')),
@@ -418,7 +479,9 @@ test('a separate mobile viewport Hero selects a derivative for the cover height'
           body: JSON.stringify(sample),
           contentType: 'application/json',
         });
-        expect(sample.source).toBe(photoPath(width < 550 ? mobile.media_id : desktop.media_id));
+        expect(sample.source).toBe(
+          photoPath(width < 550 ? mobile.media_id : desktop.media_id).replace(/^\/api/, ''),
+        );
         expect(sample.decoded).toBe(true);
         expect(sample.frame).toEqual([width, height]);
         expect(sample.crop).toBe(width < 550 ? '30% 70%' : '50% 50%');

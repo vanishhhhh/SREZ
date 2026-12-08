@@ -594,13 +594,12 @@ export function BrandStudioPage() {
     );
   }
   return (
-    <div className="container page">
-      <Link className="text-link" to="/studio">
+    <div className="container page brand-workspace">
+      <Link className="text-link brand-workspace__back" to="/studio">
         <Icon name="back" size={16} />
         Мои бренды
       </Link>
       <PageTitle
-        eyebrow="Кабинет бренда"
         title={brand.name}
         action={
           !blocked &&

@@ -53,6 +53,7 @@ function Metrics({ entries }: { entries: [string, string | number][] }) {
 }
 
 function SalesSummary({ sales }: { sales: Sales }) {
+  const scale = Math.max(1, ...sales.trend.map((day) => day.orders));
   return (
     <>
       <Metrics
@@ -86,7 +87,14 @@ function SalesSummary({ sales }: { sales: Sales }) {
                   <th scope="row">
                     <time dateTime={day.day}>{day.day}</time>
                   </th>
-                  <td>{day.orders}</td>
+                  <td aria-label={String(day.orders)}>
+                    <div className="workspace-trend__value">
+                      <span>{day.orders}</span>
+                      <span className="workspace-trend__track" aria-hidden="true">
+                        <span style={{ width: `${(day.orders / scale) * 100}%` }} />
+                      </span>
+                    </div>
+                  </td>
                   <td>{day.paid}</td>
                   <td>{amount(day.gross_kopecks)}</td>
                 </tr>
@@ -164,6 +172,7 @@ function DashboardContent({ brand }: { brand: number }) {
         <>
           {data.finance && (
             <section className="panel">
+              <p className="workspace-block-scope">За выбранный период</p>
               <h3>Продажи и заказы</h3>
               {data.finance.commercial ? (
                 <SalesSummary sales={data.finance.commercial} />
@@ -182,6 +191,7 @@ function DashboardContent({ brand }: { brand: number }) {
           )}
           {data.catalog && (
             <section className="panel">
+              <p className="workspace-block-scope">Текущий снимок</p>
               <h3>Каталог</h3>
               <Metrics
                 entries={[
@@ -197,6 +207,7 @@ function DashboardContent({ brand }: { brand: number }) {
           )}
           {data.inventory && (
             <section className="panel">
+              <p className="workspace-block-scope">Текущий снимок</p>
               <h3>Остатки</h3>
               <Metrics
                 entries={[
@@ -220,6 +231,7 @@ function DashboardContent({ brand }: { brand: number }) {
           )}
           {data.fulfillment && (
             <section className="panel">
+              <p className="workspace-block-scope">Статусы заказов за выбранный период</p>
               <h3>Исполнение заказов</h3>
               {data.fulfillment.length ? (
                 [false, true].map((demo) => {

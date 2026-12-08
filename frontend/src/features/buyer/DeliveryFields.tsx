@@ -125,6 +125,9 @@ function AddressInput({
               <button
                 type="button"
                 className="text-button"
+                // Safari can blur the field before the suggestion receives a
+                // click. Keep the field focused until selection is committed.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setSearch(false);
                   setResult(undefined);

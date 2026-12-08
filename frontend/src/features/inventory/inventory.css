@@ -103,10 +103,27 @@
   padding: 0;
   border: 0;
 }
-.inventory-operation label:has(input[type='checkbox']) {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+.inventory-operation__check {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding-block: 0.45rem;
+  cursor: pointer;
+}
+.inventory-operation__check input[type='checkbox'] {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  min-height: 0;
+  padding: 0;
+  margin: 0.15rem 0 0;
+  box-shadow: none;
+  accent-color: var(--ink);
+}
+.inventory-operation__check input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 .inventory-movement small {
   display: block;

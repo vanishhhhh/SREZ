@@ -7,13 +7,13 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   browser,
   request,
   baseURL,
-}) => {
+}, info) => {
   requireMVP(baseURL);
   test.skip(
     process.env.SREZ_INVENTORY_QA_E2E !== '1',
     'Requires the disposable inventory QA overlay.',
   );
-  expect(qaProject).toBe('srez-inventory-phase4b3-qa');
+  expect(['srez-inventory-phase4b3-qa', 'srez-phase8c-inventory-qa']).toContain(qaProject);
   const owner = await account(request, 'count');
   const editor = await account(request, 'editor');
   const support = await account(request, 'help');
@@ -49,10 +49,38 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   const approval = page.getByRole('dialog');
   await approval.getByLabel('Физический остаток', { exact: true }).fill('7');
   await approval.getByLabel('Причина', { exact: true }).selectOption('opening_adjustment');
+  const firstConfirmation = approval.getByRole('checkbox', {
+    name: 'Нет действующих старых резервов',
+  });
+  const nextConfirmation = approval.getByRole('checkbox', {
+    name: 'Нет незакрытых обязательств по заказам',
+  });
+  await expect(firstConfirmation).toBeVisible();
+  expect(
+    await firstConfirmation.evaluate((input) => {
+      const { width, height } = input.getBoundingClientRect();
+      return { width, height, labelHeight: input.closest('label')!.getBoundingClientRect().height };
+    }),
+  ).toMatchObject({ width: 18, height: 18, labelHeight: expect.any(Number) });
+  expect(
+    await firstConfirmation.evaluate(
+      (input) => input.closest('label')!.getBoundingClientRect().height,
+    ),
+  ).toBeGreaterThanOrEqual(44);
+  await firstConfirmation.focus();
+  await page.keyboard.press('Tab');
+  await expect(nextConfirmation).toBeFocused();
+  await expect(nextConfirmation).toHaveCSS('outline-width', '2px');
   await approval.getByLabel('Нет действующих старых резервов').check();
   await approval.getByLabel('Нет незакрытых обязательств по заказам').check();
   await approval.getByLabel('Подтверждаю физический остаток и расхождение').check();
   await expect(approval.getByText('Доступно по каталогу: 5. Расхождение: 2.')).toBeVisible();
+  if (process.env.SREZ_VISUAL_CAPTURE === '1') {
+    await approval.screenshot({
+      path: info.outputPath('reconciliation.png'),
+      animations: 'disabled',
+    });
+  }
   await approval.getByRole('button', { name: 'Подтвердить и активировать' }).click();
   await expect(approval).toHaveCount(0);
   await expect(page.getByText('Расхождение при начальной сверке: +2')).toBeVisible();
@@ -126,6 +154,13 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   expect(
     await supportPage.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  if (process.env.SREZ_VISUAL_CAPTURE === '1') {
+    await supportPage.screenshot({
+      path: info.outputPath('inventory-history-mobile.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
   const denied = await request.post(path + '/adjustments', {
     headers: { ...support.headers, 'Idempotency-Key': randomUUID() },
     data: { action: 'correction', quantity: 0, expected_version: 4, reason_code: 'physical_count' },

@@ -318,7 +318,9 @@ test('seller security: foreign brands/products/media, private files and anonymou
     expect((await api.get(path)).status()).toBe(404);
     expect((await api.get(path, { headers: foreign.headers })).status()).toBe(404);
     expect((await api.get(path, { headers: owner.headers })).status()).toBe(200);
-    const anonymous = await api.get('http://127.0.0.1:18334/srez-media?list-type=2');
+    const mediaPort = process.env.SREZ_MEDIA_PORT || '18334';
+    expect(mediaPort).toMatch(/^\d{4,5}$/);
+    const anonymous = await api.get(`http://127.0.0.1:${mediaPort}/srez-media?list-type=2`);
     expect(anonymous.status()).toBe(403);
     const original = await (await api.get('/api/products/' + b.products[0].id)).json();
     expect(original.name).toBe(b.products[0].name);
