@@ -71,14 +71,38 @@ export function SiteHeader({
   useEffect(() => {
     const scope = header.current;
     if (!menu || !scope) return;
-    navigation.current?.querySelector('a')?.focus();
-    function closeOnEscape(event: KeyboardEvent) {
+    const doc = scope.ownerDocument;
+    let pointerStartedInside = false;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      pointerStartedInside = event.composedPath().includes(scope);
+      if (!pointerStartedInside) setMenu(false);
+    };
+    const handleFocusIn = (event: FocusEvent) => {
+      // A tap can move focus outside before click. Keep its link available for activation.
+      if (!pointerStartedInside && !event.composedPath().includes(scope)) setMenu(false);
+    };
+    function finishPointerActivation() {
+      pointerStartedInside = false;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      pointerStartedInside = false;
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
       closeMenu();
     }
-    scope.addEventListener('keydown', closeOnEscape);
-    return () => scope.removeEventListener('keydown', closeOnEscape);
+
+    doc.addEventListener('pointerdown', handlePointerDown, true);
+    doc.addEventListener('focusin', handleFocusIn);
+    doc.addEventListener('click', finishPointerActivation);
+    doc.addEventListener('keydown', handleKeyDown);
+    navigation.current?.querySelector('a')?.focus({ preventScroll: true });
+    return () => {
+      doc.removeEventListener('pointerdown', handlePointerDown, true);
+      doc.removeEventListener('focusin', handleFocusIn);
+      doc.removeEventListener('click', finishPointerActivation);
+      doc.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menu, closeMenu]);
   useEffect(() => {
     setMenu(false);
@@ -97,11 +121,6 @@ export function SiteHeader({
         .join(' ')}
       style={style}
       aria-label={preview ? 'Шапка витрины' : undefined}
-      onBlur={(event) => {
-        if (menu && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          setMenu(false);
-        }
-      }}
     >
       <HeaderWordmark
         brand={brand}
@@ -121,9 +140,7 @@ export function SiteHeader({
           <nav
             ref={navigation}
             id={navigationID}
-            className={['main-nav', menu && 'main-nav--open', guest && 'main-nav--guest']
-              .filter(Boolean)
-              .join(' ')}
+            className={menu ? 'main-nav main-nav--open' : 'main-nav'}
             aria-label="Основная навигация"
           >
             {links.map(([path, label]) =>
