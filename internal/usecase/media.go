@@ -213,7 +213,11 @@ func (m *Media) withinTarget(ctx context.Context, uid int64, t *MediaTarget, wri
 			return fn(mediaTargetContext{tx: mt, managementTx: tx, product: p, data: data})
 		})
 	}
-	return m.management.brand(ctx, uid, t.BrandID, true, func(tx ManagementTx, b *entities.Brand) error {
+	permission := brandEdit
+	if t.Purpose == EditorialMediaPurpose {
+		permission = studioEdit
+	}
+	return m.management.brand(ctx, uid, t.BrandID, permission, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrResourceHidden
 		}

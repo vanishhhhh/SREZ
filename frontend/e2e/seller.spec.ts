@@ -44,7 +44,7 @@ test('seller: owner creates brand and product entirely in UI, publishes, invites
     await expect(
       page.getByRole('dialog', { name: 'Остались несохранённые изменения' }),
     ).not.toBeVisible();
-    await page.getByRole('tab', { name: 'Настройки бренда', exact: true }).click();
+    await page.getByRole('link', { name: 'Настройки бренда', exact: true }).click();
     await page
       .getByLabel('Описание бренда', { exact: true })
       .fill('Авторский streetwear. Плотные ткани, свободные силуэты и собственный голос.');
@@ -117,7 +117,7 @@ test('seller: owner creates brand and product entirely in UI, publishes, invites
       page.locator('.size-options').getByRole('button', { name: 'M', exact: true }),
     ).toBeEnabled();
     await page.goto('/studio/brands/' + brand + '?tab=team');
-    await page.getByLabel('Имя пользователя редактора', { exact: true }).fill(editor.username);
+    await page.getByLabel('Имя пользователя', { exact: true }).fill(editor.username);
     await page.getByRole('button', { name: 'Пригласить', exact: true }).click();
     await expect(page.locator('.member-row').filter({ hasText: 'Приглашение' })).toHaveCount(1);
     const editorPage = await editorContext.newPage();
@@ -321,7 +321,9 @@ test('seller security: foreign brands/products/media, private files and anonymou
     expect((await api.get(path)).status()).toBe(404);
     expect((await api.get(path, { headers: foreign.headers })).status()).toBe(404);
     expect((await api.get(path, { headers: owner.headers })).status()).toBe(200);
-    const anonymous = await api.get('http://127.0.0.1:18334/srez-media?list-type=2');
+    const mediaPort = process.env.SREZ_MEDIA_PORT || '18334';
+    expect(mediaPort).toMatch(/^\d{4,5}$/);
+    const anonymous = await api.get(`http://127.0.0.1:${mediaPort}/srez-media?list-type=2`);
     expect(anonymous.status()).toBe(403);
     const original = await (await api.get('/api/products/' + b.products[0].id)).json();
     expect(original.name).toBe(b.products[0].name);

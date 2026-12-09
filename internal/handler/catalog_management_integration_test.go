@@ -153,7 +153,7 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 		publishPath := "/brands/" + bid + "/page/publish"
 		publicPath := "/brands/cross-brand"
 		call("GET", manage, "", "", "", nil, 401)
-		call("GET", manage, "", editorLogin.AccessToken, "", nil, 403)
+		call("GET", manage, "", editorLogin.AccessToken, "", nil, 200)
 		public := func() *entities.BrandPageConfig {
 			var response struct {
 				Page *entities.BrandPageConfig `json:"page"`
@@ -190,15 +190,15 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 			call("PUT", draftPath, invalid, rotated.AccessToken, "", nil, 400)
 		}
 		call("PUT", draftPath, body(0)+strings.Repeat(" ", 128*1024), rotated.AccessToken, "", nil, 413)
-		call("PUT", draftPath, body(0), editorLogin.AccessToken, "", nil, 403)
-		call("PUT", draftPath, body(0), rotated.AccessToken, "", nil, 200)
+		call("PUT", draftPath, body(0), editorLogin.AccessToken, "", nil, 200)
+		call("POST", publishPath, `{"revision":1}`, editorLogin.AccessToken, "", nil, 403)
 		call("PUT", draftPath, body(0), rotated.AccessToken, "", nil, 409)
 		if public() != nil {
 			t.Fatal("draft leaked publicly")
 		}
 		call("POST", publishPath, `{"revision":1}`, rotated.AccessToken, "", nil, 200)
 		config.Appearance.BackgroundColor = "#123456"
-		call("PUT", draftPath, body(2), rotated.AccessToken, "", nil, 200)
+		call("PUT", draftPath, body(2), editorLogin.AccessToken, "", nil, 200)
 		call("PATCH", "/brands/"+bid, `{"appearance":{"background_color":"#001122"}}`, rotated.AccessToken, "", nil, 200)
 		snapshot := public()
 		if snapshot == nil || snapshot.Blocks[1].Type != entities.BrandPageProducts || len(snapshot.Blocks) != 3 ||

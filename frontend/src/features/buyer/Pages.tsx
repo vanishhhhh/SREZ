@@ -1,3 +1,5 @@
+import { DeliveryFields, readDelivery } from './DeliveryFields';
+import './checkout-delivery.css';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -221,19 +223,28 @@ export function CartPage() {
                 Результат запроса неизвестен. Проверьте историю, прежде чем создавать другой резерв.
               </Notice>
             ) : (
-              <Button
-                className="full-width"
-                loading={state.busy}
-                disabled={!!invalid || !!state.cartError || state.cartLoading}
-                onClick={() =>
+              <form
+                className="checkout-delivery-form"
+                autoComplete="off"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const delivery = readDelivery(event.currentTarget);
                   void action.run(async () => {
-                    const order = await buyerStore.checkout();
+                    const order = await buyerStore.checkout(delivery);
                     navigate('/orders/' + order.id);
-                  }, 'Неоплаченный резерв создан')
-                }
+                  }, 'Неоплаченный резерв создан');
+                }}
               >
-                Зарезервировать на 15 минут
-              </Button>
+                <DeliveryFields disabled={state.busy} />
+                <Button
+                  type="submit"
+                  className="full-width"
+                  loading={state.busy}
+                  disabled={!!invalid || !!state.cartError || state.cartLoading}
+                >
+                  Зарезервировать на 15 минут
+                </Button>
+              </form>
             )}
             <Link className="text-link" to="/orders">
               Проверить историю заказов

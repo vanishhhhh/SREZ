@@ -6,6 +6,7 @@ services:
       DATABASE_URL: "postgres://srez:${POSTGRES_PASSWORD:?set sandbox database password}@db:5432/srez_payments_sandbox?sslmode=disable"
       SREZ_AUTH_LOCAL_COOKIE_SCOPE: sandbox
       SREZ_PAYMENTS_ENABLED: "${SREZ_PAYMENTS_ENABLED:-false}"
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "${SREZ_PAYMENTS_RECONCILIATION_ENABLED:-}"
       SREZ_PAYMENTS_MODE: test
       SREZ_PAYMENT_PROVIDER: yookassa
       SREZ_YOOKASSA_SHOP_ID: "${SREZ_YOOKASSA_SHOP_ID:-}"

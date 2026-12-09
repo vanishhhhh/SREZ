@@ -31,12 +31,20 @@ func TestPostgresReviewsPurchaseOwnershipAndRace(t *testing.T) {
 	pay := postgresql.NewPayments(f.db)
 	attempt, err := pay.Begin(ctx, f.owner, order.ID(), strings.Repeat("d", 32), "return")
 	pvmCheck(t, err)
-	pvmCheck(t, pay.Apply(ctx, attempt, payments.ProviderPayment{ID: "reviews-payment", Amount: attempt.Amount, Status: "succeeded"}))
+	pvmCheck(t, pay.Apply(ctx, attempt, payments.ProviderPayment{ID: "reviews-payment", Amount: attempt.Amount, Status: "succeeded", CapturedAt: attempt.Created}))
+	exec(t, f.db, "UPDATE payment_attempts SET provider_captured_at=NULL WHERE id=$1", attempt.ID)
+	if _, err = r.Write(ctx, f.product, f.owner, "create", 5, "invalid paid lifecycle"); !errors.Is(err, usecase.ErrReviewForbidden) {
+		t.Fatal("historical paid status unlocked a review", err)
+	}
+	exec(t, f.db, "UPDATE payment_attempts SET provider_captured_at=(SELECT paid_at FROM orders WHERE id=$2) WHERE id=$1", attempt.ID, order.ID())
 	_, can, err := r.Mine(ctx, f.product, f.owner)
 	pvmCheck(t, err)
 	if !can {
 		t.Fatal("paid order not eligible")
 	}
+	// Run the concurrency probe in a fresh budget window after the two
+	// intentionally rejected purchase-eligibility probes.
+	exec(t, f.db, `UPDATE review_write_events SET created_at=now()-interval '2 minutes' WHERE user_id=$1`, f.owner)
 	var wg sync.WaitGroup
 	results := make(chan error, 8)
 	for range 8 {

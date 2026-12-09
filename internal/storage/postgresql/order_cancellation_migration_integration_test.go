@@ -42,6 +42,12 @@ func TestPostgresAuditMigrationAdoptsLegacyReservationsOnce(t *testing.T) {
 	db := testDB(t)
 	uid, id, v, stock := auditLegacyOrder(t, db)
 	pvmCheck(t, migrations.Apply(context.Background(), db))
+	var partitions int
+	pvmCheck(t, db.Get(&partitions, "SELECT count(*) FROM brand_orders WHERE order_id=$1", id))
+	if partitions != 1 {
+		t.Fatal("historical order not backfilled", partitions)
+	}
+
 	var got int64
 	pvmCheck(t, db.Get(&got, `SELECT stock FROM product_variants WHERE id=$1`, v))
 	if got != stock-2 {
@@ -59,6 +65,27 @@ func TestPostgresAuditMigrationAdoptsLegacyReservationsOnce(t *testing.T) {
 	pvmCheck(t, db.Get(&got, `SELECT stock FROM product_variants WHERE id=$1`, v))
 	if got != stock {
 		t.Fatal("migration/repeat cancel double-restocked")
+	}
+}
+
+func TestPostgresBrandOrdersBackfillPreservesMissingHistoricalBrand(t *testing.T) {
+	db := testDB(t)
+	uid, id, _, _ := auditLegacyOrder(t, db)
+	const missing int64 = 987654321
+	exec(t, db, "UPDATE order_items SET brand_id=$2 WHERE order_id=$1", id, missing)
+	pvmCheck(t, migrations.Apply(t.Context(), db))
+	var historicalBrand int64
+	pvmCheck(t, db.Get(&historicalBrand, "SELECT brand_id FROM brand_orders WHERE order_id=$1", id))
+	if historicalBrand != missing {
+		t.Fatal("historical brand changed", historicalBrand)
+	}
+	order, err := usecase.NewOrders(postgresql.NewOrders(db)).Get(t.Context(), uid, id)
+	pvmCheck(t, err)
+	if order.Lines()[0].BrandID != missing {
+		t.Fatal("buyer snapshot changed")
+	}
+	if _, err = db.Exec("UPDATE order_items SET brand_id=brand_id+1 WHERE order_id=$1", id); err == nil {
+		t.Fatal("order line accepted a partition absent from its parent order")
 	}
 }
 

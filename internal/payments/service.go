@@ -20,19 +20,33 @@ type Store interface {
 	QueueNotification(context.Context, string, bool) error
 	ApplyRefund(context.Context, Refund, ProviderRefund) error
 	DueRefunds(context.Context) ([]Refund, error)
-	Freeze(context.Context, string, bool) error
+	Freeze(context.Context, string, bool, int64, bool) error
 }
 type Service struct {
-	store           Store
-	provider        PaymentProvider
-	returnURL, shop string
+	store            Store
+	provider         PaymentProvider
+	returnURL, shop  string
+	creationDisabled bool
 }
 
 func New(store Store, provider PaymentProvider, returnURL, shop string) *Service {
-	return &Service{store, provider, returnURL, shop}
+	return &Service{store: store, provider: provider, returnURL: returnURL, shop: shop}
+}
+
+func (s *Service) ReconciliationOnly() *Service {
+	configured := *s
+	configured.creationDisabled = true
+	return &configured
+}
+
+func (s *Service) CreationEnabled() bool {
+	return !s.creationDisabled
 }
 
 func (s *Service) Begin(ctx context.Context, user, order int64) (View, error) {
+	if s.creationDisabled {
+		return View{}, ErrConflict
+	}
 	var key [16]byte
 	if _, err := rand.Read(key[:]); err != nil {
 		return View{}, err
@@ -50,7 +64,9 @@ func (s *Service) Begin(ctx context.Context, user, order int64) (View, error) {
 	return s.View(ctx, user, order)
 }
 func (s *Service) View(ctx context.Context, user, order int64) (View, error) {
-	return s.store.View(ctx, user, order)
+	view, err := s.store.View(ctx, user, order)
+	view.CanPay = view.CanPay && !s.creationDisabled
+	return view, err
 }
 func (s *Service) verify(a Attempt, p ProviderPayment) error {
 	if !p.Test || p.ShopID != s.shop || p.AttemptID != a.ID || p.OrderID != strconv.FormatInt(a.OrderID, 10) ||
@@ -67,7 +83,7 @@ func (s *Service) sync(ctx context.Context, a Attempt) error {
 	} else {
 		// Leave margin for clock skew and requests in flight before deduplication expires.
 		if time.Since(a.Created) >= 23*time.Hour {
-			if err = s.store.Freeze(ctx, a.ID, false); err != nil {
+			if err = s.store.Freeze(ctx, a.ID, false, a.Claim, a.Leased); err != nil {
 				return err
 			}
 			return ErrManual
@@ -148,6 +164,27 @@ func (s *Service) Refund(ctx context.Context, order int64, key string, amount in
 	if err != nil {
 		return err
 	}
+	return s.finishRefund(ctx, r)
+}
+
+func (s *Service) OperatorRefund(ctx context.Context, operator, order int64, key string, amount int64) error {
+	if operator <= 0 || !providerID.MatchString(key) || len(key) > 48 || amount < 0 {
+		return ErrConflict
+	}
+	store, ok := s.store.(interface {
+		BeginOperatorRefund(context.Context, int64, int64, string, int64) (Refund, error)
+	})
+	if !ok {
+		return ErrNotFound
+	}
+	r, err := store.BeginOperatorRefund(ctx, operator, order, "operator-"+key, amount)
+	if err != nil {
+		return err
+	}
+	return s.finishRefund(ctx, r)
+}
+
+func (s *Service) finishRefund(ctx context.Context, r Refund) error {
 	if r.Status == "succeeded" {
 		return nil
 	}
@@ -176,7 +213,7 @@ func (s *Service) syncRefund(ctx context.Context, r Refund) error {
 		result, err = s.provider.Refund(ctx, r.ProviderID)
 	} else {
 		if time.Since(r.Created) >= 23*time.Hour {
-			if err = s.store.Freeze(ctx, r.ID, true); err != nil {
+			if err = s.store.Freeze(ctx, r.ID, true, r.Claim, r.Leased); err != nil {
 				return err
 			}
 			return ErrManual
@@ -199,35 +236,70 @@ func (s *Service) syncRefund(ctx context.Context, r Refund) error {
 	return nil
 }
 
+type RecoveryRequest struct {
+	ID        int64
+	Claim     int64
+	PaymentID string `db:"payment_id"`
+	Candidate string
+	Attempt   Attempt `db:"-"`
+}
+
+func (s *Service) reconcileRecovery(ctx context.Context) error {
+	store, ok := s.store.(interface {
+		ClaimRecovery(context.Context) (*RecoveryRequest, error)
+		FinishRecovery(context.Context, RecoveryRequest, *ProviderPayment) error
+	})
+	if !ok {
+		return nil
+	}
+	request, err := store.ClaimRecovery(ctx)
+	if err != nil || request == nil {
+		return err
+	}
+	proof, err := s.VerifyRecovery(ctx, request.Attempt, request.Candidate)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return store.FinishRecovery(ctx, *request, nil)
+	}
+	return store.FinishRecovery(ctx, *request, &proof)
+}
+
 func (s *Service) Run(ctx context.Context, onError func(error)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
 		pass, cancel := context.WithTimeout(ctx, 60*time.Second)
-		attempts, err := s.store.Due(pass)
-		if err != nil && ctx.Err() == nil {
+		if err := s.reconcileRecovery(pass); err != nil && ctx.Err() == nil {
 			onError(err)
 		}
-		refunds, err := s.store.DueRefunds(pass)
-		if err != nil && ctx.Err() == nil {
-			onError(err)
-		}
-		// Alternate batches so upstream failures cannot permanently starve refunds.
-		for i := 0; i < len(attempts) || i < len(refunds); i++ {
-			if pass.Err() != nil {
-				break
-			}
-			if i < len(attempts) {
-				if err = s.sync(pass, attempts[i]); err != nil && ctx.Err() == nil {
+		paymentsDue, refundsDue := true, true
+		for i := 0; i < 8 && pass.Err() == nil && (paymentsDue || refundsDue); i++ {
+			// Claim just before provider I/O so a slow request cannot lease an
+			// entire tail of work this pass does not have time to process.
+			if paymentsDue {
+				attempts, err := s.store.Due(pass)
+				paymentsDue = err == nil && len(attempts) != 0
+				if paymentsDue {
+					err = s.sync(pass, attempts[0])
+				}
+				if err != nil && ctx.Err() == nil {
 					onError(err)
 				}
 			}
-			if i < len(refunds) {
-				if err = s.syncRefund(pass, refunds[i]); err != nil && ctx.Err() == nil {
+			if refundsDue && pass.Err() == nil {
+				refunds, err := s.store.DueRefunds(pass)
+				refundsDue = err == nil && len(refunds) != 0
+				if refundsDue {
+					err = s.syncRefund(pass, refunds[0])
+				}
+				if err != nil && ctx.Err() == nil {
 					onError(err)
 				}
 			}
 		}
+
 		cancel()
 		select {
 		case <-ctx.Done():
@@ -235,4 +307,20 @@ func (s *Service) Run(ctx context.Context, onError func(error)) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// VerifyRecovery performs only an authenticated read. The store binds the
+// resulting evidence separately and lets the ordinary worker apply the state.
+func (s *Service) VerifyRecovery(ctx context.Context, a Attempt, candidate string) (ProviderPayment, error) {
+	if a.Status != "manual_review" || a.ProviderID != "" || !providerID.MatchString(candidate) {
+		return ProviderPayment{}, ErrConflict
+	}
+	p, err := s.provider.Payment(ctx, candidate)
+	if err != nil {
+		return ProviderPayment{}, err
+	}
+	if p.ID != candidate || s.verify(a, p) != nil {
+		return ProviderPayment{}, ErrProvider
+	}
+	return p, nil
 }

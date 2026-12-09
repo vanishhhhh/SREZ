@@ -16,8 +16,6 @@ import { HomePage, CatalogPage, ProductPage, BrandsPage, BrandPage } from './pag
 import { AccountPage, AuthPage } from './pages/Auth';
 import { VerificationPendingPage, VerifyEmailPage } from './pages/EmailVerification';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordRecovery';
-import { BrandStudioPage, NewBrandPage, StudioPage } from './pages/Studio';
-import { NewProductPage, ProductEditorPage } from './pages/ProductEditor';
 import { UnsavedChangesProvider } from './components/UnsavedChanges';
 import { WishlistProvider } from './features/wishlists/Picker';
 import {
@@ -158,12 +156,41 @@ const router = createBrowserRouter(
             </RequireAuth>
           }
         >
-          <Route index element={<StudioPage />} />
-          <Route path="invitations" element={<StudioPage invitationsOnly />} />
-          <Route path="brands/new" element={<NewBrandPage />} />
-          <Route path="brands/:brandId" element={<BrandStudioPage />} />
-          <Route path="brands/:brandId/products/new" element={<NewProductPage />} />
-          <Route path="brands/:brandId/products/:productId" element={<ProductEditorPage />} />
+          <Route
+            index
+            lazy={async () => ({ Component: (await import('./pages/Studio')).StudioPage })}
+          />
+          <Route
+            path="invitations"
+            lazy={async () => {
+              const { StudioPage } = await import('./pages/Studio');
+              return { Component: () => <StudioPage invitationsOnly /> };
+            }}
+          />
+          <Route
+            path="brands/new"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).NewBrandPage })}
+          />
+          <Route
+            path="brands/:brandId"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).BrandStudioPage })}
+          />
+          <Route
+            path="brands/:brandId/orders/:brandOrderId"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).BrandStudioPage })}
+          />
+          <Route
+            path="brands/:brandId/products/new"
+            lazy={async () => ({
+              Component: (await import('./pages/ProductEditor')).NewProductPage,
+            })}
+          />
+          <Route
+            path="brands/:brandId/products/:productId"
+            lazy={async () => ({
+              Component: (await import('./pages/ProductEditor')).ProductEditorPage,
+            })}
+          />
         </Route>
         <Route path="unavailable" element={<UnavailablePage />} />
         <Route path="*" element={<NotFoundPage />} />

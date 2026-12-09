@@ -28,6 +28,10 @@ func shoppingHTTPError(c *gin.Context, err error) {
 		status, message = 409, "cancellation window closed; contact support"
 	case errors.Is(err, entities.ErrInvalidTransition):
 		status, message = 409, "order cannot be cancelled; contact support"
+	case errors.Is(err, usecase.ErrDeliveryRequired):
+		status, message = 400, "delivery address required"
+	case errors.Is(err, usecase.ErrDeliveryInvalid):
+		status, message = 400, "invalid delivery address"
 	case errors.Is(err, usecase.ErrEmptyCart):
 		status, message = 409, "cart is empty"
 	case errors.Is(err, usecase.ErrResourceHidden):

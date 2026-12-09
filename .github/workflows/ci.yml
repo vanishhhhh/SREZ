@@ -53,6 +53,26 @@ jobs:
       - name: Stop test services, retain volumes
         if: always()
         run: docker compose -p srez-mvp-tests -f compose.tests.yaml stop
+  postgres-specialized:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [payment, inventory, inventory-ordinary, activation, recovery]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Run required PostgreSQL scenarios with race detection
+        run: node scripts/qa-go-lanes.mjs ${{ matrix.lane }}
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -91,11 +111,31 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chrome
       - name: Start isolated browser environment
+        env:
+          SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
+          SREZ_CHECKOUT_DELIVERY_MODE: compatibility
         run: |
           node frontend/scripts/prepare-local.mjs
           docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --build --wait --wait-timeout 120
-      - name: All browser scenarios, no production target
+      - name: Browser scenarios with legacy checkout compatibility
         run: node scripts/qa-browser.mjs all
-      - name: Stop test services, retain volumes
+      - name: Strict checkout browser scenarios
+        if: ${{ !cancelled() }}
+        env:
+          SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
+          SREZ_CHECKOUT_DELIVERY_MODE: strict
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --wait --wait-timeout 120 app
+          node scripts/qa-browser.mjs checkout-address
+      - name: Inventory browser scenario on dedicated disposable database
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+          export SREZ_INVENTORY_QA_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          docker compose -p srez-browser-inventory-qa -f compose.qa.yaml -f compose.inventory-qa.yaml up -d --wait --wait-timeout 120
+          SREZ_QA_PROJECT=srez-browser-inventory-qa node scripts/qa-browser.mjs inventory-reconciliation
+      - name: Stop test services
         if: always()
-        run: docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+        run: |
+          docker compose -p srez-mvp-qa -f compose.qa.yaml stop
+          docker compose -p srez-browser-inventory-qa -f compose.qa.yaml stop

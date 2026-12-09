@@ -83,8 +83,10 @@ export const api = {
   brandAction: (id: number, action: 'publish' | 'unpublish') =>
     write<Brand>('POST', `/brands/${id}/${action}`, {}),
   members: (id: number) => privateGet<Membership[]>(`/brands/${id}/members`),
-  invite: (id: number, username: string) =>
-    write<Membership>('POST', `/brands/${id}/invitations`, { username }),
+  invite: (id: number, username: string, grants?: Membership['grants']) =>
+    write<Membership>('POST', `/brands/${id}/invitations`, { username, grants }),
+  setMemberGrants: (id: number, user: number, grants: Membership['grants']) =>
+    write<void>('PUT', `/brands/${id}/members/${user}/grants`, { grants }),
   invitation: (id: number, accept: boolean) =>
     write<Membership>('POST', `/brands/${id}/invitations/${accept ? 'accept' : 'decline'}`, {}),
   revoke: (brand: number, user: number) =>

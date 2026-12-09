@@ -32,7 +32,7 @@ func TestPostgresHTTPReviews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = pay.Apply(t.Context(), a, payments.ProviderPayment{ID: "http-review-payment", Amount: a.Amount, Status: "succeeded"}); err != nil {
+	if err = pay.Apply(t.Context(), a, payments.ProviderPayment{ID: "http-review-payment", Amount: a.Amount, Status: "succeeded", CapturedAt: a.Created}); err != nil {
 		t.Fatal(err)
 	}
 	buyer.call("POST", path, `{"rating":5,"text":"<script>"}`, 201)

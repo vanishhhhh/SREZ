@@ -70,8 +70,9 @@
   background: none;
 }
 
-.campaign-hero__media picture {
-  display: contents;
+.storefront-hero-image > .storefront-hero-image__content {
+  position: absolute;
+  inset: 0;
 }
 
 .campaign-hero .campaign-hero__media img {
@@ -126,4 +127,128 @@
   .campaign-hero--split-right .campaign-hero__copy {
     grid-area: auto;
   }
+}
+
+.brand-page-content .campaign-hero[data-hero-direction] .campaign-hero__copy {
+  align-content: var(--hero-vertical);
+  justify-items: var(--hero-position);
+  text-align: var(--hero-align);
+  gap: clamp(12px, 2cqi, 28px);
+}
+
+.campaign-hero[data-hero-direction] .campaign-hero__photo::after {
+  background: color-mix(in srgb, var(--hero-overlay-color) var(--hero-overlay), transparent);
+}
+
+.campaign-hero__cta {
+  justify-self: var(--hero-cta-align);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+  background: var(--storefront-button-ink);
+  color: var(--storefront-button-on-ink);
+  border-color: currentColor;
+}
+
+.brand-page-content .campaign-hero__cta:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #171716;
+}
+
+.campaign-hero__cta:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+#brand-products {
+  scroll-margin-block-start: calc(var(--site-header-height, 72px) + 1rem);
+}
+
+@container (max-width: 550px) {
+  .brand-page-content .campaign-hero[data-hero-direction] .campaign-hero__copy {
+    align-content: var(--hero-mobile-vertical, var(--hero-vertical));
+    justify-items: var(--hero-mobile-position);
+    text-align: var(--hero-mobile-align);
+  }
+  .campaign-hero[data-hero-direction] .campaign-hero__photo::after {
+    background: color-mix(
+      in srgb,
+      var(--hero-mobile-overlay-color) var(--hero-mobile-overlay),
+      transparent
+    );
+  }
+  .campaign-hero__cta {
+    justify-self: var(--hero-mobile-cta-align);
+  }
+}
+
+@container (width > 550px) {
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-desktop-style~='font'] {
+    font-family: var(--hero-desktop-font);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-desktop-style~='size'] {
+    font-size: var(--hero-desktop-size);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-desktop-style~='weight'] {
+    font-weight: var(--hero-desktop-weight);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-desktop-style~='tracking'] {
+    letter-spacing: var(--hero-desktop-tracking);
+  }
+  .campaign-hero__cta[data-button='outline'] {
+    background: var(--storefront-button-on-ink);
+    color: var(--storefront-button-ink);
+    border-color: currentColor;
+  }
+  .campaign-hero__cta[data-button='soft'] {
+    background: var(--storefront-button-soft);
+    color: var(--storefront-button-on-soft);
+    border-color: currentColor;
+  }
+}
+
+@container (width <= 550px) {
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-mobile-style~='font'] {
+    font-family: var(--hero-mobile-font);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-mobile-style~='size'] {
+    font-size: var(--hero-mobile-size);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-mobile-style~='weight'] {
+    font-weight: var(--hero-mobile-weight);
+  }
+  .brand-page-content
+    .campaign-hero[data-hero-direction][data-brand-block='hero']
+    h1[data-hero-mobile-style~='tracking'] {
+    letter-spacing: var(--hero-mobile-tracking);
+  }
+  .campaign-hero__cta[data-mobile-button='outline'] {
+    background: var(--storefront-button-on-ink);
+    color: var(--storefront-button-ink);
+    border-color: currentColor;
+  }
+  .campaign-hero__cta[data-mobile-button='soft'] {
+    background: var(--storefront-button-soft);
+    color: var(--storefront-button-on-soft);
+    border-color: currentColor;
+  }
+}
+
+.campaign-hero--full-width > .campaign-hero__photo + .campaign-hero__copy h1[data-hero-readable] {
+  padding: 0.18em 0.32em;
+  background: rgb(0 0 0 / 72%);
 }

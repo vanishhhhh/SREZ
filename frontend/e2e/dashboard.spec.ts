@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+
+test('overview updates the period and renders only returned permission sections', async ({
+  page,
+}) => {
+  const brand = { id: 12, name: 'QA Atelier', slug: 'qa-atelier', status: 'active' };
+  const path = '**/api/workspace/brands/12/dashboard';
+  let staff = false;
+  await page.route('**/api/**', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/auth/csrf', (route) => route.fulfill({ json: { csrf_token: 'qa' } }));
+  await page.route('**/api/auth/refresh', (route) =>
+    route.fulfill({ json: { csrf_token: 'qa', access_token: 'qa' } }),
+  );
+  await page.route('**/api/profile', (route) =>
+    route.fulfill({
+      json: {
+        id: staff ? 2 : 1,
+        username: 'operator',
+        display_name: 'Оператор',
+        avatar_url: '',
+        email: 'operator@example.test',
+        email_verified_at: null,
+        email_verification_required: false,
+      },
+    }),
+  );
+  await page.route('**/api/brands/12/manage', (route) => route.fulfill({ json: brand }));
+  await page.route('**/api/me/brands', (route) =>
+    route.fulfill({
+      json: [
+        {
+          brand,
+          role: staff ? 'editor' : 'owner',
+          grants: staff ? ['support'] : [],
+          permissions: ['orders.read', 'orders.fulfill', 'inventory.read', 'delivery.manage'],
+        },
+      ],
+    }),
+  );
+  await page.route(path + '*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('from') === '2026-01-01')
+      return route.fulfill({ status: 400, json: { error: 'invalid value' } });
+    return route.fulfill({
+      json: {
+        from: params.get('from') ?? '2026-09-01',
+        until: params.get('until') ?? '2026-10-01',
+        ...(staff
+          ? {}
+          : {
+              finance: {
+                commercial: null,
+                demo: {
+                  orders: 1,
+                  paid: 1,
+                  gross_kopecks: '12345',
+                  unallocated_refund_orders: 1,
+                  trend: [{ day: '2026-09-01', orders: 1, paid: 1, gross_kopecks: '12345' }],
+                },
+              },
+            }),
+        fulfillment: [{ demo: true, state: 'exception', orders: 1 }],
+        inventory: { variants: 5, low_stock: 2, unavailable: 0, active: 0, unreconciled: 5 },
+      },
+    });
+  });
+
+  await page.goto('/studio/brands/12?tab=overview');
+  await expect(page.getByText(/Коммерческие продажи недоступны/)).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Динамика по дате создания (UTC)' })).toBeVisible();
+  await expect(page.getByText(/Суммы возвратов по брендам недоступны/)).toBeVisible();
+  await page.getByLabel('Дата с (UTC)', { exact: true }).fill('2026-01-01');
+  await page.getByRole('button', { name: 'Показать период' }).click();
+  await expect(page.getByText('Укажите период от 1 до 90 дней.')).toBeVisible();
+  await page.getByRole('link', { name: 'Сбросить' }).click();
+  await expect(page.getByRole('heading', { name: 'Продажи и заказы' })).toBeVisible();
+
+  staff = true;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Исполнение заказов' })).toBeVisible();
+  await expect(page.getByText('Проблемы доставки')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Продажи и заказы' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'К доставке' })).toHaveAttribute(
+    'href',
+    /\?tab=delivery$/,
+  );
+});

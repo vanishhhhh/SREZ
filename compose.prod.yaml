@@ -43,12 +43,14 @@ services:
     cpus: ${SREZ_APP_CPUS:?set API CPU budget}
     mem_limit: ${SREZ_APP_MEMORY:?set API memory budget}
     environment:
+      SREZ_CHECKOUT_DELIVERY_MODE: strict
       DATABASE_URL: postgres://srez@db:5432/srez?sslmode=disable
       PGPASSWORD: ${POSTGRES_PASSWORD:?set the existing database role password}
       SREZ_PUBLIC_ORIGIN: https://srez.remz.biz
       SREZ_FRONTEND_BASE_URL: https://srez.remz.biz
       SREZ_DEMO_MODE: ${SREZ_DEMO_MODE:-false}
       SREZ_PAYMENTS_ENABLED: ${SREZ_PAYMENTS_ENABLED:-false}
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "${SREZ_PAYMENTS_RECONCILIATION_ENABLED:-}"
       SREZ_PAYMENTS_MODE: test
       SREZ_PAYMENT_PROVIDER: yookassa
       SREZ_YOOKASSA_SHOP_ID: ${SREZ_YOOKASSA_SHOP_ID:-}

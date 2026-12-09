@@ -1,6 +1,12 @@
+import { resolveBlockStyle } from '../../lib/brand-global-style';
 import { HeroMedia } from './ResponsiveMedia';
 import { CampaignHero } from './CampaignHero';
-import { brandCatalogStyle, brandSectionStyle, typographyAttributes } from './IdentityStyles';
+import {
+  brandCatalogStyle,
+  brandSectionStyle,
+  typographyAttributes,
+  storefrontButtonColors,
+} from './IdentityStyles';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/ui';
@@ -66,7 +72,7 @@ export function BrandPageRenderer({
   }
   return (
     <div className="brand-page-content" style={style} {...typographyAttributes(config.typography)}>
-      {config.schema_version === 4 && (
+      {config.schema_version >= 4 && (
         <div className="brand-page-return">
           <div className="container">
             <Link className="text-link" to="/brands">
@@ -78,8 +84,14 @@ export function BrandPageRenderer({
           </div>
         </div>
       )}
-      {config.blocks.map((block) => {
-        const attributes = compositionAttributes(block, preview ? selectedID : undefined);
+      {config.blocks.map((block, index) => {
+        const tokens = resolveBlockStyle(config, block);
+        const attributes = {
+          ...compositionAttributes(block, preview ? selectedID : undefined, tokens),
+          ...((tokens.button || tokens.mobileButton) && {
+            style: storefrontButtonColors(block, config, palette),
+          }),
+        };
         switch (block.type) {
           case 'hero': {
             if (block.campaign) {
@@ -89,6 +101,9 @@ export function BrandPageRenderer({
                   brand={brand}
                   block={block}
                   campaign={block.campaign}
+                  identity={config.logo}
+                  button={config.style?.button}
+                  buttonColors={storefrontButtonColors(block, config, palette)}
                   preview={preview}
                   attributes={attributes}
                 />
@@ -108,7 +123,6 @@ export function BrandPageRenderer({
                     className="brand-hero__banner"
                     src={banner}
                     alt=""
-                    split={block.layout === 'split'}
                     authenticated={!!preview}
                   />
                 )}
@@ -140,6 +154,11 @@ export function BrandPageRenderer({
                 key={block.id}
                 className="section container brand-page-products"
                 id={preview ? undefined : 'brand-products'}
+                tabIndex={
+                  !preview && config.blocks.some((entry) => entry.campaign?.direction?.cta?.trim())
+                    ? -1
+                    : undefined
+                }
                 {...attributes}
               >
                 <div className="section-heading">
@@ -153,7 +172,7 @@ export function BrandPageRenderer({
                 <ProductCollection {...products} preview={!!preview} />
                 {!products.loading &&
                   products.data &&
-                  (config.schema_version !== 4 || products.data.pages > 1) && (
+                  (config.schema_version < 4 || products.data.pages > 1) && (
                     <Pagination data={products.data} onPage={onPage} />
                   )}
                 {products.errorStatus === 400 && !preview && (
@@ -192,6 +211,13 @@ export function BrandPageRenderer({
               <EditorialBlock
                 key={block.id}
                 block={block}
+                alternateRight={
+                  block.layout === 'alternating' &&
+                  config.blocks.slice(0, index).filter((entry) => entry.layout === 'alternating')
+                    .length %
+                    2 ===
+                    1
+                }
                 preview={!!preview}
                 attributes={attributes}
               />,

@@ -7,11 +7,14 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 
+	"srez/internal/address"
 	"srez/internal/config"
+	"srez/internal/entities"
 	"srez/internal/handler"
 	"srez/internal/mailer"
 	"srez/internal/payments"
@@ -59,10 +62,22 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err != nil {
 		return application{}, err
 	}
-	if paymentService != nil || demo {
+	if (paymentService != nil && paymentService.CreationEnabled()) || demo {
 		orderRepo = postgresql.NewSandboxOrders(db)
 	}
 	orders := usecase.NewOrders(orderRepo)
+	switch os.Getenv("SREZ_CHECKOUT_DELIVERY_MODE") {
+	case "", "compatibility":
+	case "strict":
+		orders.RequireDelivery()
+	default:
+		return application{}, fmt.Errorf("SREZ_CHECKOUT_DELIVERY_MODE must be compatibility or strict")
+	}
+	if os.Getenv("SREZ_ADDRESS_SUGGESTIONS_ENABLED") == "true" {
+		if token := strings.TrimSpace(os.Getenv("SREZ_DADATA_API_KEY")); token != "" {
+			h.SetAddressSuggestions(usecase.NewAddressSuggestions(address.NewDaData(token), postgresql.NewAddressBudget(db), authCfg.CSRFKey))
+		}
+	}
 	h.SetManagement(management)
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
@@ -81,8 +96,36 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 	if value := os.Getenv("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE"); value != "" {
 		version, err := strconv.Atoi(value)
 		if err != nil || management.LimitBrandPageWrites(version) != nil {
-			return nil, fmt.Errorf("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE must be between 1 and 4")
+			return nil, fmt.Errorf("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE must be between 1 and 5")
 		}
+		if version == entities.BrandPageGlobalStyleVersion &&
+			(os.Getenv("SREZ_BRAND_PAGE_V5_ISOLATED_QA") != "true" ||
+				os.Getenv("SREZ_AUTH_LOCAL_HTTP") != "true" ||
+				os.Getenv("SREZ_PUBLIC_ORIGIN") != "http://localhost:5175") {
+			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
+		}
+	}
+	switch os.Getenv("SREZ_INVENTORY_ISOLATED_QA") {
+	case "", "false":
+	case "true":
+		enabled, err := paymentsEnabled()
+		if err != nil {
+			return nil, err
+		}
+		reconcile, err := reconciliationEnabled(enabled)
+		if err != nil || enabled || reconcile || os.Getenv("SREZ_DEMO_MODE") == "true" ||
+			os.Getenv("SREZ_AUTH_LOCAL_HTTP") != "true" || os.Getenv("SREZ_PUBLIC_ORIGIN") != "http://localhost:5175" {
+			return nil, fmt.Errorf("inventory activation requires loopback QA with payments disabled")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		var allowed bool
+		if err := db.GetContext(ctx, &allowed, "SELECT inventory_qa_activation_allowed()"); err != nil || !allowed {
+			return nil, fmt.Errorf("inventory activation requires the dedicated QA database and role")
+		}
+		management.EnableInventoryQA()
+	default:
+		return nil, fmt.Errorf("invalid inventory QA setting")
 	}
 	return management, nil
 }

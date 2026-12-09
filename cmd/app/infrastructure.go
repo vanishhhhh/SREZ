@@ -21,6 +21,10 @@ func openPostgres(databaseURL string) (*sqlx.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	sandbox, err = reconciliationEnabled(sandbox)
+	if err != nil {
+		return nil, err
+	}
 	demo, err := demoEnabled()
 	if err != nil {
 		return nil, err

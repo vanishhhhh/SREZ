@@ -107,6 +107,7 @@ export function SiteHeader({
         brand={brand}
         authenticated={preview}
         logoStyle={config?.header?.logo}
+        identity={config?.logo}
         onClick={
           home
             ? (event) => {

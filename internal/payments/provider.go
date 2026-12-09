@@ -22,6 +22,8 @@ type PaymentProvider interface {
 }
 
 type Attempt struct {
+	Leased     bool      `db:"-" json:"-"`
+	Claim      int64     `db:"claim_generation" json:"-"`
 	ID         string    `db:"id" json:"-"`
 	OrderID    int64     `db:"order_id" json:"-"`
 	Amount     int64     `db:"amount_kopecks" json:"amount_kopecks"`
@@ -32,6 +34,8 @@ type Attempt struct {
 	Created    time.Time `db:"created_at" json:"-"`
 }
 type Refund struct {
+	Leased            bool      `db:"-"`
+	Claim             int64     `db:"claim_generation" json:"-"`
 	ID                string    `db:"id"`
 	PaymentID         string    `db:"payment_id"`
 	Amount            int64     `db:"amount_kopecks"`
@@ -42,6 +46,7 @@ type Refund struct {
 }
 
 type ProviderPayment struct {
+	CapturedAt                                       time.Time
 	ID, AttemptID, OrderID, ShopID, Status, Redirect string
 	Amount                                           int64
 	Test                                             bool

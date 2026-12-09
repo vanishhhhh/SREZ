@@ -1,3 +1,6 @@
+import { LogoIdentitySettings } from './VisualCompositionSettings';
+import { spacingTokens } from '../../lib/brand-global-style';
+import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
 import { PreviewViewport } from './PreviewViewport';
 import { HeaderWordmark } from '../../components/HeaderWordmark';
 import { SiteHeader } from '../../components/SiteHeader';
@@ -79,13 +82,19 @@ function pickerColor(color: string, fallback: readonly number[]) {
   return '#' + rgb;
 }
 
-export function BrandPageEditor({ brand }: { brand: Brand }) {
+export function BrandPageEditor({ brand, canPublish }: { brand: Brand; canPublish: boolean }) {
   const owner = useAuth().user?.id;
   const feed = useLoad((signal) => api.brandPageEditor(brand.id, signal), [brand.id]);
   if (feed.loading) return <Loading />;
   if (!feed.data) return <LoadError message={feed.error} retry={feed.reload} />;
   return owner ? (
-    <BrandPageForm key={brand.id} brand={brand} initial={feed.data} owner={owner} />
+    <BrandPageForm
+      key={brand.id}
+      brand={brand}
+      initial={feed.data}
+      owner={owner}
+      canPublish={canPublish}
+    />
   ) : null;
 }
 
@@ -93,10 +102,12 @@ function BrandPageForm({
   brand,
   initial,
   owner,
+  canPublish,
 }: {
   brand: Brand;
   initial: BrandPageEditorState;
   owner: number;
+  canPublish: boolean;
 }) {
   const [recovered] = useState(() => readStudioSessionDraft(owner, brand.id));
   useLayoutEffect(() => {
@@ -257,7 +268,14 @@ function BrandPageForm({
   const paletteValid = validBrandAppearance(config.appearance);
   const palette = brandPalette(config.appearance);
   const validConfig = !!readBrandPageConfig(config);
-  const identity = config.schema_version === 4;
+  const identity = config.schema_version >= 4;
+  const globalStyle = config.schema_version === 5;
+  const canUpgradeStyle = config.schema_version === 4 && (saved.max_write_version ?? 3) >= 5;
+  const spacingFallback = globalStyle
+    ? config.style?.spacing
+      ? 'Из стиля страницы · ' + spacingTokens[config.style.spacing]
+      : 'Из стиля страницы · По умолчанию'
+    : undefined;
   const writeLimited = config.schema_version > (saved.max_write_version ?? 3);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
@@ -401,6 +419,7 @@ function BrandPageForm({
       });
   }
   function save(publish: boolean) {
+    if (publish && !canPublish) return;
     if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
       return;
     const controller = new AbortController();
@@ -630,21 +649,23 @@ function BrandPageForm({
           >
             Сохранить черновик
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => save(true)}
-            disabled={
-              uploads > 0 ||
-              action.busy ||
-              dirty ||
-              writeLimited ||
-              !saved.revision ||
-              isPublished ||
-              conflict
-            }
-          >
-            Опубликовать оформление
-          </Button>
+          {canPublish && (
+            <Button
+              variant="outline"
+              onClick={() => save(true)}
+              disabled={
+                uploads > 0 ||
+                action.busy ||
+                dirty ||
+                writeLimited ||
+                !saved.revision ||
+                isPublished ||
+                conflict
+              }
+            >
+              Опубликовать оформление
+            </Button>
+          )}
         </div>
       </header>
       <div className="studio-workspace__messages">
@@ -755,6 +776,15 @@ function BrandPageForm({
                 Обновить черновик до V4
               </Button>
             </>
+          )}
+          {canUpgradeStyle && (
+            <Button
+              variant="outline"
+              disabled={uploads > 0 || action.busy || conflict}
+              onClick={() => editConfig((current) => ({ ...current, schema_version: 5 }))}
+            >
+              Обновить черновик до V5
+            </Button>
           )}
           {writeLimited && (
             <Notice>
@@ -998,6 +1028,7 @@ function BrandPageForm({
             device={device}
             fullscreen={fullscreen}
             focus={jump}
+            selectedID={selectedBlock?.id}
             crop={
               activeCrop
                 ? {
@@ -1078,6 +1109,13 @@ function BrandPageForm({
           </div>
           {stylePanel ? (
             <div className="studio-inspector">
+              {globalStyle && (
+                <LogoIdentitySettings
+                  name={brand.name}
+                  value={config.logo}
+                  change={(logo) => editConfig((current) => ({ ...current, logo }))}
+                />
+              )}
               {identity && (
                 <HeaderSettings
                   value={config.header}
@@ -1088,6 +1126,12 @@ function BrandPageForm({
                 <TypographySettings
                   value={config.typography}
                   change={(typography) => editConfig((current) => ({ ...current, typography }))}
+                />
+              )}
+              {globalStyle && (
+                <GlobalStyleSettings
+                  value={config.style}
+                  change={(style) => editConfig((current) => ({ ...current, style }))}
                 />
               )}
               <div className="brand-builder__palette">
@@ -1180,12 +1224,24 @@ function BrandPageForm({
                 {block.type !== 'story' &&
                   block.content.source !== 'editorial' &&
                   block.content.source !== 'campaign' && (
-                    <CompositionControls block={block} change={(next) => changeBlock(next, 3)} />
+                    <CompositionControls
+                      block={block}
+                      change={(next) => changeBlock(next, 3)}
+                      spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
+                    />
                   )}
+                {globalStyle && (
+                  <BlockStyleSettings
+                    block={block}
+                    global={config.style}
+                    change={(style) => changeBlock({ ...block, style })}
+                  />
+                )}
                 {identity && block.campaign && (
                   <CampaignSettings
                     block={block}
                     campaign={block.campaign}
+                    advanced={globalStyle}
                     brandID={brand.id}
                     library={library}
                     saving={action.busy || writeLimited}
@@ -1203,8 +1259,10 @@ function BrandPageForm({
                 {(block.type === 'story' || block.content.source === 'editorial') && (
                   <EditorialSettings
                     block={block}
+                    spacingFallback={spacingFallback}
                     brandID={brand.id}
                     visualComposition={identity}
+                    v5={globalStyle}
                     library={library}
                     blockLabel={blockLabel}
                     onUploadStart={startUpload}

@@ -33,6 +33,7 @@ func (p *reviewPaymentProvider) Payment(_ context.Context, id string) (payments.
 	}
 	confirmed := p.payment
 	confirmed.Status = "succeeded"
+	confirmed.CapturedAt = time.Now().UTC()
 	confirmed.Redirect = ""
 	return confirmed, nil
 }

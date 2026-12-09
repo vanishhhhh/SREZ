@@ -1,0 +1,131 @@
+.workspace-inventory {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.workspace-inventory > .text-link {
+  justify-self: start;
+}
+.inventory-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+.inventory-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.inventory-rows > li {
+  border-bottom: 1px solid var(--line);
+}
+.inventory-row,
+.inventory-movement {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+.inventory-row:hover .inventory-identity strong {
+  text-decoration: underline;
+}
+.inventory-identity,
+.inventory-detail {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inventory-identity span {
+  font-size: 0.86rem;
+}
+.inventory-detail {
+  gap: 1rem;
+}
+.inventory-quantities {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.inventory-quantities dt {
+  font-size: 0.78rem;
+}
+.inventory-quantities dd {
+  margin: 0.3rem 0 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.inventory-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.inventory-tags span {
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+}
+.inventory-tags .inventory-low {
+  background: var(--ink);
+  color: var(--white);
+}
+.inventory-movement {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+}
+@media (max-width: 800px) {
+  .inventory-filters,
+  .inventory-row,
+  .inventory-movement {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inventory-row {
+    padding: 1rem 0;
+  }
+}
+@media (max-width: 450px) {
+  .inventory-quantities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.inventory-operation,
+.inventory-operation fieldset {
+  display: grid;
+  gap: 0.8rem;
+  min-inline-size: 0;
+}
+.inventory-operation fieldset {
+  padding: 0;
+  border: 0;
+}
+.inventory-operation__check {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding-block: 0.45rem;
+  cursor: pointer;
+}
+.inventory-operation__check input[type='checkbox'] {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  min-height: 0;
+  padding: 0;
+  margin: 0.15rem 0 0;
+  box-shadow: none;
+  accent-color: var(--ink);
+}
+.inventory-operation__check input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.inventory-movement small {
+  display: block;
+  margin-top: 0.35rem;
+}

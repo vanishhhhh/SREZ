@@ -17,14 +17,18 @@ export interface Brand {
   created_at: string;
   updated_at: string;
 }
+export type StaffGrant = 'editor' | 'support';
 export interface MyBrand {
   brand: Brand;
   role: Role;
+  grants: StaffGrant[];
+  permissions: string[];
 }
 export interface Membership {
   user_id: number;
   brand_id: number;
   role: Role;
+  grants: StaffGrant[];
   status: 'invited' | 'active' | 'revoked' | 'declined';
 }
 export interface Product {

@@ -1,0 +1,89 @@
+.brand-logo-artwork[data-logo-shape][data-logo-identity],
+.brand-logo-artwork[data-logo-shape][data-logo-content='text'] {
+  inline-size: min(100%, var(--logo-size) * var(--logo-width-factor, 1));
+  block-size: var(--logo-size);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  box-sizing: border-box;
+}
+
+.brand-logo-artwork[data-logo-shape='wide'] {
+  --logo-width-factor: 2.5;
+}
+.brand-logo-artwork[data-logo-shape='tall'] {
+  --logo-width-factor: 0.667;
+}
+.brand-logo-artwork[data-logo-shape='native']:is([data-logo-identity], [data-logo-content='text']) {
+  --logo-width-factor: 3;
+}
+
+.brand-logo-text {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font:
+    700 calc(var(--logo-size) * 0.52) / 1.08 'Manrope Variable',
+    Manrope,
+    Arial,
+    sans-serif;
+  letter-spacing: normal;
+  align-content: center;
+  overflow: hidden;
+}
+.brand-logo-text > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--logo-lines, none);
+  overflow: hidden;
+}
+.brand-logo-text[data-single-word] > span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-logo-shape='circle'] > .brand-logo-text {
+  inline-size: 70%;
+  block-size: 70%;
+}
+.brand-logo-text[data-font='serif'] {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.brand-logo-text[data-font='sans'] {
+  font-family: Arial, 'Liberation Sans', sans-serif;
+}
+.brand-logo-text[data-font='mono'] {
+  font-family: 'Courier New', 'Liberation Mono', monospace;
+}
+.brand-logo-text[data-text-size='small'] {
+  font-size: calc(var(--logo-size) * 0.38);
+}
+.brand-logo-text[data-text-size='large'] {
+  font-size: calc(var(--logo-size) * 0.7);
+}
+.brand-logo-text[data-weight='regular'] {
+  font-weight: 400;
+}
+.brand-logo-text[data-weight='medium'] {
+  font-weight: 500;
+}
+.brand-logo-text[data-tracking='tight'] {
+  letter-spacing: -0.05em;
+}
+.brand-logo-text[data-tracking='wide'] {
+  letter-spacing: 0.08em;
+}
+.brand-logo-text[data-case='upper'] {
+  text-transform: uppercase;
+}
+.brand-logo-text[data-case='lower'] {
+  text-transform: lowercase;
+}
+.brand-logo-text[data-align='start'] {
+  text-align: start;
+}
+.brand-logo-text[data-align='end'] {
+  text-align: end;
+}

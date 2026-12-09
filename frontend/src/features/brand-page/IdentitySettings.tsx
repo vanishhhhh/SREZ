@@ -1,3 +1,4 @@
+import { HeroDirectionSettings } from './HeroDirectionSettings';
 import { Field, Media } from '../../components/ui';
 import type { BrandPageBlock } from '../../lib/brand-page';
 import { campaignLayouts } from '../../lib/brand-visual-identity';
@@ -242,6 +243,7 @@ export type CampaignMediaField = 'desktop_media_id' | 'mobile_media_id';
 export function CampaignSettings({
   block,
   campaign,
+  advanced,
   brandID,
   library,
   saving,
@@ -251,6 +253,7 @@ export function CampaignSettings({
 }: {
   block: BrandPageBlock;
   campaign: BrandPageCampaign;
+  advanced?: boolean;
   brandID: number;
   library: number[];
   saving: boolean;
@@ -264,6 +267,7 @@ export function CampaignSettings({
   return (
     <fieldset className="editorial-image-settings">
       <legend>Обложка</legend>
+      {advanced && <h4 className="studio-setting-title">Композиция</h4>}
       <Select
         label="Композиция обложки"
         value={block.layout as (typeof campaignLayouts)[number]}
@@ -275,6 +279,18 @@ export function CampaignSettings({
             campaign:
               layout === 'typographic'
                 ? {
+                    direction: campaign.direction && {
+                      ...campaign.direction,
+                      desktop: campaign.direction.desktop && {
+                        ...campaign.direction.desktop,
+                        overlay_color: undefined,
+                      },
+                      mobile: campaign.direction.mobile && {
+                        ...campaign.direction.mobile,
+                        overlay_color: undefined,
+                        overlay: undefined,
+                      },
+                    },
                     heading: campaign.heading,
                     logo: campaign.logo,
                     title: campaign.title,
@@ -289,6 +305,7 @@ export function CampaignSettings({
         block={block}
         change={(size) => change({ ...block, content: { ...block.content, size } })}
       />
+      {advanced && <h4 className="studio-setting-title">Заголовок и логотип</h4>}
       <Select
         label="Заголовок обложки"
         value={campaign.heading}
@@ -319,7 +336,7 @@ export function CampaignSettings({
           change={(logo) => patch({ logo })}
         />
       )}
-      {campaign.heading !== 'hidden' && (
+      {(campaign.heading !== 'hidden' || (advanced && campaign.direction?.cta)) && (
         <>
           <Select
             label="Положение заголовка по горизонтали"
@@ -337,6 +354,7 @@ export function CampaignSettings({
       )}
       {block.layout !== 'typographic' && (
         <>
+          {advanced && <h4 className="studio-setting-title">Фоновое фото и затемнение</h4>}
           {!campaign.desktop_media_id && (
             <p className="field__hint">
               Выберите редакционное фото. Для прежнего баннера можно загрузить исходный файл заново.
@@ -349,7 +367,7 @@ export function CampaignSettings({
             return (
               <fieldset key={field} className="editorial-image-settings">
                 <legend>Фото для {device}</legend>
-                {id && <Media src={`/media/assets/${id}/content`} alt="" authenticated />}
+                {id && <Media src={`/media/assets/${id}/content?width=480`} alt="" authenticated />}
                 <StudioMediaPicker
                   brandID={brandID}
                   library={library}
@@ -368,6 +386,15 @@ export function CampaignSettings({
                     onClick={() => patch({ mobile_media_id: undefined })}
                   >
                     Использовать основное фото
+                  </button>
+                )}
+                {advanced && !desktop && campaign.mobile_crop && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => patch({ mobile_crop: undefined })}
+                  >
+                    Наследовать кадрирование компьютера
                   </button>
                 )}
                 {(id || (!desktop && campaign.desktop_media_id)) && (
@@ -400,6 +427,19 @@ export function CampaignSettings({
             />
           </Field>
         </>
+      )}
+      {advanced && (
+        <HeroDirectionSettings
+          campaign={campaign}
+          photo={block.layout !== 'typographic'}
+          change={(direction) =>
+            patch({
+              direction,
+              ...(campaign.heading === 'hidden' &&
+                !direction?.cta && { horizontal: undefined, vertical: undefined }),
+            })
+          }
+        />
       )}
     </fieldset>
   );

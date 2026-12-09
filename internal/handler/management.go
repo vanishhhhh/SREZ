@@ -42,6 +42,8 @@ func managementHTTPError(c *gin.Context, e error) {
 		status, message = 404, "resource not found"
 	case errors.Is(e, usecase.ErrForbidden):
 		status, message = 403, "operation forbidden"
+	case errors.Is(e, usecase.ErrInventoryConflict):
+		status, message = 409, "variant has inventory history or outstanding obligations"
 	case errors.Is(e, usecase.ErrConflict), errors.Is(e, entities.ErrInvalidTransition):
 		status, message = 409, "state conflict"
 	case errors.Is(e, entities.ErrNotReady):
@@ -87,12 +89,18 @@ func (h *Handler) listMine(c *gin.Context, invitations bool) {
 		return
 	}
 	type item struct {
-		Brand brandResponse `json:"brand"`
-		Role  string        `json:"role"`
+		Brand       brandResponse             `json:"brand"`
+		Role        string                    `json:"role"`
+		Grants      []string                  `json:"grants"`
+		Permissions []usecase.BrandPermission `json:"permissions"`
 	}
 	result := make([]item, 0, len(brands))
 	for _, b := range brands {
-		result = append(result, item{brandDTO(b.Brand), string(b.Role)})
+		permissions := []usecase.BrandPermission{}
+		if !invitations {
+			permissions = usecase.BrandPermissions(b.Role, b.Grants)
+		}
+		result = append(result, item{brandDTO(b.Brand), string(b.Role), b.Grants, permissions})
 	}
 	c.JSON(200, result)
 }
@@ -171,10 +179,11 @@ type membershipResponse struct {
 	JoinedAt  *time.Time `json:"joined_at"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	Grants    []string   `json:"grants"`
 }
 
 func memberDTO(m entities.BrandMembership) membershipResponse {
-	return membershipResponse{m.UserID(), m.BrandID(), string(m.Role()), string(m.Status()), m.InvitedByUserID(), m.InvitedAt(), m.JoinedAt(), m.CreatedAt(), m.UpdatedAt()}
+	return membershipResponse{m.UserID(), m.BrandID(), string(m.Role()), string(m.Status()), m.InvitedByUserID(), m.InvitedAt(), m.JoinedAt(), m.CreatedAt(), m.UpdatedAt(), append([]string{}, m.Grants()...)}
 }
 func (h *Handler) members(c *gin.Context) {
 	id, ok := resourceID(c)
@@ -198,12 +207,13 @@ func (h *Handler) invite(c *gin.Context) {
 		return
 	}
 	var r struct {
-		Username string `json:"username"`
+		Username string   `json:"username"`
+		Grants   []string `json:"grants"`
 	}
 	if !decodeUserRequest(c, &r) {
 		return
 	}
-	m, e := h.management.Invite(c.Request.Context(), actor(c), id, r.Username)
+	m, e := h.management.Invite(c.Request.Context(), actor(c), id, r.Username, r.Grants...)
 	if e != nil {
 		managementHTTPError(c, e)
 		return
@@ -312,4 +322,27 @@ func (h *Handler) productAction(c *gin.Context, action string) {
 		return
 	}
 	c.JSON(http.StatusOK, productDTO(*p))
+}
+
+func (h *Handler) changeMemberGrants(c *gin.Context) {
+	id, ok := resourceID(c)
+	if !ok {
+		return
+	}
+	target, err := strconv.ParseInt(c.Param("user_id"), 10, 64)
+	if err != nil || target <= 0 {
+		c.JSON(400, errorResponse{"invalid member ID"})
+		return
+	}
+	var request struct {
+		Grants []string `json:"grants"`
+	}
+	if !decodeUserRequest(c, &request) {
+		return
+	}
+	if err = h.management.ChangeStaffGrants(c.Request.Context(), actor(c), id, target, request.Grants); err != nil {
+		managementHTTPError(c, err)
+		return
+	}
+	c.Status(204)
 }

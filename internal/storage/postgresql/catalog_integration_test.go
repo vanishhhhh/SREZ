@@ -155,8 +155,8 @@ func TestPostgresMigrations(t *testing.T) {
 		})
 	}
 }
-func TestPostgresBrandPageUpgradeFromMain(t *testing.T) {
-	db := testDB(t)
+func applyMigrationPrefix(t *testing.T, db *sqlx.DB, before string) {
+	t.Helper()
 	oldFiles, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestPostgresBrandPageUpgradeFromMain(t *testing.T) {
     )`)
 	for _, entry := range oldFiles {
 		name := entry.Name()
-		if !strings.HasSuffix(name, ".sql") || name >= "016_" {
+		if !strings.HasSuffix(name, ".sql") || name >= before {
 			continue
 		}
 		body, err := os.ReadFile(migrationsDir + "/" + name)
@@ -179,12 +179,17 @@ func TestPostgresBrandPageUpgradeFromMain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestPostgresBrandPageUpgradeFromMain(t *testing.T) {
+	db := testDB(t)
+	applyMigrationPrefix(t, db, "016_")
 	if count(t, db, "schema_migrations") != 15 {
 		t.Fatal("expected the base release journal")
 	}
 	seed(t, db)
 	var before []int64
-	err = db.Select(&before, `SELECT id FROM brands WHERE status='active' ORDER BY id`)
+	err := db.Select(&before, `SELECT id FROM brands WHERE status='active' ORDER BY id`)
 	if err != nil || len(before) == 0 {
 		t.Fatal(len(before), err)
 	}

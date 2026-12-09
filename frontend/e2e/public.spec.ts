@@ -266,10 +266,15 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
       page.locator('.header').getByRole('img', { name: brand.name, exact: true }),
     ).toBeVisible();
     await expect(page.locator('[data-brand-block="story"] .brand-story-logo')).toHaveCount(0);
-    await expect(page.locator('.brand-hero__banner')).toHaveAttribute(
+    const media = page.locator('[data-brand-block="hero"] .storefront-hero-image__content');
+    expect(brand.banner_url).toMatch(/^\/media\/assets\/\d+\/content$/);
+    await expect(media).toHaveAttribute(
       'data-media-src',
-      /\/media\/assets\/\d+\/content/,
+      new RegExp('^' + brand.banner_url + '\\?width=(480|960|1440)$'),
     );
+    const image = media.locator('img');
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    await image.evaluate((img: HTMLImageElement) => img.decode());
     await expect(page.getByRole('link', { name: 'Сайт бренда', exact: false })).toHaveAttribute(
       'href',
       'https://example.com/',

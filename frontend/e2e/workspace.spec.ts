@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+import { account, login, requireMVP, suffix } from './mvp-fixtures';
+
+test('workspace switches brands and shows the effective sections for all staff sets', async ({
+  page,
+  browser,
+  request,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const owner = await account(request, 'owner');
+  const employee = await account(request, 'staff');
+  const foreign = await account(request, 'other');
+  const makeBrand = async (label: string, headers: Record<string, string>) => {
+    const slug = 'wp-' + suffix();
+    const response = await request.post('/api/brands', { headers, data: { name: label, slug } });
+    expect(response.status()).toBe(201);
+    return (await response.json()).id as number;
+  };
+  const id = await makeBrand('Ателье Линия', owner.headers);
+  const next = await makeBrand('Дом Форма', owner.headers);
+  const other = await makeBrand('Чужой бренд', foreign.headers);
+  const path = '/studio/brands/' + id;
+  const grant = await request.post(`/api/brands/${id}/invitations`, {
+    headers: owner.headers,
+    data: { username: employee.username, grants: ['support'] },
+  });
+  expect(grant.status()).toBe(201);
+  const target = (await grant.json()).user_id;
+  const changeGrants = async (grants: string[]) => {
+    const response = await request.put(`/api/brands/${id}/members/${target}/grants`, {
+      headers: owner.headers,
+      data: { grants },
+    });
+    expect(response.status()).toBe(204);
+  };
+  await login(page, owner);
+  await page.goto(path + '?tab=overview');
+  const nav = page.getByRole('navigation', { name: 'Разделы кабинета' });
+  await expect(nav.getByRole('link')).toHaveCount(8);
+  await page.getByLabel('Активный бренд').selectOption(String(next));
+  await expect(page.getByRole('heading', { name: 'Дом Форма' })).toBeVisible();
+  await page.goto(path + '?tab=overview');
+  await expect(page.getByRole('heading', { name: 'Ателье Линия' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('workspace-desktop.png'), fullPage: true });
+
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+  });
+  try {
+    const staffPage = await context.newPage();
+    await login(staffPage, employee);
+    await staffPage.goto(path);
+    await expect(staffPage.getByRole('heading', { name: 'Ателье Линия' })).toHaveCount(0);
+    const accepted = await request.post(`/api/brands/${id}/invitations/accept`, {
+      headers: employee.headers,
+      data: {},
+    });
+    expect(accepted.status()).toBe(200);
+    await staffPage.goto(path + '?tab=orders');
+    const staffNav = staffPage.getByRole('navigation', { name: 'Разделы кабинета' });
+    await expect(staffNav.getByRole('link', { name: 'Заказы' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(staffNav.getByRole('link', { name: 'Товары' })).toHaveCount(0);
+    await expect(staffNav.getByRole('link', { name: 'Studio' })).toHaveCount(0);
+    await expect(staffPage.getByText('Заказов пока нет')).toBeVisible();
+    await staffPage.screenshot({
+      path: test.info().outputPath('workspace-mobile.png'),
+      fullPage: true,
+    });
+    await staffPage.goto(path + '/products/new');
+    await expect(staffPage.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
+    await staffPage.goto('/studio/brands/' + other);
+    await expect(staffPage.getByRole('heading', { name: 'Чужой бренд' })).toHaveCount(0);
+    await changeGrants(['editor']);
+    await staffPage.goto(path);
+    await expect(staffNav.getByRole('link', { name: 'Товары' })).toBeVisible();
+    await expect(staffNav.getByRole('link', { name: 'Заказы' })).toHaveCount(0);
+    await changeGrants(['editor', 'support']);
+    await staffPage.goto(path);
+    await expect(staffNav.getByRole('link', { name: 'Заказы' })).toBeVisible();
+    await staffNav.getByRole('link', { name: 'Studio' }).click();
+    await expect(staffPage.getByRole('button', { name: 'Сохранить черновик' })).toBeVisible();
+    await expect(staffPage.locator('.dashboard-sidebar')).toHaveCount(0);
+    await expect(staffPage.getByRole('button', { name: 'Опубликовать оформление' })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});

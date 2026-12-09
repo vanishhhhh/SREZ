@@ -90,6 +90,16 @@ func (t *managementTx) InsertVariant(ctx context.Context, v entities.ProductVari
 	return entities.RestoreProductVariant(s)
 }
 func (t *managementTx) SaveVariant(ctx context.Context, v entities.ProductVariant) error {
+	var mismatch bool
+	if err := t.tx.GetContext(ctx, &mismatch, `
+ SELECT EXISTS(SELECT 1 FROM inventory_balances WHERE brand_id=$1 AND variant_id=$2
+  AND activated_at IS NOT NULL AND available<>$3)`, t.brandID, v.ID(), v.Stock()); err != nil {
+		return err
+	}
+	if mismatch {
+		return usecase.ErrInventoryConflict
+	}
+
 	return changedRow(t.tx.ExecContext(ctx, `UPDATE product_variants v SET size=$3,size_key=$4,stock=$5,sku=$6
  WHERE v.id=$1 AND v.product_color_id=$2 AND EXISTS(SELECT 1 FROM product_colors c JOIN products p ON p.id=c.product_id
  WHERE c.id=v.product_color_id AND p.brand_id=$7)`, v.ID(), v.ProductColorID(), v.Size(),

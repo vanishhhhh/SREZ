@@ -103,7 +103,10 @@ func (s *fixtureStore) Apply(_ context.Context, _ Attempt, p ProviderPayment) er
 	s.applied = append(s.applied, p)
 	return nil
 }
-func (s *fixtureStore) Freeze(context.Context, string, bool) error { s.frozen = true; return nil }
+func (s *fixtureStore) Freeze(context.Context, string, bool, int64, bool) error {
+	s.frozen = true
+	return nil
+}
 
 type fixtureProvider struct {
 	PaymentProvider
@@ -147,5 +150,34 @@ func TestUnknownOldAttemptUsesManualReconciliation(t *testing.T) {
 	s := New(db, &fixtureProvider{}, "", "123")
 	if err := s.sync(t.Context(), Attempt{Created: time.Now().Add(-24 * time.Hour)}); !errors.Is(err, ErrManual) || !db.frozen {
 		t.Fatal(err)
+	}
+}
+
+func TestReconciliationOnlyRejectsNewPayment(t *testing.T) {
+	service := New(nil, nil, "", "").ReconciliationOnly()
+	if _, err := service.Begin(t.Context(), 1, 1); err != ErrConflict {
+		t.Fatal("creation remained enabled", err)
+	}
+}
+
+func TestPaymentRecoveryRejectsConflictingEvidence(t *testing.T) {
+	a := Attempt{ID: "attempt", OrderID: 8, Status: "manual_review", Amount: 100}
+	provider := &fixtureProvider{result: ProviderPayment{ID: "provider", AttemptID: a.ID, OrderID: "8", ShopID: "71", Amount: a.Amount, Test: true}}
+	service := New(nil, provider, "", "71")
+	if _, err := service.VerifyRecovery(t.Context(), a, "provider"); err != nil {
+		t.Fatal(err)
+	}
+	for _, evidence := range []ProviderPayment{
+		{ID: "other", AttemptID: "attempt", OrderID: "8", ShopID: "71", Amount: 100, Test: true},
+		{ID: "provider", AttemptID: "other", OrderID: "8", ShopID: "71", Amount: 100, Test: true},
+		{ID: "provider", AttemptID: "attempt", OrderID: "9", ShopID: "71", Amount: 100, Test: true},
+		{ID: "provider", AttemptID: "attempt", OrderID: "8", ShopID: "71", Amount: 100, Test: false},
+		{ID: "provider", AttemptID: "attempt", OrderID: "8", ShopID: "72", Amount: 100, Test: true},
+		{ID: "provider", AttemptID: "attempt", OrderID: "8", ShopID: "71", Amount: 90, Test: true},
+	} {
+		provider.result = evidence
+		if _, err := service.VerifyRecovery(t.Context(), a, "provider"); err != ErrProvider {
+			t.Fatal("conflicting evidence accepted", err)
+		}
 	}
 }

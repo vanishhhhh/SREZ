@@ -111,27 +111,32 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 	if _, err = management.Invitation(ctx, editor, brandID, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = media.Create(ctx, editor, request(brandID, usecase.EditorialMediaPurpose)); !errors.Is(err, usecase.ErrForbidden) {
+	if _, err = media.Create(ctx, editor, request(brandID, "brand_logo")); !errors.Is(err, usecase.ErrForbidden) {
 		t.Fatal(err)
 	}
-	id := upload(owner, brandID, usecase.EditorialMediaPurpose)
+	support := managedUser(t, usecase.NewUsers(postgresql.NewUsers(db)), "editorial_support")
+	_, err = management.Invite(ctx, owner, brandID, "editorial_support", "support")
+	pvmCheck(t, err)
+	_, err = management.Invitation(ctx, support, brandID, true)
+	pvmCheck(t, err)
+	id := upload(editor, brandID, usecase.EditorialMediaPurpose)
 	unused := upload(owner, brandID, usecase.EditorialMediaPurpose)
 	foreign := upload(outsider, foreignID, usecase.EditorialMediaPurpose)
 	pending, err := media.Create(ctx, owner, request(brandID, usecase.EditorialMediaPurpose))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, uid := range []int64{0, editor, outsider} {
+	for _, uid := range []int64{0, outsider, support} {
 		if _, err = repo.ReadableAsset(ctx, uid, id); !errors.Is(err, usecase.ErrResourceHidden) {
 			t.Fatal(uid, err)
 		}
 	}
-	for _, uid := range []int64{0, editor, outsider} {
+	for _, uid := range []int64{0, outsider, support} {
 		if err = media.DeliverSize(ctx, uid, id, 480, func(*usecase.MediaAsset, []byte) { t.Error("private variant disclosed") }); !errors.Is(err, usecase.ErrResourceHidden) {
 			t.Fatal(uid, err)
 		}
 	}
-	if err = media.DeliverSize(ctx, owner, id, 480, func(*usecase.MediaAsset, []byte) {}); err != nil {
+	if err = media.DeliverSize(ctx, editor, id, 480, func(*usecase.MediaAsset, []byte) {}); err != nil {
 		t.Fatal(err)
 	}
 	if err = media.DeliverSize(ctx, 0, id, 480, func(*usecase.MediaAsset, []byte) { t.Error("cached private variant disclosed") }); !errors.Is(err, usecase.ErrResourceHidden) {
@@ -387,4 +392,37 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 		t.Fatal("published V4 must remain readable with write gate 3", err)
 	}
 
+	if err = management.LimitBrandPageWrites(5); err != nil {
+		t.Fatal(err)
+	}
+	editorV5 := managedUser(t, users, "lookbook_editor")
+	if _, err = management.Invite(ctx, owner, brandID, "lookbook_editor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = management.Invitation(ctx, editorV5, brandID, true); err != nil {
+		t.Fatal(err)
+	}
+	story := campaign(newDesktop, newMobile)
+	story.SchemaVersion = 5
+	story.Blocks = append(story.Blocks, entities.BrandPageBlock{
+		ID: "look", Type: entities.BrandPageGrid, Layout: "lookbook",
+		Content: entities.BrandPageContent{Source: "editorial", Images: []entities.BrandPageImage{
+			{MediaID: newDesktop}, {MediaID: newMobile}, {MediaID: foreign},
+		}},
+	})
+	if _, err = management.SaveBrandPage(ctx, editorV5, brandID, current.Revision, story); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("V5 lookbook accepted foreign media: %v", err)
+	}
+	story.Blocks[len(story.Blocks)-1].Content.Images[2].MediaID = oldDesktop
+	current, err = management.SaveBrandPage(ctx, editorV5, brandID, current.Revision, story)
+	if err != nil || current.Published.SchemaVersion != 4 {
+		t.Fatal("lookbook draft changed publication", err)
+	}
+	if _, err = management.PublishBrandPage(ctx, editorV5, brandID, current.Revision); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatalf("Editor published a V5 lookbook: %v", err)
+	}
+	current, err = management.PublishBrandPage(ctx, owner, brandID, current.Revision)
+	if err != nil || current.Published.SchemaVersion != 5 {
+		t.Fatal("Owner could not publish the validated V5 lookbook", err)
+	}
 }

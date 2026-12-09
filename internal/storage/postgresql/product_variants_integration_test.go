@@ -34,6 +34,11 @@ func newPVMFixture(t *testing.T, published bool) pvmFixture {
 	t.Helper()
 	db := testDB(t)
 	migrate(t, db)
+	return seedPVMFixture(t, db, published)
+}
+
+func seedPVMFixture(t *testing.T, db *sqlx.DB, published bool) pvmFixture {
+	t.Helper()
 	ctx := context.Background()
 	users := usecase.NewUsers(postgresql.NewUsers(db))
 	uid := managedUser(t, users, "pvm_test_owner")

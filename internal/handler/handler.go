@@ -13,18 +13,20 @@ import (
 )
 
 type Handler struct {
-	router      *gin.Engine
-	users       *usecase.Users
-	brands      *usecase.Brands
-	products    *usecase.Products
-	management  *usecase.Management
-	shopping    *usecase.Shopping
-	orders      *usecase.Orders
-	reviews     *usecase.Reviews
-	payments    *payments.Service
-	media       *usecase.Media
-	wishlists   *usecase.Wishlists
-	searchSlots chan struct{}
+	router             *gin.Engine
+	users              *usecase.Users
+	brands             *usecase.Brands
+	products           *usecase.Products
+	management         *usecase.Management
+	shopping           *usecase.Shopping
+	orders             *usecase.Orders
+	addressSuggestions *usecase.AddressSuggestions
+	payments           *payments.Service
+	refundGatewayKey   *[32]byte
+	media              *usecase.Media
+	wishlists          *usecase.Wishlists
+	reviews            *usecase.Reviews
+	searchSlots        chan struct{}
 }
 
 func NewWithUsers(users *usecase.Users) *Handler {
@@ -54,8 +56,12 @@ func (h *Handler) publicRoutes() {
 	h.router.GET("/brands/:slug", h.GetBrand)
 }
 
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.router.ServeHTTP(w, r)
+}
+
 func (h *Handler) Run(addr string) error {
-	server := &http.Server{Addr: addr, Handler: h.router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	server := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	return server.ListenAndServe()
 }
 
@@ -82,9 +88,11 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.router.POST("/auth/logout", x.source, x.logout)
 	h.router.GET("/profile", x.bearer, h.profile)
 	h.router.PATCH("/profile", x.bearer, h.patchProfile)
+	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
+	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)
 	h.reviewRoutes(x)
 	h.mediaRoutes(x)
 	h.wishlistRoutes(x)
@@ -113,11 +121,29 @@ func (h *Handler) managementRoutes(x *authHTTP) {
 	add("POST", "/brands/:id/invitations/accept", h.acceptInvitation)
 	add("POST", "/brands/:id/invitations/decline", h.declineInvitation)
 	add("DELETE", "/brands/:id/members/:user_id", h.revoke)
+	add("PUT", "/brands/:id/members/:user_id/grants", h.changeMemberGrants)
 	add("POST", "/products", h.CreateProduct)
 	add("PATCH", "/products/:id", h.patchProduct)
 	add("POST", "/products/:id/publish", h.publishProduct)
 	add("POST", "/products/:id/hide", h.hideProduct)
 	add("POST", "/products/:id/unpublish", h.unpublishProduct)
+	add("GET", "/workspace/brands/:id/dashboard", h.brandDashboard)
+	add("GET", "/workspace/brands/:id/orders", h.brandOrders)
+	add("GET", "/workspace/brands/:id/orders/:order_id/fulfillment", h.shipmentView)
+	add("PUT", "/workspace/brands/:id/orders/:order_id/shipment", h.saveShipment)
+	add("POST", "/workspace/brands/:id/orders/:order_id/fulfillment/transitions", h.shipmentTransition)
+	add("POST", "/workspace/brands/:id/orders/:order_id/fulfillment/legacy-resolution", h.shipmentLegacy)
+	add("GET", "/workspace/brands/:id/orders/:order_id/recipient", h.shipmentRecipient)
+	add("POST", "/workspace/brands/:id/orders/:order_id/recipient-access", h.shipmentRecipient)
+	add("GET", "/workspace/brands/:id/orders/:order_id", h.brandOrder)
+	add("GET", "/workspace/brands/:id/inventory/variants", h.inventoryVariants)
+	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id", h.inventoryVariant)
+	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id/movements", h.inventoryMovements)
+	add("GET", "/workspace/brands/:id/inventory/variants/:variant_id/reconciliation", h.inventoryReconciliation)
+	if h.management != nil && h.management.InventoryQAEnabled() {
+		add("POST", "/workspace/brands/:id/inventory/variants/:variant_id/reconciliation", h.approveInventory)
+		add("POST", "/workspace/brands/:id/inventory/variants/:variant_id/adjustments", h.adjustInventory)
+	}
 	h.variantRoutes(add)
 }
 

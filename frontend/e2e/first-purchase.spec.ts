@@ -1,3 +1,4 @@
+import { fillDelivery } from './delivery-fixture';
 import { expect, test } from '@playwright/test';
 import { account, noOverflow, registerInUI, requireMVP, seedCatalog } from './mvp-fixtures';
 import { uploadFixture } from './media-fixture';
@@ -74,6 +75,7 @@ test('first buyer: guest catalog to verified account, wishlist and unpaid reserv
   await page.locator('.quantity-form input').fill('2');
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(page.locator('.cart-total strong')).toContainText('9 981');
+  await fillDelivery(page);
   const reserve = page.getByRole('button', { name: /Зарезервировать на 15 минут/ });
   await expect(reserve).toBeEnabled();
   await reserve.click();

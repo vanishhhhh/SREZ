@@ -54,7 +54,12 @@ const card: ProductCard = {
   available_sizes: ['M'],
   colors: [],
 };
-const member: MyBrand = { brand, role: 'owner' };
+const member: MyBrand = {
+  brand,
+  role: 'owner',
+  grants: [],
+  permissions: ['products.manage', 'studio.edit'],
+};
 const cart: Cart = {
   items: [
     {
@@ -370,7 +375,16 @@ for (const width of [390, 1440, 1920]) {
               ]
             : [],
           brands: hasAccess ? [member] : [],
-          invitations: hasAccess ? [] : [{ ...member, role: 'editor' }],
+          invitations: hasAccess
+            ? []
+            : [
+                {
+                  ...member,
+                  role: 'editor',
+                  grants: ['editor'],
+                  permissions: ['products.manage', 'studio.edit'],
+                },
+              ],
         },
         7,
       );
@@ -712,7 +726,15 @@ test('multiple active memberships link to the Studio list', async ({ page }) => 
   await fixtures(page, {
     signedIn: true,
     userID: 1,
-    brands: [member, { brand: { ...brand, id: 2, name: 'Линия', slug: 'line' }, role: 'editor' }],
+    brands: [
+      member,
+      {
+        brand: { ...brand, id: 2, name: 'Линия', slug: 'line' },
+        role: 'editor',
+        grants: ['editor'],
+        permissions: ['products.manage', 'studio.edit'],
+      },
+    ],
   });
   await page.goto('/');
   const launch = page.locator('.home-studio').getByRole('link', { name: 'Открыть студию' });

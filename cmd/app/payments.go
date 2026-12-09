@@ -45,9 +45,27 @@ func paymentsEnabled() (bool, error) {
 	}
 }
 
+func reconciliationEnabled(creation bool) (bool, error) {
+	switch os.Getenv("SREZ_PAYMENTS_RECONCILIATION_ENABLED") {
+	case "":
+		return creation, nil
+	case "true":
+		return true, nil
+	case "false":
+		if !creation {
+			return false, nil
+		}
+	}
+	return false, fmt.Errorf("invalid payments reconciliation configuration")
+}
+
 func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, error) {
 	enabled, err := paymentsEnabled()
-	if err != nil || !enabled {
+	if err != nil {
+		return nil, "", err
+	}
+	reconcile, err := reconciliationEnabled(enabled)
+	if err != nil || !reconcile {
 		return nil, "", err
 	}
 	shop, key := os.Getenv("SREZ_YOOKASSA_SHOP_ID"), os.Getenv("SREZ_YOOKASSA_SECRET_KEY")
@@ -77,5 +95,9 @@ func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, er
 	if err = db.GetContext(ctx, &database, "SELECT current_database()"); err != nil || !allowedPaymentDatabase(database, demo) {
 		return nil, "", fmt.Errorf("payments require an authorized test database")
 	}
-	return payments.New(postgresql.NewPayments(db), payments.NewYooKassa(shop, key), strings.TrimSuffix(origin.String(), "/")+"/orders", shop), operator, nil
+	service := payments.New(postgresql.NewPayments(db), payments.NewYooKassa(shop, key), strings.TrimSuffix(origin.String(), "/")+"/orders", shop)
+	if !enabled {
+		service = service.ReconciliationOnly()
+	}
+	return service, operator, nil
 }

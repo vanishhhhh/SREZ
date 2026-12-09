@@ -2,9 +2,12 @@ package postgresql_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"reflect"
+	"srez/internal/entities"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +35,59 @@ func TestPostgresOrdersMultiBrandSnapshotsAndOwnership(t *testing.T) {
 	}
 	if count(t, f.db, "orders") != 1 || count(t, f.db, "order_items") != 2 || count(t, f.db, "cart_items") != 0 {
 		t.Fatal("not one multi-brand order")
+	}
+	views, _, err := f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 20})
+	pvmCheck(t, err)
+	if len(views) != 1 || count(t, f.db, "brand_orders") != 2 {
+		t.Fatal(views)
+	}
+	detail, items, err := f.m.BrandOrder(ctx, f.owner, f.brand, views[0].ID, 0)
+	pvmCheck(t, err)
+	if len(items) != 1 || detail.Total != items[0].Subtotal || items[0].ImageURL != nil {
+		t.Fatal(detail, items)
+	}
+	var foreignOrder int64
+	pvmCheck(t, f.db.Get(&foreignOrder, "SELECT id FROM brand_orders WHERE brand_id<>$1", f.brand))
+	_, _, err = f.m.BrandOrder(ctx, f.owner, f.brand, foreignOrder, 0)
+	if !errors.Is(err, usecase.ErrResourceHidden) {
+		t.Fatal("foreign detail", err)
+	}
+	cursor := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d:%d", f.brand, foreignOrder))
+	_, _, err = f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 1, Cursor: cursor})
+	if !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatal("foreign cursor anchor", err)
+	}
+	var foreignName string
+	pvmCheck(t, f.db.Get(&foreignName, "SELECT product_name FROM order_items WHERE brand_id<>$1", f.brand))
+	matches, _, err := f.m.BrandOrders(ctx, f.owner, f.brand, usecase.BrandOrderQuery{Limit: 20, Search: foreignName})
+	pvmCheck(t, err)
+	if len(matches) != 0 {
+		t.Fatal("foreign snapshot matched search", matches)
+	}
+	staff := managedUser(t, usecase.NewUsers(postgresql.NewUsers(f.db)), "orders_staff")
+	_, err = f.m.Invite(ctx, f.owner, f.brand, "orders_staff", "support")
+	pvmCheck(t, err)
+	_, _, err = f.m.BrandOrders(ctx, staff, f.brand, usecase.BrandOrderQuery{Limit: 20})
+	if !errors.Is(err, usecase.ErrResourceHidden) {
+		t.Fatal("invited staff", err)
+	}
+	_, err = f.m.Invitation(ctx, staff, f.brand, true)
+	pvmCheck(t, err)
+	for _, grants := range [][]string{{"support"}, {"editor", "support"}, {"editor"}} {
+		pvmCheck(t, f.m.ChangeStaffGrants(ctx, f.owner, f.brand, staff, grants))
+		_, _, err = f.m.BrandOrder(ctx, staff, f.brand, detail.ID, 0)
+		if strings.Join(grants, ",") == "editor" {
+			if !errors.Is(err, usecase.ErrForbidden) {
+				t.Fatal("editor", err)
+			}
+		} else {
+			pvmCheck(t, err)
+		}
+	}
+	pvmCheck(t, f.m.Revoke(ctx, f.owner, f.brand, staff))
+	_, _, err = f.m.BrandOrder(ctx, staff, f.brand, detail.ID, 0)
+	if !errors.Is(err, usecase.ErrResourceHidden) {
+		t.Fatal("revoked staff", err)
 	}
 	for _, line := range before.Items {
 		var stock int64
@@ -73,11 +129,18 @@ func TestPostgresOrdersMultiBrandSnapshotsAndOwnership(t *testing.T) {
 	}
 	_, err = f.m.ChangeProduct(ctx, f.owner, f.product, usecase.ProductPatch{}, "hide")
 	pvmCheck(t, err)
-	pvmCheck(t, f.m.DeleteColor(ctx, f.owner, f.product, f.color))
+	if err := f.m.DeleteColor(ctx, f.owner, f.product, f.color); !errors.Is(err, usecase.ErrInventoryConflict) {
+		t.Fatal("catalog deletion must preserve open obligations", err)
+	}
 	after, err = orders.Get(ctx, f.owner, order.ID())
 	pvmCheck(t, err)
 	if !reflect.DeepEqual(stored.State(), after.State()) {
 		t.Fatal("history depends on live variant")
+	}
+	_, preserved, err := f.m.BrandOrder(ctx, f.owner, f.brand, detail.ID, 0)
+	pvmCheck(t, err)
+	if !reflect.DeepEqual(items, preserved) {
+		t.Fatal("brand snapshot changed", preserved)
 	}
 	if _, err = orders.Checkout(ctx, f.owner); !errors.Is(err, usecase.ErrEmptyCart) {
 		t.Fatal("repeat checkout", err)
@@ -93,7 +156,13 @@ func TestPostgresOrdersMultiBrandSnapshotsAndOwnership(t *testing.T) {
 	cancelled, err := orders.Cancel(ctx, f.owner, order.ID())
 	pvmCheck(t, err)
 	if cancelled.Status() != "cancelled" || !reflect.DeepEqual(cancelled.Lines(), stored.Lines()) {
-		t.Fatal("deleted catalog prevented snapshot-preserving cancellation")
+		t.Fatal("cancellation lost order snapshots")
+	}
+	pvmCheck(t, f.m.DeleteColor(ctx, f.owner, f.product, f.color))
+	after, err = orders.Get(ctx, f.owner, order.ID())
+	pvmCheck(t, err)
+	if !reflect.DeepEqual(cancelled.State(), after.State()) {
+		t.Fatal("catalog deletion changed cancelled history")
 	}
 }
 func TestPostgresOrdersConcurrentLastUnitReservation(t *testing.T) {
@@ -221,7 +290,7 @@ func TestPostgresOrdersRollbackLeavesWholeCart(t *testing.T) {
 			after, err := shop.Cart(ctx, f.owner)
 			pvmCheck(t, err)
 			pvmCheck(t, f.db.Select(&afterStock, `SELECT id,stock FROM product_variants ORDER BY id`))
-			if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(beforeStock, afterStock) || count(t, f.db, "orders") != 0 || count(t, f.db, "order_items") != 0 {
+			if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(beforeStock, afterStock) || count(t, f.db, "orders") != 0 || count(t, f.db, "order_items") != 0 || count(t, f.db, "brand_orders") != 0 {
 				t.Fatal("partial checkout committed")
 			}
 		})
