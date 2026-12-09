@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 
 const buyerSections = [
@@ -202,6 +202,98 @@ function privateRequests(requests: string[]) {
     /^\/(?:wishlists|orders|favorites|cart|me|profile)(?:\/|$)/.test(path),
   );
 }
+
+test.describe('iPhone menu', () => {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['iPhone 13'];
+  test.use({
+    viewport,
+    userAgent,
+    deviceScaleFactor,
+    isMobile,
+    hasTouch,
+    reducedMotion: 'reduce',
+  });
+
+  for (const signedIn of [false, true]) {
+    const session = signedIn ? 'signed-in' : 'guest';
+
+    test(`${session} can open Catalog and Wishlists with one tap after a focus transfer`, async ({
+      page,
+      context,
+    }) => {
+      await mockAPI(context, signedIn);
+      await page.goto('/');
+      const header = page.getByRole('banner');
+      const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
+      const openMenu = header.getByRole('button', { name: 'Открыть меню' });
+      await expect(
+        header.getByRole('link', { name: signedIn ? 'Мой профиль' : 'Войти', exact: true }),
+      ).toBeVisible();
+
+      for (const [path, label] of [
+        ['/catalog', 'Каталог'],
+        ['/wishlists', 'Вишлисты'],
+      ]) {
+        await openMenu.tap();
+        const link = navigation.getByRole('link', { name: label, exact: true });
+        await expect(link).toHaveAttribute('href', path);
+        // Exercise a focus transfer before click even on WebKit ports that focus tapped links.
+        await link.evaluate((anchor) => {
+          anchor.addEventListener(
+            'mousedown',
+            () => document.getElementById('main')?.focus({ preventScroll: true }),
+            { once: true },
+          );
+        });
+        await link.tap();
+        await expect(page).toHaveURL((url) => url.pathname === path);
+        await expect(openMenu).toHaveAttribute('aria-expanded', 'false');
+        await expect(navigation).toBeHidden();
+      }
+      await expect(
+        page.getByRole('heading', { level: 1, name: signedIn ? 'Мои вишлисты' : 'Вишлисты' }),
+      ).toBeVisible();
+    });
+
+    test(`${session} can scroll the open menu and use Escape to return focus`, async ({
+      page,
+      context,
+    }) => {
+      await mockAPI(context, signedIn);
+      await page.setViewportSize({ width: 640, height: 230 });
+      await page.goto('/');
+      const header = page.getByRole('banner');
+      const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
+      const openMenu = header.getByRole('button', { name: 'Открыть меню' });
+      await openMenu.press('Enter');
+      await expect(navigation.getByRole('link', { name: 'Каталог', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(openMenu).toBeFocused();
+      await expect(navigation).toBeHidden();
+
+      await openMenu.press('Enter');
+      await expect(navigation.getByRole('link', { name: 'Каталог', exact: true })).toBeFocused();
+      await page.getByRole('main').focus();
+      await expect(navigation).toBeHidden();
+
+      await openMenu.tap();
+      const studio = navigation.getByRole('link', { name: 'Студия бренда', exact: true });
+      await expect(studio).not.toBeInViewport();
+      const pageScroll = await page.evaluate(() => window.scrollY);
+      await expect(navigation).toHaveCSS('overflow-y', 'auto');
+      await studio.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => navigation.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(0);
+      await expect(studio).toBeInViewport();
+      expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+      await studio.tap();
+      await expect(page).toHaveURL(/\/studio$/);
+      await expect(openMenu).toHaveAttribute('aria-expanded', 'false');
+      await expect(navigation).toBeHidden();
+    });
+  }
+});
 
 for (const width of [390, 850, 851, 1440, 1920]) {
   test(`all five guest destinations are visible in the navigation at ${width}px`, async ({
