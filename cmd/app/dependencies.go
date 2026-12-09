@@ -79,6 +79,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 		}
 	}
 	h.SetManagement(management)
+	h.SetCRM(buildCRM(db, authCfg))
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
 	h.SetReviews(usecase.NewReviews(postgresql.NewReviews(db)))
