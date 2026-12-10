@@ -107,6 +107,24 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, username := range []string{"crm_staff", "crm_foreign"} {
+		email := username + "@example.test"
+		user, err := auth.Register(t.Context(), email, username, username, "Local CRM fixture 2026!", true, usecase.CurrentAgreementVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := inbox.Verify(t.Context(), verification, email); err != nil {
+			t.Fatal(err)
+		}
+		if username == "crm_staff" {
+			if _, err := management.Invite(t.Context(), owner.ID(), brand.ID(), username, "editor", "support"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := management.Invitation(t.Context(), user.ID(), brand.ID(), true); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	provider := testAdapter(t, true, workspaceFixtureResponse)
 	provider.pageSize = 100
 	registry, err := integration.NewRegistry(provider)
