@@ -2,6 +2,11 @@ import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
 import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
 import { UploadField } from '../features/media/UploadField';
+import {
+  FileImportWizard,
+  ProductAddition,
+  type ImportStart,
+} from '../features/file-import/FileImportWizard';
 import { deleteBrandImage } from '../features/media/api';
 import { useUnsavedChanges } from '../components/UnsavedChanges';
 import { lazy, Suspense, useState } from 'react';
@@ -549,6 +554,7 @@ const workspaceSections = [
 
 export function BrandStudioPage() {
   const { brandId = '', brandOrderId } = useParams();
+  const [fileImport, setFileImport] = useState<ImportStart>();
   const [tabParams] = useSearchParams();
   const inventoryVariant = tabParams.get('variant');
   const requestedTab = brandOrderId
@@ -610,10 +616,12 @@ export function BrandStudioPage() {
           !blocked &&
           tab === 'products' &&
           allowed && (
-            <Link className="button button--solid" to={`/studio/brands/${brand.id}/products/new`}>
-              <Icon name="plus" size={18} />
-              Добавить товар
-            </Link>
+            <ProductAddition
+              key={brand.id}
+              brand={brand.id}
+              owner={role === 'owner'}
+              onOpen={setFileImport}
+            />
           )
         }
       >
@@ -680,6 +688,16 @@ export function BrandStudioPage() {
         ))}
       {allowed && tab === 'products' && (
         <section>
+          {!blocked && role === 'owner' && fileImport?.brand === brand.id && (
+            <FileImportWizard
+              key={`${brand.id}:${fileImport.format}`}
+              {...fileImport}
+              onClose={() => {
+                setFileImport(undefined);
+                products.reload();
+              }}
+            />
+          )}
           {products.loading ? (
             <Loading />
           ) : products.error ? (

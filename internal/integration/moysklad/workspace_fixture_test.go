@@ -145,7 +145,14 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 	service.ConfigureImport(postgresql.NewCRMImports(db))
 	h := handler.NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	h.SetManagement(management)
-	h.SetCRM(service)
+	if os.Getenv("SREZ_CRM_FIXTURE_DISABLED") != "1" {
+		h.SetCRM(service)
+	}
+	var fileImports *postgresql.CRMImports
+	if os.Getenv("SREZ_FILE_IMPORT_E2E") == "1" {
+		fileImports = postgresql.NewCRMImports(db)
+		h.SetFileImports(fileImports)
+	}
 	if err := h.EnableAuth(auth, tokens, config.Auth{LocalHTTP: true, LocalCookieScope: "crm-fixture", Origin: origin, Attempts: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +169,14 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		service.RunImportWorker(ctx, func() { t.Error("Import worker infrastructure error") })
 	}()
 	defer func() { cancel(); <-importDone }()
+	if fileImports != nil {
+		fileDone := make(chan struct{})
+		go func() {
+			defer close(fileDone)
+			usecase.RunProductImportWorker(ctx, fileImports.ProcessFile, func() { t.Error("File import infrastructure error") })
+		}()
+		defer func() { cancel(); <-fileDone }()
+	}
 	server := h.HTTPServer(addr)
 	listener, err := net.Listen("tcp4", addr)
 	if err != nil {

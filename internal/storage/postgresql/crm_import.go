@@ -30,13 +30,15 @@ type importRow struct {
 	Credential int64        `db:"credential_generation"`
 }
 
-const importScopeSQL = "brand_id=$1 AND connection_id=$2 AND snapshot_id=$3 AND actor_id=$4 AND id=$5"
+const importScopeSQL = "brand_id=$1 AND connection_id IS NOT DISTINCT FROM NULLIF($2::bigint,0) " +
+	"AND snapshot_id IS NOT DISTINCT FROM NULLIF($3::bigint,0) AND actor_id=$4 AND id=$5 AND file_import=$6"
 
 func loadImport(ctx context.Context, tx *crmTx, scope usecase.ImportScope, id int64) (importRow, error) {
 	var r importRow
-	err := tx.tx.GetContext(ctx, &r, `SELECT id,revision,state,preview,selection,expires_at,config_generation,
-        credential_generation FROM product_import_sessions WHERE `+importScopeSQL+
-		` AND expires_at>clock_timestamp() FOR UPDATE`, scope.Brand, scope.Connection, scope.Snapshot, scope.Actor, id)
+	err := tx.tx.GetContext(ctx, &r, `SELECT id,revision,state,preview,selection,expires_at,
+		COALESCE(config_generation,0) AS config_generation,COALESCE(credential_generation,0) AS credential_generation
+		FROM product_import_sessions WHERE `+importScopeSQL+
+		` AND expires_at>clock_timestamp() FOR UPDATE`, scope.Brand, scope.Connection, scope.Snapshot, scope.Actor, id, scope.File)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = usecase.ErrResourceHidden
 	}
@@ -47,16 +49,21 @@ func (r importRow) view(ctx context.Context, tx *crmTx) (usecase.ImportSession, 
 	out := usecase.ImportSession{ID: r.ID, Revision: r.Revision, ExpiresAt: r.ExpiresAt.Time}
 	if r.State != "preview" {
 		results := make([]usecase.ImportResult, 0)
-		err := tx.tx.SelectContext(ctx, &results, `SELECT i.item,i.name,i.state,i.code,p.id AS product_id
+		err := tx.tx.SelectContext(ctx, &results, `SELECT i.item,i.name,i.state,i.code,p.id AS product_id,
+			COALESCE((s.preview->'items'->i.item->'product'->>'source_row')::integer,0) AS source_row
             FROM product_import_results i LEFT JOIN products p ON (p.brand_id,p.id)=(i.brand_id,i.product_id)
+			JOIN product_import_sessions s ON (s.brand_id,s.id)=(i.brand_id,i.session_id)
             WHERE i.brand_id=$1 AND i.session_id=$2 ORDER BY i.item`, tx.brandID, r.ID)
 		if err != nil {
 			return out, err
 		}
 		job := usecase.ImportJob{State: r.State, Total: len(results), Results: results}
 		for _, result := range results {
-			if result.State != "queued" {
+			if result.State != "queued" && result.State != "excluded" {
 				job.Done++
+			}
+			if result.State == "excluded" {
+				job.Total--
 			}
 		}
 		out.Job = &job
@@ -65,14 +72,24 @@ func (r importRow) view(ctx context.Context, tx *crmTx) (usecase.ImportSession, 
 	if err := json.Unmarshal(r.Preview, &out.Preview); err != nil {
 		return out, err
 	}
+	for i := range out.Preview.Items {
+		out.Preview.Items[i].Product.FileKeys = nil
+	}
 	return out, json.Unmarshal(r.Selection, &out.Selection)
 }
 
 func (r importRow) verify(ctx context.Context, tx *crmTx, scope usecase.ImportScope, conn usecase.CRMConnection) error {
+	if scope.File {
+		return nil
+	}
 	if r.Config != conn.ConfigGeneration || r.Credential != conn.CredentialGeneration {
 		return usecase.ErrConflict
 	}
 	return requireImportSnapshot(ctx, tx, scope, conn)
+}
+
+func brandCanImport(brand *entities.Brand, file bool) bool {
+	return brand.Status() == entities.BrandActive || file && brand.Status() == entities.BrandDraft
 }
 
 func (s *CRMImports) withOwner(ctx context.Context, scope usecase.ImportScope,
@@ -82,6 +99,12 @@ func (s *CRMImports) withOwner(ctx context.Context, scope usecase.ImportScope,
 			return err
 		}
 		t := &crmTx{managementTx: tx.(*managementTx), actor: scope.Actor}
+		if scope.File {
+			if scope.Connection != 0 || scope.Snapshot != 0 {
+				return entities.ErrInvalidValue
+			}
+			return fn(t, brand, usecase.CRMConnection{})
+		}
 		conn, err := t.Connection(ctx, scope.Connection)
 		if err != nil {
 			return err
@@ -96,6 +119,9 @@ func (s *CRMImports) withOwner(ctx context.Context, scope usecase.ImportScope,
 func importRevision(scope usecase.ImportScope, id int64, preview, selection json.RawMessage) string {
 	sum := sha256.New()
 	fmt.Fprintf(sum, "%d/%d/%d/%d/%d\n", scope.Brand, scope.Connection, scope.Snapshot, scope.Actor, id)
+	if scope.File {
+		sum.Write([]byte("file\n"))
+	}
 	sum.Write(preview)
 	sum.Write([]byte{'\n'})
 	sum.Write(selection)
@@ -111,14 +137,14 @@ func (s *CRMImports) Preview(ctx context.Context, scope usecase.ImportScope, aft
 			return err
 		}
 		if _, err := t.tx.ExecContext(ctx, `DELETE FROM product_import_sessions WHERE brand_id=$1
-            AND state NOT IN ('queued','running') AND expires_at<=clock_timestamp()`, scope.Brand); err != nil {
+            AND NOT file_import AND state NOT IN ('queued','running') AND expires_at<=clock_timestamp()`, scope.Brand); err != nil {
 			return err
 		}
 		var limited bool
 		if err := t.tx.GetContext(ctx, &limited, `SELECT
             count(*) FILTER (WHERE created_at>clock_timestamp()-INTERVAL '1 minute')>=12
             OR count(*) FILTER (WHERE state='preview')>=60
-            FROM product_import_sessions WHERE brand_id=$1`, scope.Brand); err != nil {
+            FROM product_import_sessions WHERE brand_id=$1 AND NOT file_import`, scope.Brand); err != nil {
 			return err
 		}
 		if limited {
@@ -175,7 +201,7 @@ func (s *CRMImports) Select(ctx context.Context, scope usecase.ImportScope, id i
 		if err != nil {
 			return err
 		}
-		if r.State != "preview" || brand.Status() != entities.BrandActive {
+		if r.State != "preview" || !brandCanImport(brand, scope.File) {
 			return usecase.ErrConflict
 		}
 		if err := r.verify(ctx, t, scope, conn); err != nil {
@@ -218,7 +244,7 @@ func (s *CRMImports) Confirm(ctx context.Context, scope usecase.ImportScope, id 
 			out, err = r.view(ctx, t)
 			return err
 		}
-		if brand.Status() != entities.BrandActive {
+		if !brandCanImport(brand, scope.File) {
 			return usecase.ErrConflict
 		}
 		if err := r.verify(ctx, t, scope, conn); err != nil {
@@ -254,9 +280,27 @@ func (s *CRMImports) Confirm(ctx context.Context, scope usecase.ImportScope, id 
 				return err
 			}
 		}
+		if scope.File {
+			for index, item := range view.Preview.Items {
+				state, code := "excluded", "not_selected"
+				var id *int64
+				switch item.State {
+				case "imported":
+					state, code, id = "imported", "already_imported", &item.Product.ExistingID
+				case "error":
+					state, code = "rejected", "invalid_item"
+				}
+				if _, err := t.tx.ExecContext(ctx, `INSERT INTO product_import_results
+					(brand_id,session_id,item,name,state,code,product_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+					ON CONFLICT (brand_id,session_id,item) DO NOTHING`,
+					scope.Brand, r.ID, index, item.Product.Name, state, code, id); err != nil {
+					return err
+				}
+			}
+		}
 		if _, err := t.tx.ExecContext(ctx, `DELETE FROM product_import_sessions WHERE brand_id=$1 AND id IN (
-            SELECT id FROM product_import_sessions WHERE brand_id=$1 AND state IN ('completed','cancelled')
-            ORDER BY updated_at DESC,id DESC OFFSET 199)`, scope.Brand); err != nil {
+            SELECT id FROM product_import_sessions WHERE brand_id=$1 AND file_import=$2 AND state IN ('completed','cancelled')
+            ORDER BY updated_at DESC,id DESC OFFSET 199)`, scope.Brand, scope.File); err != nil {
 			return err
 		}
 		r, err = loadImport(ctx, t, scope, id)

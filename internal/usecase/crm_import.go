@@ -11,6 +11,7 @@ import (
 
 type ImportScope struct {
 	Brand, Connection, Snapshot, Actor int64
+	File                               bool
 }
 
 type CRMImportStore interface {
@@ -51,7 +52,7 @@ func (s *CRM) SelectImport(ctx context.Context, scope ImportScope, id int64, rev
 	if err := s.importAccess(scope); err != nil {
 		return ImportSession{}, err
 	}
-	if !validImportRevision(revision) {
+	if !ValidImportRevision(revision) {
 		return ImportSession{}, entities.ErrInvalidValue
 	}
 	return s.imports.Select(ctx, scope, id, revision, choices)
@@ -67,13 +68,13 @@ func (s *CRM) ConfirmImport(ctx context.Context, scope ImportScope, id int64, re
 		}
 		return ImportSession{}, ErrCRMWorkerDisabled
 	}
-	if !validImportRevision(revision) {
+	if !ValidImportRevision(revision) {
 		return ImportSession{}, entities.ErrInvalidValue
 	}
 	return s.imports.Confirm(ctx, scope, id, revision)
 }
 
-func validImportRevision(revision string) bool {
+func ValidImportRevision(revision string) bool {
 	_, err := hex.DecodeString(revision)
 	return len(revision) == 64 && err == nil
 }
@@ -86,9 +87,15 @@ func (s *CRM) RunImportWorker(ctx context.Context, report func()) {
 	for id := range s.brands {
 		brands = append(brands, id)
 	}
+	RunProductImportWorker(ctx, func(ctx context.Context) (bool, error) {
+		return s.imports.Process(ctx, brands)
+	}, report)
+}
+
+func RunProductImportWorker(ctx context.Context, process func(context.Context) (bool, error), report func()) {
 	for ctx.Err() == nil {
 		dbCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		processed, err := s.imports.Process(dbCtx, brands)
+		processed, err := process(dbCtx)
 		cancel()
 		if err == nil && processed {
 			continue
