@@ -34,6 +34,9 @@ import {
   useAction,
 } from '../components/ui';
 
+const CRMWorkspace = lazy(async () => ({
+  default: (await import('../features/crm/CRMWorkspace')).CRMWorkspace,
+}));
 const BrandPageEditor = lazy(async () => ({
   default: (await import('../features/brand-page/BrandPageEditor')).BrandPageEditor,
 }));
@@ -539,6 +542,7 @@ const workspaceSections = [
   { id: 'products', label: 'Товары', permission: 'products.manage' },
   { id: 'delivery', label: 'Доставка', permission: 'delivery.manage' },
   { id: 'page', label: 'Studio', permission: 'studio.edit' },
+  { id: 'integrations', label: 'Интеграции', permission: '' },
   { id: 'team', label: 'Команда', permission: 'team.manage' },
   { id: 'settings', label: 'Настройки бренда', permission: 'brand.edit' },
 ] as const;
@@ -576,7 +580,9 @@ export function BrandStudioPage() {
   const blocked = brand.status === 'suspended';
   const sections = workspaceSections.filter(
     ({ id, permission }) =>
-      (!permission || permissions.includes(permission)) && (!blocked || id !== 'page'),
+      (!permission || permissions.includes(permission)) &&
+      (!blocked || (id !== 'page' && id !== 'integrations')) &&
+      (id !== 'integrations' || role === 'owner'),
   );
   const tab = requestedTab ?? (permissions.includes('products.manage') ? 'products' : 'overview');
   const allowed = sections.some(({ id }) => id === tab);
@@ -718,6 +724,11 @@ export function BrandStudioPage() {
             </Empty>
           )}
         </section>
+      )}
+      {allowed && tab === 'integrations' && (
+        <Suspense fallback={<Loading />}>
+          <CRMWorkspace key={brand.id} brand={brand.id} />
+        </Suspense>
       )}
       {allowed && tab === 'settings' && <BrandSettings brand={brand} reload={feed.reload} />}
       {allowed && tab === 'team' && <Members brandID={brand.id} />}
