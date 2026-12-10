@@ -7,7 +7,11 @@ const token = '00000000-0000-0000-0000-00000000f170';
 
 function requireCRMFixture(baseURL?: string) {
   test.skip(process.env.SREZ_CRM_E2E !== '1', 'Run with the isolated CRM workspace fixture');
-  if (baseURL !== 'http://localhost:5176')
+  if (
+    !baseURL ||
+    !/^http:\/\/localhost:\d{1,5}$/.test(baseURL) ||
+    baseURL !== (process.env.SREZ_CRM_FIXTURE_ORIGIN ?? 'http://localhost:5176')
+  )
     throw new Error('CRM E2E requires the local fixture frontend.');
 }
 
@@ -55,7 +59,7 @@ for (const { username, status } of [
   });
 }
 
-test('owner connects a local MoySklad fixture and previews an atomic snapshot on desktop and mobile', async ({
+test('owner synchronizes MoySklad, resolves prices, and imports drafts on the local fixture', async ({
   page,
   baseURL,
 }) => {
@@ -95,7 +99,7 @@ test('owner connects a local MoySklad fixture and previews an atomic snapshot on
   await expect(table).toContainText('Нет данных');
   await expect(table).toContainText('В архиве');
   await expect(
-    page.getByText('Данные получены из МойСклад и ещё не импортированы в каталог SREZ.'),
+    page.getByText('Снимок отражает данные МойСклад на момент синхронизации.'),
   ).toBeVisible();
   if (screenshots)
     await page.screenshot({ path: join(screenshots, 'crm-desktop.png'), fullPage: true });
@@ -120,9 +124,38 @@ test('owner connects a local MoySklad fixture and previews an atomic snapshot on
   expect(await region.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
   if (screenshots)
     await page.screenshot({ path: join(screenshots, 'crm-mobile.png'), fullPage: true });
+  const importer = page.getByRole('region', { name: 'Импорт товаров', exact: true });
+  await importer.getByRole('button', { name: 'Подготовить импорт' }).click();
+  await expect(importer.getByText('Товар в архиве.')).toBeVisible();
+  await expect(importer.getByRole('checkbox', { name: 'Шёлковый платок' })).toBeDisabled();
+  await importer.getByRole('checkbox', { name: 'Льняная рубашка' }).check();
+  await expect(importer.getByText('Найдены разные цены.', { exact: false })).toBeVisible();
+  await importer.getByLabel('Категория').selectOption('tshirt');
+  await importer.getByLabel('Цена в рублях').fill('6799,50');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (screenshots) {
+    await page.setViewportSize({ width: 390, height: 980 });
+    await importer.screenshot({ path: join(screenshots, 'import-preview-mobile.png') });
+  }
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await importer.getByRole('button', { name: 'Импортировать', exact: true }).click();
+  await expect(importer.getByText('6 799,50 ₽', { exact: false })).toBeVisible();
+  if (screenshots) await importer.screenshot({ path: join(screenshots, 'import-confirm.png') });
+  await importer.getByRole('button', { name: 'Подтвердить создание черновиков' }).click();
+  await expect(importer.getByRole('status')).toContainText('Импорт завершён', { timeout: 20000 });
+  await expect(importer.getByText('Создан черновик')).toBeVisible();
+  if (screenshots) await importer.screenshot({ path: join(screenshots, 'import-result.png') });
+  await importer.getByRole('link', { name: 'Открыть товар' }).click();
+  await expect(page).toHaveURL(/\/studio\/brands\/1\/products\/\d+$/);
+  await expect(page.getByText('Черновик', { exact: true }).first()).toBeVisible();
+  await page.goBack();
+  await importer.getByRole('button', { name: 'Подготовить импорт' }).click();
+  await expect(importer.getByText('Уже импортирован', { exact: true })).toBeVisible();
+  await expect(importer.getByRole('checkbox', { name: 'Льняная рубашка' })).toBeDisabled();
   const persisted = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
   expect(persisted).not.toContain(token);
   expect(errors.join('\n')).not.toContain(token);
+  expect(errors.join('\n')).not.toContain('Encountered two children with the same key');
   await page.getByRole('button', { name: 'Отозвать токен', exact: true }).click();
   await page
     .getByRole('dialog')

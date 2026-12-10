@@ -27,6 +27,15 @@ const (
 	CategoryOther       ProductCategory = "other"
 )
 
+func (category ProductCategory) Valid() bool {
+	switch category {
+	case "", CategoryTShirt, CategoryHoodie, CategoryPants, CategoryOuterwear, CategoryFootwear, CategoryAccessories, CategoryOther:
+		return true
+	default:
+		return false
+	}
+}
+
 type ProductState struct {
 	ID, BrandID          int64
 	Name, Description    string
@@ -83,9 +92,7 @@ func validateProduct(s ProductState) error {
 	if s.PriceKopecks < 0 || (s.Status == ProductPublished && s.PriceKopecks == 0) {
 		return invalid("product.price")
 	}
-	switch s.Category {
-	case "", CategoryTShirt, CategoryHoodie, CategoryPants, CategoryOuterwear, CategoryFootwear, CategoryAccessories, CategoryOther:
-	default:
+	if !s.Category.Valid() {
 		return invalid("product.category")
 	}
 	if len(s.Materials) > 10 {

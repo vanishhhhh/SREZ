@@ -49,6 +49,11 @@ func run() error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	app.startWorkers(ctx)
+	importDone := make(chan struct{})
+	go func() {
+		defer close(importDone)
+		app.crm.RunImportWorker(ctx, func() { log.Print("product_import_worker_operation_failed") })
+	}()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -57,6 +62,7 @@ func run() error {
 	defer func() {
 		cancel()
 		<-workerDone
+		<-importDone
 	}()
 
 	server := app.handler.HTTPServer(cfg.Addr)

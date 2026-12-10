@@ -60,6 +60,8 @@ func workspaceFixtureResponse(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"id": capID, "name": "Цвет", "value": "Голубой"})
 		second := variantJSON(large, "L", "689900")
 		second["name"], second["article"] = "<em>Песочный</em>", "LINEN-L"
+		second["characteristics"] = append(second["characteristics"].([]map[string]string),
+			map[string]string{"id": capID, "name": "Цвет", "value": "Песочный"})
 		catalogPage(w, offset, limit, 2, first, second)
 	case basePath + stockPath:
 		respond(w, []map[string]any{
@@ -107,6 +109,9 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(t.Context(), `UPDATE brands SET status='active',description='Local CRM fixture',logo_url='https://example.test/fixture.png' WHERE id=$1`, brand.ID()); err != nil {
+		t.Fatal(err)
+	}
 	for _, username := range []string{"crm_staff", "crm_foreign"} {
 		email := username + "@example.test"
 		user, err := auth.Register(t.Context(), email, username, username, "Local CRM fixture 2026!", true, usecase.CurrentAgreementVersion)
@@ -137,6 +142,7 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 	}
 	service := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, []int64{brand.ID()})
 	service.ConfigureSync(postgresql.NewCRMQueue(db), true)
+	service.ConfigureImport(postgresql.NewCRMImports(db))
 	h := handler.NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	h.SetManagement(management)
 	h.SetCRM(service)
@@ -150,6 +156,12 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		service.RunWorker(ctx, func() { t.Error("CRM worker infrastructure error") })
 	}()
 	defer func() { cancel(); <-done }()
+	importDone := make(chan struct{})
+	go func() {
+		defer close(importDone)
+		service.RunImportWorker(ctx, func() { t.Error("Import worker infrastructure error") })
+	}()
+	defer func() { cancel(); <-importDone }()
 	server := h.HTTPServer(addr)
 	listener, err := net.Listen("tcp4", addr)
 	if err != nil {

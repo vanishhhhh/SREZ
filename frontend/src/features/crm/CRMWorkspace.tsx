@@ -1,16 +1,18 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Confirm, Empty, LoadError, Loading, Notice, useAction } from '../../components/ui';
 import { useLoad } from '../../lib/hooks';
 import {
   crmAPI,
   crmDiagnostic,
+  createCRMImportClient,
   type CRMConnection,
   type CRMJob,
   type CRMOptions,
   type CRMSettings,
 } from './api';
 import { crmDate, CRMPreview } from './CRMPreview';
+import { ProductImportPanel } from './ProductImportPanel';
 import './crm.css';
 
 const connectionStates = { active: 'Активно', disabled: 'Отключено', revoked: 'Токен отозван' };
@@ -377,6 +379,24 @@ function JobsSection({
   );
 }
 
+function CRMProductImport({
+  brand,
+  connection,
+  snapshot,
+  worker,
+}: {
+  brand: number;
+  connection: number;
+  snapshot: number;
+  worker: boolean;
+}) {
+  const client = useMemo(
+    () => createCRMImportClient(brand, connection, snapshot),
+    [brand, connection, snapshot],
+  );
+  return <ProductImportPanel brand={brand} client={client} worker={worker} />;
+}
+
 function ManageConnection({ brand, id, worker }: { brand: number; id: number; worker: boolean }) {
   const action = useAction();
   const fieldID = useId();
@@ -685,6 +705,15 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
               connection={id}
               snapshot={selected}
               storeIDs={connection.settings.store_ids}
+            />
+          )}
+          {selected && (
+            <CRMProductImport
+              key={`product-import-${selected.id}`}
+              brand={brand}
+              connection={id}
+              snapshot={selected.id}
+              worker={worker}
             />
           )}
         </>

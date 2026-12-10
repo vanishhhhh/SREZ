@@ -34,6 +34,7 @@ func buildCRM(db *sqlx.DB, auth config.Auth) *usecase.CRM {
 	}
 	service := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, brands)
 	service.ConfigureSync(postgresql.NewCRMQueue(db), os.Getenv("SREZ_CRM_WORKER_ENABLED") == "true")
+	service.ConfigureImport(postgresql.NewCRMImports(db))
 	return service
 }
 
