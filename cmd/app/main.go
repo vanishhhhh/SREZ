@@ -2,11 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"srez/internal/config"
 	"srez/internal/security"
+	"srez/internal/usecase"
 )
 
 func main() {
@@ -41,13 +48,59 @@ func run() error {
 		return err
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	app.startWorkers(ctx)
+	importDone := make(chan struct{})
+	go func() {
+		defer close(importDone)
+		app.crm.RunImportWorker(ctx, func() { log.Print("product_import_worker_operation_failed") })
+	}()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		app.crm.RunWorker(ctx, func() { log.Print("crm_worker_operation_failed") })
+	}()
+	fileImportDone := make(chan struct{})
+	go func() {
+		defer close(fileImportDone)
+		if app.fileImports == nil {
+			return
+		}
+		var cleanupAt time.Time
+		usecase.RunProductImportWorker(ctx, func(ctx context.Context) (bool, error) {
+			if time.Now().After(cleanupAt) {
+				cleanupAt = time.Now().Add(time.Minute)
+				if err := app.fileImports.CleanupFileImports(ctx); err != nil {
+					log.Print("product_file_import_cleanup_failed")
+				}
+			}
+			return app.fileImports.ProcessFile(ctx)
+		}, func() { log.Print("product_file_import_worker_operation_failed") })
+	}()
+	defer func() {
+		cancel()
+		<-workerDone
+		<-importDone
+		<-fileImportDone
+	}()
 
+	server := app.handler.HTTPServer(cfg.Addr)
+	serverDone := make(chan error, 1)
 	log.Printf("HTTP-сервер запускается на %s", cfg.Addr)
-	if err := app.handler.Run(cfg.Addr); err != nil {
-		return fmt.Errorf("не удалось запустить HTTP-сервер: %w", err)
+	go func() { serverDone <- server.ListenAndServe() }()
+	select {
+	case err := <-serverDone:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("не удалось запустить HTTP-сервер: %w", err)
+		}
+		return nil
+	case <-ctx.Done():
+		shutdown, stop := context.WithTimeout(context.Background(), 25*time.Second)
+		defer stop()
+		if err := server.Shutdown(shutdown); err != nil {
+			_ = server.Close()
+			return fmt.Errorf("не удалось остановить HTTP-сервер: %w", err)
+		}
+		return nil
 	}
-	return nil
 }

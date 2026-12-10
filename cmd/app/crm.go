@@ -32,7 +32,10 @@ func buildCRM(db *sqlx.DB, auth config.Auth) *usecase.CRM {
 		log.Print("CRM integration disabled: provider unavailable")
 		return nil
 	}
-	return usecase.NewCRM(postgresql.NewCRM(db), registry, keys, brands)
+	service := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, brands)
+	service.ConfigureSync(postgresql.NewCRMQueue(db), os.Getenv("SREZ_CRM_WORKER_ENABLED") == "true")
+	service.ConfigureImport(postgresql.NewCRMImports(db))
+	return service
 }
 
 func crmPilotBrands(value string) []int64 {

@@ -114,18 +114,7 @@ func (p *Products) InsertDraft(ctx context.Context, product entities.Product) (*
 	if status != entities.BrandActive {
 		return nil, usecase.ErrBrandInactive
 	}
-	materials := product.Materials()
-	if materials == nil {
-		materials = []string{}
-	}
-	var id int64
-	err = tx.GetContext(ctx, &id, `INSERT INTO products(brand_id,name,description,price_kopecks,category,materials,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,'draft',$7,$8) RETURNING id`, product.BrandID(), product.Name(), product.Description(), product.PriceKopecks(), product.Category(), pq.Array(materials), product.CreatedAt(), product.UpdatedAt())
-	if err != nil {
-		return nil, err
-	}
-	state := product.State()
-	state.ID = id
-	saved, err := entities.RestoreProduct(state)
+	saved, err := insertDraftProduct(ctx, tx, product)
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +122,21 @@ func (p *Products) InsertDraft(ctx context.Context, product entities.Product) (*
 		return nil, err
 	}
 	return saved, nil
+}
+
+func insertDraftProduct(ctx context.Context, tx *sqlx.Tx, product entities.Product) (*entities.Product, error) {
+	materials := product.Materials()
+	if materials == nil {
+		materials = []string{}
+	}
+	var id int64
+	err := tx.GetContext(ctx, &id, `INSERT INTO products(brand_id,name,description,price_kopecks,category,materials,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,'draft',$7,$8) RETURNING id`, product.BrandID(), product.Name(), product.Description(), product.PriceKopecks(), product.Category(), pq.Array(materials), product.CreatedAt(), product.UpdatedAt())
+	if err != nil {
+		return nil, err
+	}
+	state := product.State()
+	state.ID = id
+	return entities.RestoreProduct(state)
 }
 
 func loadPublication(ctx context.Context, tx *sqlx.Tx, id int64, lock bool) (entities.ProductPublication, error) {

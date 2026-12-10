@@ -2,6 +2,11 @@ import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
 import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
 import { UploadField } from '../features/media/UploadField';
+import {
+  FileImportWizard,
+  ProductAddition,
+  type ImportStart,
+} from '../features/file-import/FileImportWizard';
 import { deleteBrandImage } from '../features/media/api';
 import { useUnsavedChanges } from '../components/UnsavedChanges';
 import { lazy, Suspense, useState } from 'react';
@@ -34,6 +39,9 @@ import {
   useAction,
 } from '../components/ui';
 
+const CRMWorkspace = lazy(async () => ({
+  default: (await import('../features/crm/CRMWorkspace')).CRMWorkspace,
+}));
 const BrandPageEditor = lazy(async () => ({
   default: (await import('../features/brand-page/BrandPageEditor')).BrandPageEditor,
 }));
@@ -539,12 +547,14 @@ const workspaceSections = [
   { id: 'products', label: 'Товары', permission: 'products.manage' },
   { id: 'delivery', label: 'Доставка', permission: 'delivery.manage' },
   { id: 'page', label: 'Studio', permission: 'studio.edit' },
+  { id: 'integrations', label: 'Интеграции', permission: '' },
   { id: 'team', label: 'Команда', permission: 'team.manage' },
   { id: 'settings', label: 'Настройки бренда', permission: 'brand.edit' },
 ] as const;
 
 export function BrandStudioPage() {
   const { brandId = '', brandOrderId } = useParams();
+  const [fileImport, setFileImport] = useState<ImportStart>();
   const [tabParams] = useSearchParams();
   const inventoryVariant = tabParams.get('variant');
   const requestedTab = brandOrderId
@@ -576,7 +586,9 @@ export function BrandStudioPage() {
   const blocked = brand.status === 'suspended';
   const sections = workspaceSections.filter(
     ({ id, permission }) =>
-      (!permission || permissions.includes(permission)) && (!blocked || id !== 'page'),
+      (!permission || permissions.includes(permission)) &&
+      (!blocked || (id !== 'page' && id !== 'integrations')) &&
+      (id !== 'integrations' || role === 'owner'),
   );
   const tab = requestedTab ?? (permissions.includes('products.manage') ? 'products' : 'overview');
   const allowed = sections.some(({ id }) => id === tab);
@@ -604,10 +616,12 @@ export function BrandStudioPage() {
           !blocked &&
           tab === 'products' &&
           allowed && (
-            <Link className="button button--solid" to={`/studio/brands/${brand.id}/products/new`}>
-              <Icon name="plus" size={18} />
-              Добавить товар
-            </Link>
+            <ProductAddition
+              key={brand.id}
+              brand={brand.id}
+              owner={role === 'owner'}
+              onOpen={setFileImport}
+            />
           )
         }
       >
@@ -674,6 +688,16 @@ export function BrandStudioPage() {
         ))}
       {allowed && tab === 'products' && (
         <section>
+          {!blocked && role === 'owner' && fileImport?.brand === brand.id && (
+            <FileImportWizard
+              key={`${brand.id}:${fileImport.format}`}
+              {...fileImport}
+              onClose={() => {
+                setFileImport(undefined);
+                products.reload();
+              }}
+            />
+          )}
           {products.loading ? (
             <Loading />
           ) : products.error ? (
@@ -718,6 +742,11 @@ export function BrandStudioPage() {
             </Empty>
           )}
         </section>
+      )}
+      {allowed && tab === 'integrations' && (
+        <Suspense fallback={<Loading />}>
+          <CRMWorkspace key={brand.id} brand={brand.id} />
+        </Suspense>
       )}
       {allowed && tab === 'settings' && <BrandSettings brand={brand} reload={feed.reload} />}
       {allowed && tab === 'team' && <Members brandID={brand.id} />}

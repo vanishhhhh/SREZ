@@ -19,6 +19,8 @@ type Handler struct {
 	products           *usecase.Products
 	management         *usecase.Management
 	crm                *usecase.CRM
+	fileImports        fileImportStore
+	fileImportSlots    chan struct{}
 	shopping           *usecase.Shopping
 	orders             *usecase.Orders
 	addressSuggestions *usecase.AddressSuggestions
@@ -61,9 +63,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.router.ServeHTTP(w, r)
 }
 
-func (h *Handler) Run(addr string) error {
-	server := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
-	return server.ListenAndServe()
+func (h *Handler) HTTPServer(addr string) *http.Server {
+	return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 }
 
 func GetProjects(c *gin.Context) {
@@ -92,6 +93,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
 	h.crmRoutes(x)
+	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
 	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)

@@ -21,7 +21,11 @@ func (h *Handler) crmRoutes(auth *authHTTP) {
 	if h.crm == nil {
 		return
 	}
-	connections := h.router.Group("/workspace/brands/:id/crm/connections", auth.bearer)
+	crm := h.router.Group("/workspace/brands/:id/crm", auth.bearer, func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+	})
+	crm.POST("/discovery", h.crmDiscover)
+	connections := crm.Group("/connections")
 	connections.POST("", h.createCRMConnection)
 	connections.GET("", h.listCRMConnections)
 	connections.GET("/:connection_id", h.crmConnection)
@@ -30,6 +34,18 @@ func (h *Handler) crmRoutes(auth *authHTTP) {
 	connections.PUT("/:connection_id/credentials", h.crmConnection)
 	connections.DELETE("/:connection_id/credentials", h.crmConnection)
 	connections.POST("/:connection_id/disable", h.crmConnection)
+	connections.GET("/:connection_id/options", h.crmDiscover)
+	connections.POST("/:connection_id/jobs", h.crmJobs)
+	connections.GET("/:connection_id/jobs", h.crmJobs)
+	connections.GET("/:connection_id/jobs/:job_id", h.crmJob)
+	connections.POST("/:connection_id/jobs/:job_id/cancel", h.crmJob)
+	connections.GET("/:connection_id/snapshots", h.crmSnapshots)
+	connections.GET("/:connection_id/snapshots/latest", h.crmSnapshots)
+	connections.GET("/:connection_id/snapshots/:snapshot_id/assortment", h.crmAssortment)
+	connections.POST("/:connection_id/snapshots/:snapshot_id/imports", h.crmImports)
+	connections.GET("/:connection_id/snapshots/:snapshot_id/imports/:import_id", h.crmImports)
+	connections.PUT("/:connection_id/snapshots/:snapshot_id/imports/:import_id/selection", h.crmImports)
+	connections.POST("/:connection_id/snapshots/:snapshot_id/imports/:import_id/confirm", h.crmImports)
 }
 
 func decodeCRM(c *gin.Context, target any) bool {
@@ -57,6 +73,8 @@ func crmHTTPError(c *gin.Context, err error) {
 		status, code = http.StatusForbidden, "operation_forbidden"
 	case errors.Is(err, usecase.ErrConflict):
 		status, code = http.StatusConflict, "state_conflict"
+	case errors.Is(err, usecase.ErrCRMWorkerDisabled):
+		status, code = http.StatusServiceUnavailable, "worker_disabled"
 	case errors.Is(err, entities.ErrInvalidValue):
 		status, code = http.StatusBadRequest, "invalid_crm_request"
 	case errors.Is(err, integration.ErrCredentialUnavailable):
@@ -70,7 +88,8 @@ func crmHTTPError(c *gin.Context, err error) {
 			integration.AccountMismatch, integration.UnsupportedCurrency, integration.ResourceNotFound:
 			status, code = http.StatusUnprocessableEntity, string(provider.Code)
 		case integration.RateLimited, integration.ProviderUnavailable, integration.RequestTimeout,
-			integration.InvalidResponse, integration.ResourceLimitExceeded, integration.RequestRejected:
+			integration.InvalidResponse, integration.ResourceLimitExceeded, integration.RequestRejected,
+			integration.PaginationInconsistency:
 			status, code = http.StatusBadGateway, string(provider.Code)
 		default:
 			status, code = http.StatusBadGateway, "provider_unavailable"
@@ -119,7 +138,7 @@ func (h *Handler) listCRMConnections(c *gin.Context) {
 		crmHTTPError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"connections": result})
+	c.JSON(http.StatusOK, gin.H{"connections": result, "worker_enabled": h.crm.WorkerEnabled()})
 }
 
 func (h *Handler) crmConnection(c *gin.Context) {
