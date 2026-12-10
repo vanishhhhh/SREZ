@@ -35,8 +35,8 @@ type ConnectionIdentity struct {
 }
 
 type PriceType struct {
-	ID   ExternalID
-	Name string
+	ID   ExternalID `json:"id"`
+	Name string     `json:"name"`
 }
 
 type ErrorCode string

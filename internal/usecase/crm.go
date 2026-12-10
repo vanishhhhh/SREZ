@@ -32,6 +32,8 @@ type CRMConnection struct {
 	State                string                 `json:"state"`
 	Settings             CRMSettings            `json:"settings"`
 	LastCheckedAt        time.Time              `json:"last_checked_at"`
+	LastSyncedAt         *time.Time             `json:"last_synced_at"`
+	LastProductCount     *int                   `json:"last_product_count"`
 	Diagnostic           string                 `json:"diagnostic"`
 	ConfigGeneration     int64                  `json:"-"`
 	CredentialGeneration int64                  `json:"-"`
@@ -59,11 +61,13 @@ type CRMTx interface {
 }
 
 type CRM struct {
-	repo     CRMRepository
-	registry integration.Registry
-	keys     *integration.CredentialKeys
-	brands   map[int64]struct{}
-	checks   chan struct{}
+	repo          CRMRepository
+	registry      integration.Registry
+	keys          *integration.CredentialKeys
+	brands        map[int64]struct{}
+	checks        chan struct{}
+	jobs          CRMJobStore
+	workerEnabled bool
 }
 
 func NewCRM(repo CRMRepository, registry integration.Registry, keys *integration.CredentialKeys, brands []int64) *CRM {
@@ -114,7 +118,7 @@ func (s *CRM) Create(ctx context.Context, actor, brand int64, provider integrati
 	if err = s.within(ctx, brand, actor, func(tx CRMTx) error { return tx.TakeVerificationSlot(ctx) }); err != nil {
 		return
 	}
-	account, err := s.verify(ctx, adapter, "", settings, credentials)
+	account, err := s.verify(s.withVerificationGate(ctx, actor, brand, provider, CRMConnection{}, nil), adapter, "", settings, credentials)
 	if err != nil {
 		return result, err
 	}
@@ -185,7 +189,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		credentials, err = s.keys.Open(before.credentialScope(), envelope)
 	}
 	if err == nil {
-		_, err = s.verify(ctx, adapter, before.Account, settings, credentials)
+		_, err = s.verify(s.withVerificationGate(ctx, actor, brand, before.Provider, before, nil), adapter, before.Account, settings, credentials)
 	}
 	verifyErr := err
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
@@ -263,6 +267,9 @@ func (s *CRM) verify(ctx context.Context, adapter integration.Adapter, expected 
 	}
 	identity, err := adapter.CheckConnection(ctx, cfg, credentials)
 	if err != nil {
+		if errors.Is(err, ErrResourceHidden) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrCRMRateLimited) {
+			return "", err
+		}
 		return "", &integration.Error{Code: integration.ErrorCode(crmDiagnostic(err))}
 	}
 	if identity.Provider != adapter.Provider() || len(identity.Account) != 36 ||

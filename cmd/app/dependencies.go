@@ -28,6 +28,7 @@ type application struct {
 	orders   *usecase.Orders
 	media    *usecase.Media
 	payments *payments.Service
+	crm      *usecase.CRM
 }
 
 func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens) (application, error) {
@@ -79,7 +80,8 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 		}
 	}
 	h.SetManagement(management)
-	h.SetCRM(buildCRM(db, authCfg))
+	crm := buildCRM(db, authCfg)
+	h.SetCRM(crm)
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
 	h.SetReviews(usecase.NewReviews(postgresql.NewReviews(db)))
@@ -89,7 +91,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{handler: h, orders: orders, media: media, payments: paymentService}, nil
+	return application{handler: h, orders: orders, media: media, payments: paymentService, crm: crm}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {

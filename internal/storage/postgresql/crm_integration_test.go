@@ -70,7 +70,7 @@ type crmFixture struct {
 	access [2]string
 }
 
-func newCRMFixture(t *testing.T, provider crmProvider) crmFixture {
+func newCRMFixture(t *testing.T, provider integration.Adapter) crmFixture {
 	t.Helper()
 	ctx := context.Background()
 	db := testDB(t)
