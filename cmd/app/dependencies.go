@@ -24,11 +24,12 @@ import (
 )
 
 type application struct {
-	handler  *handler.Handler
-	orders   *usecase.Orders
-	media    *usecase.Media
-	payments *payments.Service
-	crm      *usecase.CRM
+	handler     *handler.Handler
+	orders      *usecase.Orders
+	media       *usecase.Media
+	payments    *payments.Service
+	crm         *usecase.CRM
+	fileImports *postgresql.CRMImports
 }
 
 func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens) (application, error) {
@@ -82,6 +83,11 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	h.SetManagement(management)
 	crm := buildCRM(db, authCfg)
 	h.SetCRM(crm)
+	var fileImports *postgresql.CRMImports
+	if os.Getenv("SREZ_PRODUCT_FILE_IMPORT_ENABLED") == "true" {
+		fileImports = postgresql.NewCRMImports(db)
+		h.SetFileImports(fileImports)
+	}
 	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	h.SetOrders(orders)
 	h.SetReviews(usecase.NewReviews(postgresql.NewReviews(db)))
@@ -91,7 +97,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{handler: h, orders: orders, media: media, payments: paymentService, crm: crm}, nil
+	return application{handler: h, orders: orders, media: media, payments: paymentService, crm: crm, fileImports: fileImports}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {

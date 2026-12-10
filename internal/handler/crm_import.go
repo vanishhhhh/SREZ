@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"srez/internal/entities"
 	"srez/internal/usecase"
 )
 
@@ -45,24 +44,14 @@ func (h *Handler) crmImports(c *gin.Context) {
 		case http.MethodGet:
 			out, err = h.crm.ImportSession(ctx, scope, id)
 		case http.MethodPut:
-			var request struct {
-				Revision string `json:"revision"`
-				Items    []struct {
-					Item     *int                     `json:"item"`
-					Price    *int64                   `json:"price,omitempty,string"`
-					Category entities.ProductCategory `json:"category"`
-				} `json:"items"`
-			}
+			var request importSelectionRequest
 			if !decodeCRM(c, &request) {
 				return
 			}
-			choices := make([]usecase.ImportChoice, len(request.Items))
-			for i, item := range request.Items {
-				if item.Item == nil {
-					crmHTTPError(c, entities.ErrInvalidValue)
-					return
-				}
-				choices[i] = usecase.ImportChoice{Item: *item.Item, Price: item.Price, Category: item.Category}
+			choices, choiceErr := request.choices()
+			if choiceErr != nil {
+				crmHTTPError(c, choiceErr)
+				return
 			}
 			out, err = h.crm.SelectImport(ctx, scope, id, request.Revision, choices)
 		case http.MethodPost:

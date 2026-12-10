@@ -18,6 +18,7 @@ const issues: Readonly<Record<string, string>> = {
   characteristic_conflict: 'Характеристики варианта содержат разные значения цвета или размера.',
   deadline: 'Истекло время выполнения импорта.',
   duplicate_sku: 'У вариантов совпадают SKU.',
+  duplicate_row: 'Эта строка повторяется в таблице.',
   duplicate_variant: 'Несколько вариантов имеют одинаковые цвет и размер.',
   invalid_category: 'Категория не поддерживается каталогом.',
   invalid_color: 'У варианта отсутствует цвет или указано недопустимое значение.',
@@ -25,18 +26,23 @@ const issues: Readonly<Record<string, string>> = {
   invalid_identity: 'Внешний идентификатор отсутствует или повторяется.',
   invalid_item: 'Поля товара не прошли проверку.',
   invalid_name: 'Название должно содержать от 2 до 120 символов.',
+  invalid_file_price: 'Укажите неотрицательную цену с точностью до копейки.',
   invalid_size: 'Размер варианта должен содержать от 1 до 20 символов.',
   invalid_sku: 'SKU содержит недопустимые символы или превышает ограничение длины.',
   mapped_variant: 'Один из вариантов уже связан с товаром SREZ.',
   missing_category: 'Можно выбрать категорию.',
   missing_description: 'В источнике нет описания.',
   missing_price: 'Укажите цену товара в рублях.',
+  mixed_product_rows: 'Для товара с вариантами укажите цвет и размер в каждой строке.',
   no_variants: 'Черновик будет создан без вариантов.',
   price_conflict: 'Найдены разные цены. Укажите общую цену товара в рублях.',
+  product_field_conflict: 'В строках с одним ID указаны разные данные товара.',
   product_sku: 'SKU можно сохранить при добавлении варианта в черновике.',
   selection_changed: 'Не удалось прочитать подтверждённый выбор.',
   snapshot_changed: 'Подключение или снимок изменились.',
   unsupported_currency: 'Каталог принимает цены в рублях.',
+  unsupported_cell: 'Замените значение ячейки текстом или числом.',
+  formula_cell: 'Замените формулу её значением и загрузите файл снова.',
   variant_limit: 'Товар содержит больше 32 вариантов.',
   write_failed: 'Не удалось сохранить черновик после повторных попыток.',
 };
@@ -57,6 +63,7 @@ const outcomeStates = {
   created: 'Создан черновик',
   imported: 'Уже импортирован',
   rejected: 'Отклонён',
+  excluded: 'Исключён из импорта',
 };
 
 function amount(value: string) {
@@ -78,17 +85,25 @@ function DraftLink({ brand, id }: { brand: number; id: number }) {
   );
 }
 
-function JobReport({ brand, job }: { brand: number; job: ImportJob }) {
+function JobReport({ brand, job, file }: { brand: number; job: ImportJob; file: boolean }) {
+  const count = (state: string) => job.results?.filter((item) => item.state === state).length ?? 0;
   return (
     <>
       <p role="status">
         {jobStates[job.state]} · обработано {job.done} из {job.total}
       </p>
+      {file && (
+        <p>
+          Создано {count('created')} · уже импортировано {count('imported')} · исключено{' '}
+          {count('excluded')} · отклонено {count('rejected')}
+        </p>
+      )}
       <ul className="crm-list">
         {job.results?.map((result) => (
           <li key={result.item}>
             <div>
               <strong>{result.name}</strong>
+              {result.source_row && <p className="muted">Строка {result.source_row}</p>}
               <p>{outcomeStates[result.state]}</p>
               {result.code && result.state === 'rejected' && (
                 <p className="muted">{issues[result.code] ?? 'Не удалось импортировать товар.'}</p>
@@ -108,11 +123,13 @@ function ImportRow({
   brand,
   item,
   value,
+  fields,
   onChange,
 }: {
   brand: number;
   item: ImportItem;
   value?: Selection;
+  fields?: Readonly<Record<string, string>>;
   onChange(value?: Selection): void;
 }) {
   const id = useId();
@@ -135,12 +152,15 @@ function ImportRow({
         </div>
         <p>
           {validationStates[item.state]}
+          {product.source_row && ` · строка ${product.source_row}`}
           {item.price !== undefined && ` · ${rubles(item.price)}`}
         </p>
         {item.issues
           .filter(({ severity }) => selectable || severity === 'error')
-          .map(({ code }) => (
-            <p key={code} className="muted">
+          .map(({ code, row, field }) => (
+            <p key={`${code}-${row ?? 0}-${field ?? ''}`} className="muted">
+              {row && `Строка ${row} · `}
+              {field && fields?.[field] && `${fields[field]} · `}
               {issues[code]}
             </p>
           ))}
@@ -214,14 +234,22 @@ export function ProductImportPanel({
   brand,
   client,
   worker,
+  initialSession,
+  file,
 }: {
   brand: number;
   client: ImportClient;
   worker: boolean;
+  initialSession?: ImportSession;
+  file?: {
+    batchCount: number;
+    fields: Readonly<Record<string, string>>;
+    downloadReport(id: number): Promise<void>;
+  };
 }) {
   const heading = useId();
   const action = useAction();
-  const [session, setSession] = useState<ImportSession>();
+  const [session, setSession] = useState(initialSession);
   const [selected, setSelected] = useState<Record<number, Selection>>({});
   const [review, setReview] = useState(false);
   const [page, setPage] = useState(['']);
@@ -231,6 +259,11 @@ export function ProductImportPanel({
   const active = session?.job?.state === 'queued' || session?.job?.state === 'running';
   const activeID = active ? session.id : undefined;
   const items = session?.preview?.items ?? [];
+  const next = file
+    ? page.length < file.batchCount
+      ? String(page.length)
+      : undefined
+    : session?.preview?.next;
 
   useEffect(() => {
     if (!activeID) return;
@@ -300,6 +333,11 @@ export function ProductImportPanel({
   return (
     <section className="panel crm-panel" aria-labelledby={heading}>
       <h3 id={heading}>Импорт товаров</h3>
+      {file && (
+        <p className="muted">
+          Пакет {page.length} из {file.batchCount}
+        </p>
+      )}
       <Notice error>{action.error || validationError}</Notice>
       {!worker && <p className="muted">Фоновый импорт отключён.</p>}
       {!session && (
@@ -318,6 +356,7 @@ export function ProductImportPanel({
                   key={item.product.id}
                   brand={brand}
                   item={item}
+                  fields={file?.fields}
                   value={selected[index]}
                   onChange={(value) => {
                     setValidationError('');
@@ -335,6 +374,31 @@ export function ProductImportPanel({
             <p className="muted">В снимке нет товаров для просмотра.</p>
           )}
           <div className="button-row">
+            {file &&
+              items.some(
+                (item) => (item.state === 'ready' || item.state === 'warning') && !item.needs_price,
+              ) && (
+                <Button
+                  variant="outline"
+                  disabled={action.busy}
+                  onClick={() => {
+                    setSelected((previous) => {
+                      const next = { ...previous };
+                      items.forEach((item, index) => {
+                        if (
+                          (item.state === 'ready' || item.state === 'warning') &&
+                          !item.needs_price
+                        ) {
+                          next[index] ??= { price: '', category: '' };
+                        }
+                      });
+                      return next;
+                    });
+                  }}
+                >
+                  Выбрать позиции без конфликтов цены
+                </Button>
+              )}
             <Button
               type="submit"
               loading={action.busy}
@@ -351,13 +415,22 @@ export function ProductImportPanel({
                 Предыдущая страница
               </Button>
             )}
-            {session.preview.next && (
+            {next && (
               <Button
                 variant="outline"
                 disabled={action.busy}
-                onClick={() => open([...page, session.preview?.next ?? ''])}
+                onClick={() => open([...page, next])}
               >
                 Следующая страница
+              </Button>
+            )}
+            {file && (
+              <Button
+                variant="outline"
+                disabled={action.busy}
+                onClick={() => void action.run(() => file.downloadReport(session.id))}
+              >
+                Скачать отчёт CSV
               </Button>
             )}
           </div>
@@ -400,7 +473,7 @@ export function ProductImportPanel({
       )}
       {session?.job && (
         <>
-          <JobReport brand={brand} job={session.job} />
+          <JobReport brand={brand} job={session.job} file={!!file} />
           {pollError && (
             <div className="button-row">
               <Notice error>Не удалось обновить статус импорта.</Notice>
@@ -417,9 +490,39 @@ export function ProductImportPanel({
           )}
           {!active && (
             <div className="button-row">
-              <Button variant="outline" loading={action.busy} onClick={() => open(page)}>
-                Вернуться к предпросмотру
-              </Button>
+              {file ? (
+                <>
+                  <Button
+                    variant="outline"
+                    loading={action.busy}
+                    onClick={() => void action.run(() => file.downloadReport(session.id))}
+                  >
+                    Скачать отчёт CSV
+                  </Button>
+                  {page.length > 1 && (
+                    <Button
+                      variant="outline"
+                      disabled={action.busy}
+                      onClick={() => open(page.slice(0, -1))}
+                    >
+                      Предыдущая страница
+                    </Button>
+                  )}
+                  {next && (
+                    <Button
+                      variant="outline"
+                      disabled={action.busy}
+                      onClick={() => open([...page, next])}
+                    >
+                      Следующий пакет
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button variant="outline" loading={action.busy} onClick={() => open(page)}>
+                  Вернуться к предпросмотру
+                </Button>
+              )}
             </div>
           )}
         </>

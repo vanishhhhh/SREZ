@@ -19,6 +19,8 @@ type Handler struct {
 	products           *usecase.Products
 	management         *usecase.Management
 	crm                *usecase.CRM
+	fileImports        fileImportStore
+	fileImportSlots    chan struct{}
 	shopping           *usecase.Shopping
 	orders             *usecase.Orders
 	addressSuggestions *usecase.AddressSuggestions
@@ -91,6 +93,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
 	h.crmRoutes(x)
+	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
 	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)

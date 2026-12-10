@@ -4,7 +4,7 @@ export type ImportItem = {
   state: 'ready' | 'warning' | 'error' | 'imported';
   needs_price: boolean;
   price?: string;
-  issues: { code: string; severity: 'warning' | 'error' }[];
+  issues: { code: string; severity: 'warning' | 'error'; row?: number; field?: string }[];
   product: {
     id: string;
     name: string;
@@ -12,6 +12,7 @@ export type ImportItem = {
     currency: string;
     category: string;
     existing_id?: number;
+    source_row?: number;
     variants: {
       id: string;
       color: string;
@@ -25,9 +26,10 @@ export type ImportItem = {
 export type ImportResult = {
   item: number;
   name: string;
-  state: 'queued' | 'created' | 'imported' | 'rejected';
+  state: 'queued' | 'created' | 'imported' | 'rejected' | 'excluded';
   code?: string;
   product_id?: number;
+  source_row?: number;
 };
 export type ImportJob = {
   state: 'queued' | 'running' | 'completed' | 'cancelled';

@@ -22,22 +22,31 @@ type importWork struct {
 }
 
 func (s *CRMImports) Process(ctx context.Context, brands []int64) (bool, error) {
+	return s.process(ctx, brands, false)
+}
+
+func (s *CRMImports) ProcessFile(ctx context.Context) (bool, error) {
+	return s.process(ctx, nil, true)
+}
+
+func (s *CRMImports) process(ctx context.Context, brands []int64, file bool) (bool, error) {
 	var work importWork
-	err := s.crm.management.db.GetContext(ctx, &work, `SELECT id,brand_id,connection_id,snapshot_id,actor_id
-        FROM product_import_sessions WHERE state IN ('queued','running') AND brand_id=ANY($1)
-        ORDER BY updated_at,id LIMIT 1`, pq.Array(brands))
+	err := s.crm.management.db.GetContext(ctx, &work, `SELECT id,brand_id,actor_id,
+		COALESCE(connection_id,0) AS connection_id,COALESCE(snapshot_id,0) AS snapshot_id
+        FROM product_import_sessions WHERE state IN ('queued','running') AND file_import=$2 AND ($2 OR brand_id=ANY($1))
+        ORDER BY updated_at,id LIMIT 1`, pq.Array(brands), file)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	scope := usecase.ImportScope{Brand: work.Brand, Connection: work.Connection, Snapshot: work.Snapshot, Actor: work.Actor}
+	scope := usecase.ImportScope{Brand: work.Brand, Connection: work.Connection, Snapshot: work.Snapshot, Actor: work.Actor, File: file}
 	err = s.crm.management.WithinBrand(ctx, scope.Brand, func(tx usecase.ManagementTx, brand *entities.Brand) error {
 		t := &crmTx{managementTx: tx.(*managementTx), actor: scope.Actor}
 		guard := requireCRMOwner(ctx, tx, scope.Actor)
 		var conn usecase.CRMConnection
-		if guard == nil && brand.Status() == entities.BrandActive {
+		if !scope.File && guard == nil && brand.Status() == entities.BrandActive {
 			conn, guard = t.Connection(ctx, scope.Connection)
 		}
 		if guard != nil && !errors.Is(guard, usecase.ErrResourceHidden) && !errors.Is(guard, usecase.ErrForbidden) {
@@ -48,10 +57,11 @@ func (s *CRMImports) Process(ctx context.Context, brands []int64) (bool, error) 
 			Credential int64 `db:"credential_generation"`
 			Overdue    bool
 		}
-		err := t.tx.GetContext(ctx, &job, `SELECT config_generation,credential_generation,
+		err := t.tx.GetContext(ctx, &job, `SELECT COALESCE(config_generation,0) AS config_generation,
+			COALESCE(credential_generation,0) AS credential_generation,
             deadline_at<=clock_timestamp() AS overdue FROM product_import_sessions
             WHERE `+importScopeSQL+` AND state IN ('queued','running') FOR UPDATE`,
-			scope.Brand, scope.Connection, scope.Snapshot, scope.Actor, work.ID)
+			scope.Brand, scope.Connection, scope.Snapshot, scope.Actor, work.ID, scope.File)
 		if errors.Is(err, sql.ErrNoRows) {
 			// A different replica finished the session while this one waited.
 			return nil
@@ -62,8 +72,10 @@ func (s *CRMImports) Process(ctx context.Context, brands []int64) (bool, error) 
 		switch {
 		case job.Overdue:
 			return cancelImport(ctx, t, work.ID, "deadline")
-		case guard != nil || brand.Status() != entities.BrandActive:
+		case guard != nil || !brandCanImport(brand, scope.File):
 			return cancelImport(ctx, t, work.ID, "access_changed")
+		case scope.File:
+			return processImportItem(ctx, t, work.ID, writeFileImportProduct)
 		case conn.Provider != "moysklad" || conn.State != usecase.CRMActive ||
 			conn.ConfigGeneration != job.Config || conn.CredentialGeneration != job.Credential:
 			return cancelImport(ctx, t, work.ID, "snapshot_changed")
@@ -73,7 +85,9 @@ func (s *CRMImports) Process(ctx context.Context, brands []int64) (bool, error) 
 		} else if err != nil {
 			return err
 		}
-		return processImportItem(ctx, t, work.ID, conn)
+		return processImportItem(ctx, t, work.ID, func(ctx context.Context, t *crmTx, plan usecase.ImportValidationResult, choice usecase.ImportChoice) (*int64, string, string, error) {
+			return writeImportProduct(ctx, t, conn, plan, choice)
+		})
 	})
 	return true, err
 }
@@ -88,7 +102,9 @@ func cancelImport(ctx context.Context, t *crmTx, session int64, code string) err
 	return err
 }
 
-func processImportItem(ctx context.Context, t *crmTx, session int64, conn usecase.CRMConnection) error {
+type importProductWriter func(context.Context, *crmTx, usecase.ImportValidationResult, usecase.ImportChoice) (*int64, string, string, error)
+
+func processImportItem(ctx context.Context, t *crmTx, session int64, write importProductWriter) error {
 	var next struct {
 		Item     int
 		Attempts int
@@ -116,7 +132,7 @@ func processImportItem(ctx context.Context, t *crmTx, session int64, conn usecas
 	if _, err := t.tx.ExecContext(ctx, "SAVEPOINT import_product"); err != nil {
 		return err
 	}
-	id, state, code, err := writeImportProduct(ctx, t, conn, plan, choice)
+	id, state, code, err := write(ctx, t, plan, choice)
 	attempts := next.Attempts + 1
 	if err != nil {
 		if _, rollbackErr := t.tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT import_product"); rollbackErr != nil {
