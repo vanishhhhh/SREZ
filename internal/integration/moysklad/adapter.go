@@ -155,6 +155,7 @@ func (a *Adapter) validate(cfg integration.ConnectionConfig, token string) error
 
 func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integration.ConnectionConfig, token string) (integration.ConnectionIdentity, error) {
 	account := cfg.ExpectedAccount
+	budget.account = account
 	for _, id := range cfg.Stores {
 		var store struct {
 			ID        integration.ExternalID
@@ -177,29 +178,17 @@ func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integrat
 			return integration.ConnectionIdentity{}, failure(integration.InvalidConfig)
 		}
 		account = store.AccountID
+		budget.account = account
 	}
-	var priceTypes []integration.PriceType
-	if err := a.get(ctx, budget, token, priceTypesPath, nil, &priceTypes); err != nil {
+	priceTypes, err := a.discoverPriceTypes(ctx, budget, token)
+	if err != nil {
 		return integration.ConnectionIdentity{}, err
-	}
-	if err := budget.addRows(len(priceTypes)); err != nil {
-		return integration.ConnectionIdentity{}, err
-	}
-	if len(priceTypes) == 0 || len(priceTypes) > 100 {
-		return integration.ConnectionIdentity{}, failure(integration.InvalidResponse)
-	}
-	seen := make(map[integration.ExternalID]struct{}, len(priceTypes))
-	for _, item := range priceTypes {
-		if _, exists := seen[item.ID]; !uuid(item.ID) || !requiredText(item.Name, 255) || exists {
-			return integration.ConnectionIdentity{}, failure(integration.InvalidResponse)
-		}
-		seen[item.ID] = struct{}{}
 	}
 	identity := integration.ConnectionIdentity{Provider: ProviderID, Account: account, Stores: cfg.Stores, PriceTypes: priceTypes}
 	if cfg.PriceType == "" {
 		return identity, nil
 	}
-	if _, found := seen[cfg.PriceType]; !found {
+	if !slices.ContainsFunc(priceTypes, func(item integration.PriceType) bool { return item.ID == cfg.PriceType }) {
 		return integration.ConnectionIdentity{}, failure(integration.InvalidConfig)
 	}
 

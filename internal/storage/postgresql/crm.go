@@ -58,7 +58,9 @@ type crmConnectionRow struct {
 	PriceType            integration.ExternalID `db:"price_type_id"`
 	CurrencyID           integration.ExternalID `db:"currency_id"`
 	Currency             integration.Currency
-	LastCheckedAt        time.Time `db:"last_checked_at"`
+	LastCheckedAt        time.Time  `db:"last_checked_at"`
+	LastSyncedAt         *time.Time `db:"last_synced_at"`
+	LastProductCount     *int       `db:"last_product_count"`
 	Diagnostic           string
 	ConfigGeneration     int64 `db:"config_generation"`
 	CredentialGeneration int64 `db:"credential_generation"`
@@ -74,15 +76,20 @@ func (r crmConnectionRow) view() usecase.CRMConnection {
 		Settings: usecase.CRMSettings{
 			Stores: stores, PriceType: r.PriceType, CurrencyID: r.CurrencyID, Currency: r.Currency,
 		},
-		LastCheckedAt: r.LastCheckedAt, Diagnostic: r.Diagnostic,
+		LastCheckedAt: r.LastCheckedAt, LastSyncedAt: r.LastSyncedAt, LastProductCount: r.LastProductCount, Diagnostic: r.Diagnostic,
 		ConfigGeneration: r.ConfigGeneration, CredentialGeneration: r.CredentialGeneration,
 	}
 }
 
 const crmConnectionSelect = `SELECT c.id,c.brand_id,c.provider,c.external_account_id::text,c.state,
     c.last_checked_at,c.diagnostic,c.config_generation,c.credential_generation,
-    s.store_ids::text[],s.price_type_id::text,s.currency_id::text,s.currency
-    FROM crm_connections c JOIN crm_provider_settings s ON (s.brand_id,s.connection_id)=(c.brand_id,c.id)`
+    s.store_ids::text[],s.price_type_id::text,s.currency_id::text,s.currency,
+    last.finished_at AS last_synced_at,last.product_count AS last_product_count
+    FROM crm_connections c JOIN crm_provider_settings s ON (s.brand_id,s.connection_id)=(c.brand_id,c.id)
+    LEFT JOIN LATERAL (
+        SELECT finished_at,product_count FROM crm_snapshots
+        WHERE brand_id=c.brand_id AND connection_id=c.id ORDER BY id DESC LIMIT 1
+    ) last ON true`
 
 func (t *crmTx) Connection(ctx context.Context, id int64) (usecase.CRMConnection, error) {
 	var row crmConnectionRow

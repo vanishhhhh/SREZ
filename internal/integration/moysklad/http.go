@@ -130,13 +130,14 @@ func dialResolvedProvider(ctx context.Context,
 }
 
 type requestBudget struct {
+	account               integration.AccountID
 	requests, pages, rows int
 	decoded               int64
 }
 
 func allowedPath(path string) bool {
 	switch path {
-	case productsPath, variantsPath, priceTypesPath, stockPath:
+	case productsPath, variantsPath, priceTypesPath, stockPath, storeListPath, currencyListPath:
 		return true
 	}
 	for _, prefix := range []string{storesPath, currencyPath} {
@@ -180,6 +181,17 @@ func (a *Adapter) get(ctx context.Context, budget *requestBudget, token, path st
 	if err != nil {
 		return failure(integration.InvalidConfig)
 	}
+	release, err := integration.OpenRequestGate(ctx, budget.account)
+	if err != nil {
+		return err
+	}
+	var cooldown time.Duration
+	if release != nil {
+		defer func() { release(cooldown) }()
+	}
+	if err := ctx.Err(); err != nil {
+		return transportError(ctx, err, integration.ProviderUnavailable)
+	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	// Transport negotiates gzip and exposes the decompressed body.
@@ -196,6 +208,10 @@ func (a *Adapter) get(ctx context.Context, budget *requestBudget, token, path st
 		result := &integration.Error{Code: code, HTTPStatus: resp.StatusCode}
 		if code == integration.RateLimited || code == integration.ProviderUnavailable {
 			result.RetryAfter = retryAfter(resp.Header, time.Now())
+			cooldown = result.RetryAfter
+			if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+				cooldown = max(cooldown, time.Second)
+			}
 		}
 		return result
 	}

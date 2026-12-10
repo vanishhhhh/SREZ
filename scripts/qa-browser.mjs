@@ -60,7 +60,11 @@ if (scope === 'all') {
   const listing = spawnSync(process.execPath, [cli, 'test', '--list', '--reporter=json'], { cwd: frontend, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   if (listing.status !== 0) throw Error('QA test discovery failed');
   const report = JSON.parse(listing.stdout);
-  files = [...new Set(report.suites.map(suite => basename(suite.file)))].filter(file => !Object.values(dedicatedSpecs).includes(file));
+  const discovered = [...new Set(report.suites.map(suite => basename(suite.file)))];
+  if (!discovered.includes('crm-disabled.spec.ts') || !discovered.includes('crm-workspace.spec.ts')) {
+    throw Error('Expected both the CRM-off and dedicated CRM-on specs in discovery');
+  }
+  files = discovered.filter(file => file !== 'crm-workspace.spec.ts' && !Object.values(dedicatedSpecs).includes(file));
   if (!files.length || files.some(file => !/^[A-Za-z0-9_.-]+\.spec\.ts$/.test(file))) throw Error('Unexpected spec discovery');
 } else files = [scope + '.spec.ts'];
 const results = [];
