@@ -1,6 +1,8 @@
 import { session } from '../../lib/client';
 import { ApiError, type RequestOptions } from '../../lib/http';
 
+import type { ImportClient, ImportSession } from './productImportTypes';
+
 export type CRMSettings = {
   store_ids: string[];
   price_type_id: string;
@@ -154,3 +156,22 @@ export const crmAPI = {
   ) =>
     request<CRMPage>(brand, `${path(id)}/snapshots/${snapshot}/assortment?${params}`, { signal }),
 };
+
+export function createCRMImportClient(brand: number, id: number, snapshot: number): ImportClient {
+  const imports = `${path(id)}/snapshots/${snapshot}/imports`;
+  return {
+    preview: (after) => request<ImportSession>(brand, imports, { method: 'POST', body: { after } }),
+    session: (session, signal) =>
+      request<ImportSession>(brand, `${imports}/${session}`, { signal }),
+    select: (session, revision, items) =>
+      request<ImportSession>(brand, `${imports}/${session}/selection`, {
+        method: 'PUT',
+        body: { revision, items },
+      }),
+    confirm: (session, revision) =>
+      request<ImportSession>(brand, `${imports}/${session}/confirm`, {
+        method: 'POST',
+        body: { revision },
+      }),
+  };
+}

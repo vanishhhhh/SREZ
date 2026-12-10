@@ -42,6 +42,10 @@ func (h *Handler) crmRoutes(auth *authHTTP) {
 	connections.GET("/:connection_id/snapshots", h.crmSnapshots)
 	connections.GET("/:connection_id/snapshots/latest", h.crmSnapshots)
 	connections.GET("/:connection_id/snapshots/:snapshot_id/assortment", h.crmAssortment)
+	connections.POST("/:connection_id/snapshots/:snapshot_id/imports", h.crmImports)
+	connections.GET("/:connection_id/snapshots/:snapshot_id/imports/:import_id", h.crmImports)
+	connections.PUT("/:connection_id/snapshots/:snapshot_id/imports/:import_id/selection", h.crmImports)
+	connections.POST("/:connection_id/snapshots/:snapshot_id/imports/:import_id/confirm", h.crmImports)
 }
 
 func decodeCRM(c *gin.Context, target any) bool {

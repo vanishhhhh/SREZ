@@ -67,6 +67,7 @@ type CRM struct {
 	brands        map[int64]struct{}
 	checks        chan struct{}
 	jobs          CRMJobStore
+	imports       CRMImportStore
 	workerEnabled bool
 }
 
