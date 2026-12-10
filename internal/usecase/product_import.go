@@ -28,13 +28,14 @@ type ImportPrice struct {
 }
 
 type ImportVariant struct {
-	ID       string      `json:"id"`
-	Color    string      `json:"color"`
-	Size     string      `json:"size"`
-	SKU      string      `json:"sku"`
-	Price    ImportPrice `json:"price"`
-	Archived bool        `json:"archived"`
-	Conflict bool        `json:"characteristic_conflict,omitempty"`
+	ID        string      `json:"id"`
+	Color     string      `json:"color"`
+	Size      string      `json:"size"`
+	SKU       string      `json:"sku"`
+	Price     ImportPrice `json:"price"`
+	Archived  bool        `json:"archived"`
+	Conflict  bool        `json:"characteristic_conflict,omitempty"`
+	SourceRow int         `json:"source_row,omitempty"`
 }
 
 type ImportProduct struct {
@@ -51,11 +52,16 @@ type ImportProduct struct {
 	OverLimit        bool                     `json:"over_limit,omitempty"`
 	ExistingID       int64                    `json:"existing_id,omitempty"`
 	MappedChild      bool                     `json:"mapped_child,omitempty"`
+	SourceRow        int                      `json:"source_row,omitempty"`
+	FileKeys         []string                 `json:"file_keys,omitempty"`
+	SourceIssues     []ImportIssue            `json:"source_issues,omitempty"`
 }
 
 type ImportIssue struct {
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
+	Row      int    `json:"row,omitempty"`
+	Field    string `json:"field,omitempty"`
 }
 
 type ImportValidationResult struct {
@@ -83,6 +89,7 @@ type ImportResult struct {
 	State     string `json:"state" db:"state"`
 	Code      string `json:"code,omitempty" db:"code"`
 	ProductID *int64 `json:"product_id,omitempty" db:"product_id"`
+	SourceRow int    `json:"source_row,omitempty" db:"source_row"`
 }
 
 type ImportJob struct {
@@ -101,6 +108,16 @@ type ImportSession struct {
 	Job       *ImportJob     `json:"job,omitempty"`
 }
 
+type FileImportPreview struct {
+	Batches  []int64 `json:"batches"`
+	Products int     `json:"products"`
+	Variants int     `json:"variants"`
+	Ready    int     `json:"ready"`
+	Warnings int     `json:"warnings"`
+	Errors   int     `json:"errors"`
+	Imported int     `json:"imported"`
+}
+
 func PlanImport(ctx context.Context, source ImportSource, after string) (ImportPreview, error) {
 	products, next, err := source.Products(ctx, after)
 	if err != nil {
@@ -116,6 +133,12 @@ func PlanImport(ctx context.Context, source ImportSource, after string) (ImportP
 	}
 	for _, p := range products {
 		item := validateImport(p)
+		if item.State != "imported" {
+			for _, issue := range p.SourceIssues {
+				item.addIssue(issue)
+			}
+		}
+		item.Product.SourceIssues = nil
 		if counts[p.ID] != 1 || !validImportID(p.ID) {
 			item.issue("invalid_identity", "error")
 		}
@@ -125,11 +148,30 @@ func PlanImport(ctx context.Context, source ImportSource, after string) (ImportP
 }
 
 func (r *ImportValidationResult) issue(code, severity string) {
-	issue := ImportIssue{Code: code, Severity: severity}
+	r.issueAt(code, severity, r.Product.SourceRow)
+}
+
+func (r *ImportValidationResult) issueAt(code, severity string, row int) {
+	issue := ImportIssue{Code: code, Severity: severity, Row: row}
+	if row > 0 {
+		issue.Field = importIssueFields[code]
+	}
+	r.addIssue(issue)
+}
+
+var importIssueFields = map[string]string{
+	"invalid_name": "name", "invalid_description": "description", "missing_description": "description",
+	"missing_category": "category", "invalid_category": "category", "unsupported_currency": "currency",
+	"invalid_color": "color", "invalid_size": "size", "invalid_sku": "sku", "duplicate_sku": "sku",
+	"missing_price": "price", "price_conflict": "price", "invalid_identity": "id", "product_sku": "sku",
+	"duplicate_variant": "color", "characteristic_conflict": "color",
+}
+
+func (r *ImportValidationResult) addIssue(issue ImportIssue) {
 	if !slices.Contains(r.Issues, issue) {
 		r.Issues = append(r.Issues, issue)
 	}
-	if severity == "error" {
+	if issue.Severity == "error" {
 		r.State = "error"
 	} else if r.State == "ready" {
 		r.State = "warning"
@@ -205,29 +247,29 @@ func validateImport(p ImportProduct) ImportValidationResult {
 		}
 		active++
 		if variant.Conflict {
-			r.issue("characteristic_conflict", "error")
+			r.issueAt("characteristic_conflict", "error", variant.SourceRow)
 		}
 		if !validImportID(variant.ID) || seenIDs[variant.ID] {
-			r.issue("invalid_identity", "error")
+			r.issueAt("invalid_identity", "error", variant.SourceRow)
 		}
 		seenIDs[variant.ID] = true
 		if _, err := entities.NewProductColor(1, variant.Color, nil); err != nil || !validImportText(variant.Color) {
-			r.issue("invalid_color", "error")
+			r.issueAt("invalid_color", "error", variant.SourceRow)
 		}
 		if _, err := entities.NewProductVariant(1, variant.Size, 0, variant.SKU); err != nil || !validImportText(variant.Size) {
-			r.issue("invalid_size", "error")
+			r.issueAt("invalid_size", "error", variant.SourceRow)
 		}
 		key := [2]string{importTextKey(variant.Color), importTextKey(variant.Size)}
 		if seenOptions[key] {
-			r.issue("duplicate_variant", "error")
+			r.issueAt("duplicate_variant", "error", variant.SourceRow)
 		}
 		seenOptions[key] = true
 		if len(variant.SKU) > 1024 || !validImportText(variant.SKU) {
-			r.issue("invalid_sku", "error")
+			r.issueAt("invalid_sku", "error", variant.SourceRow)
 		}
 		if sku := importTextKey(variant.SKU); sku != "" {
 			if seenSKU[sku] {
-				r.issue("duplicate_sku", "warning")
+				r.issueAt("duplicate_sku", "warning", variant.SourceRow)
 			}
 			seenSKU[sku] = true
 		}
@@ -240,6 +282,9 @@ func validateImport(p ImportProduct) ImportValidationResult {
 	if active == 0 {
 		r.issue("no_variants", "warning")
 		if p.SKU != "" {
+			if p.SourceRow > 0 && (len(p.SKU) > 1024 || !validImportText(p.SKU)) {
+				r.issue("invalid_sku", "error")
+			}
 			r.issue("product_sku", "warning")
 		}
 	}

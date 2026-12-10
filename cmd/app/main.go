@@ -13,6 +13,7 @@ import (
 
 	"srez/internal/config"
 	"srez/internal/security"
+	"srez/internal/usecase"
 )
 
 func main() {
@@ -59,10 +60,28 @@ func run() error {
 		defer close(workerDone)
 		app.crm.RunWorker(ctx, func() { log.Print("crm_worker_operation_failed") })
 	}()
+	fileImportDone := make(chan struct{})
+	go func() {
+		defer close(fileImportDone)
+		if app.fileImports == nil {
+			return
+		}
+		var cleanupAt time.Time
+		usecase.RunProductImportWorker(ctx, func(ctx context.Context) (bool, error) {
+			if time.Now().After(cleanupAt) {
+				cleanupAt = time.Now().Add(time.Minute)
+				if err := app.fileImports.CleanupFileImports(ctx); err != nil {
+					log.Print("product_file_import_cleanup_failed")
+				}
+			}
+			return app.fileImports.ProcessFile(ctx)
+		}, func() { log.Print("product_file_import_worker_operation_failed") })
+	}()
 	defer func() {
 		cancel()
 		<-workerDone
 		<-importDone
+		<-fileImportDone
 	}()
 
 	server := app.handler.HTTPServer(cfg.Addr)
