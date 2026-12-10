@@ -2,7 +2,6 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { account, login } from './mvp-fixtures';
 
 const token = '00000000-0000-0000-0000-00000000f170';
 
