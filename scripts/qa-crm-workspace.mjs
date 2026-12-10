@@ -46,6 +46,47 @@ export function verifyCRMReport(report) {
   return titles;
 }
 
+const fileImportTitles = [
+  'desktop CSV maps custom columns, resolves a price conflict and downloads the report',
+  'validation-only preview offers a report without creating a job',
+  'XLSX template groups three variants and creates a draft without CRM',
+];
+
+export function verifyFileImportReport(report) {
+  const { suites, stats, errors } = report ?? {};
+  if (!Array.isArray(suites) || suites.length !== 1 ||
+      suites[0]?.file !== 'product-file-import.spec.ts' ||
+      !Array.isArray(suites[0].specs) || !Array.isArray(suites[0].suites) ||
+      !Array.isArray(errors) || errors.length) {
+    throw Error('Expected a complete Playwright report for the dedicated file import suite');
+  }
+  const specs = [];
+  const collect = suite => {
+    specs.push(...(suite.specs ?? []));
+    for (const nested of suite.suites ?? []) collect(nested);
+  };
+  collect(suites[0]);
+  const titles = specs.map(spec => spec?.title);
+  if (specs.length !== fileImportTitles.length ||
+      fileImportTitles.some(title => titles.filter(candidate => candidate === title).length !== 1)) {
+    throw Error('The dedicated file import report is missing or duplicating a required scenario');
+  }
+  for (const { title, file, ok, tests } of specs) {
+    const test = tests?.[0];
+    if (file !== 'product-file-import.spec.ts' || ok !== true || tests?.length !== 1 ||
+        test?.expectedStatus !== 'passed' || test?.status !== 'expected' ||
+        test?.results?.length !== 1 || test.results[0]?.retry !== 0 ||
+        test.results[0]?.status !== 'passed') {
+      throw Error('File import scenario did not pass exactly once: ' + title);
+    }
+  }
+  if (stats?.expected !== fileImportTitles.length || stats.skipped !== 0 ||
+      stats.unexpected !== 0 || stats.flaky !== 0) {
+    throw Error('The file import report does not record three clean passes and zero skips');
+  }
+  return titles;
+}
+
 const exec = promisify(execFile);
 const workspace = fileURLToPath(new URL('../', import.meta.url));
 const frontend = join(workspace, 'frontend');
@@ -106,7 +147,9 @@ async function waitFor(label, check, signal) {
   throw Error('Timed out waiting for ' + label);
 }
 
-async function runCRM() {
+async function runCRM(mode = 'crm') {
+  if (mode !== 'crm' && mode !== 'file-import') throw Error('Unknown isolated browser fixture');
+  const fileImport = mode === 'file-import';
   const temporary = await mkdtemp(join(tmpdir(), 'srez-crm-qa-'));
   const db = 'srez_crm_fixture';
   const container = 'srez-crm-qa-' + randomUUID();
@@ -154,6 +197,7 @@ async function runCRM() {
         ...runtime, GIN_MODE: 'release',
         TEST_DATABASE_URL: 'postgres://postgres:' + password + '@127.0.0.1:' + port + '/' + db + '?sslmode=disable',
         SREZ_CRM_FIXTURE_ADDR: backendAddress, SREZ_CRM_FIXTURE_ORIGIN: frontendOrigin,
+        ...(fileImport ? { SREZ_CRM_FIXTURE_DISABLED: '1', SREZ_FILE_IMPORT_E2E: '1' } : {}),
       },
     });
     processes.push(backend);
@@ -175,11 +219,14 @@ async function runCRM() {
     }, signal);
 
     const playwright = start(process.execPath, [join(frontend, 'node_modules/@playwright/test/cli.js'), 'test',
-        'crm-workspace\\.spec\\.ts$', '--reporter=json', '--retries=0', '--output=' + join(temporary, 'results')],
+        (fileImport ? 'product-file-import\\.spec\\.ts$' : 'crm-workspace\\.spec\\.ts$'),
+        '--reporter=json', '--retries=0', '--output=' + join(temporary, 'results')],
     {
       cwd: frontend,
       env: {
-        ...runtime, CI: '1', SREZ_CRM_E2E: '1', SREZ_E2E_BASE_URL: frontendOrigin,
+        ...runtime, CI: '1',
+        ...(fileImport ? { SREZ_FILE_IMPORT_E2E: '1' } : { SREZ_CRM_E2E: '1' }),
+        SREZ_E2E_BASE_URL: frontendOrigin,
         SREZ_CRM_FIXTURE_ORIGIN: frontendOrigin, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath,
       },
     });
@@ -189,9 +236,9 @@ async function runCRM() {
       sleep(240_000, undefined, { signal, ref: false }).then(() => { throw Error('CRM Playwright timed out'); }),
     ]);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    const titles = verifyCRMReport(report);
+    const titles = fileImport ? verifyFileImportReport(report) : verifyCRMReport(report);
     if (exitCode !== 0) throw Error('Playwright exited unsuccessfully despite the CRM report');
-    console.log(JSON.stringify({ suite: 'CRM-on', passed: titles.length, scenarios: titles }));
+    console.log(JSON.stringify({ suite: fileImport ? 'file-import' : 'CRM-on', passed: titles.length, skipped: 0, scenarios: titles }));
   } finally {
     const cleanups = await Promise.allSettled(processes.reverse().map(child => child.stop()));
     try {
@@ -210,8 +257,8 @@ async function runCRM() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runCRM().catch(error => {
-    console.error('CRM QA failed:', (error.message || '').split('\n')[0]);
+  runCRM(process.argv[2] ?? 'crm').catch(error => {
+    console.error('Browser fixture QA failed:', (error.message || '').split('\n')[0]);
     process.exitCode = 1;
   });
 }

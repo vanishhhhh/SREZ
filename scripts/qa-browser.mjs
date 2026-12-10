@@ -7,6 +7,7 @@ const scope = process.argv[2] || 'all';
 const dedicatedSpecs = {
   'checkout-address': 'checkout-address.spec.ts',
   'inventory-reconciliation': 'inventory-reconciliation.spec.ts',
+  'product-file-import': 'product-file-import.spec.ts',
 };
 if (!['all', 'wishlists', 'seller', 'buyer', 'auth', 'public', 'email-verification', 'password-recovery', ...Object.keys(dedicatedSpecs)].includes(scope)) throw Error('Unknown QA browser scope');
 const log = resolve(root, `mvp-browser-${scope}.log`), out = createWriteStream(log);

@@ -140,6 +140,9 @@ jobs:
       - name: Required CRM browser scenarios on a disposable fixture
         if: ${{ !cancelled() }}
         run: node scripts/qa-crm-workspace.mjs
+      - name: Required product file import browser scenarios on a disposable fixture
+        if: ${{ !cancelled() }}
+        run: node scripts/qa-crm-workspace.mjs file-import
       - name: Stop test services
         if: always()
         run: |
