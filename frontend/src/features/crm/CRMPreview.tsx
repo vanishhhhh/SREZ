@@ -137,7 +137,7 @@ export function CRMPreview({
         <h3 id={title}>Предпросмотр ассортимента</h3>
         <time dateTime={snapshot.finished_at}>{crmDate(snapshot.finished_at)}</time>
       </div>
-      <p className="muted">Данные получены из МойСклад и ещё не импортированы в каталог SREZ.</p>
+      <p className="muted">Снимок отражает данные МойСклад на момент синхронизации.</p>
       <form className="crm-filters" onSubmit={submit} role="search">
         <label htmlFor={search}>
           Название или SKU
