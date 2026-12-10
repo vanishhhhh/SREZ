@@ -1,24 +1,92 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { account, login, requireMVP, suffix } from './mvp-fixtures';
 
 const token = '00000000-0000-0000-0000-00000000f170';
+
+test('owner sees that CRM is disabled in the default QA workspace', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const owner = await account(request, 'crm');
+  const brand = await request.post('/api/brands', {
+    headers: owner.headers,
+    data: { name: 'Мастерская без CRM', slug: 'no-crm-' + suffix() },
+  });
+  expect(brand.status()).toBe(201);
+  const { id } = await brand.json();
+  await login(page, owner);
+  await page.goto(`/studio/brands/${id}`);
+  const connections = page.waitForResponse(`**/brands/${id}/crm/connections`);
+  await page.getByRole('link', { name: 'Интеграции', exact: true }).click();
+  expect((await connections).status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Интеграции недоступны' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Подключить МойСклад' })).toHaveCount(0);
+});
+
+function requireCRMFixture(baseURL?: string) {
+  test.skip(process.env.SREZ_CRM_E2E !== '1', 'Run with the isolated CRM workspace fixture');
+  if (baseURL !== 'http://localhost:5176')
+    throw new Error('CRM E2E requires the local fixture frontend.');
+}
+
+async function loginToCRMFixture(page: Page, username: string) {
+  await page.goto('/login');
+  await page.getByLabel('Email или имя пользователя', { exact: true }).fill(username);
+  await page.getByLabel('Пароль', { exact: true }).fill('Local CRM fixture 2026!');
+  const session = page.waitForResponse('**/api/auth/login');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  const response = await session;
+  expect(response.status()).toBe(200);
+  await expect(page.locator('.account-link')).toContainText(username);
+  return { Authorization: 'Bearer ' + (await response.json()).access_token };
+}
+
+for (const { username, status } of [
+  { username: 'crm_staff', status: 403 },
+  { username: 'crm_foreign', status: 404 },
+]) {
+  test(`${username} cannot open CRM or call its API when CRM is enabled`, async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    requireCRMFixture(baseURL);
+    const headers = await loginToCRMFixture(page, username);
+    await page.goto('/studio/brands/1?tab=integrations');
+    const nav = page.getByRole('navigation', { name: 'Разделы кабинета' });
+    if (status === 403) {
+      await expect(nav.getByRole('link', { name: 'Обзор', exact: true })).toBeVisible();
+      await expect(page.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Интеграции', exact: true })).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('link', { name: 'Все мои бренды' })).toBeVisible();
+      await expect(nav).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: 'Подключить МойСклад' })).toHaveCount(0);
+    const root = '/api/workspace/brands/1/crm';
+    expect((await request.get(root + '/connections', { headers })).status()).toBe(status);
+    expect(
+      (
+        await request.post(root + '/discovery', { headers, data: { provider: 'moysklad', token } })
+      ).status(),
+    ).toBe(status);
+  });
+}
 
 test('owner connects a local MoySklad fixture and previews an atomic snapshot on desktop and mobile', async ({
   page,
   baseURL,
 }) => {
-  test.skip(process.env.SREZ_CRM_E2E !== '1', 'Run with the isolated CRM workspace fixture');
-  if (baseURL !== 'http://localhost:5176')
-    throw new Error('CRM E2E requires the local fixture frontend.');
+  requireCRMFixture(baseURL);
   await page.setViewportSize({ width: 1440, height: 1100 });
   const errors: string[] = [];
   page.on('console', (message) => errors.push(message.text()));
-  await page.goto('/login');
-  await page.getByLabel('Email или имя пользователя', { exact: true }).fill('crm_owner');
-  await page.getByLabel('Пароль', { exact: true }).fill('Local CRM fixture 2026!');
-  await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.locator('.account-link')).toContainText('crm_owner');
+  await loginToCRMFixture(page, 'crm_owner');
   await page.goto('/studio/brands/1');
   await page.getByRole('link', { name: 'Интеграции', exact: true }).click();
   await page.getByRole('button', { name: 'Подключить МойСклад' }).click();
