@@ -75,3 +75,55 @@ func TestMoySkladCRMRetryAfterGate(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacementBearerQuota(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		want   integration.ErrorCode
+	}{
+		{"different account", 200, integration.AccountMismatch}, {"rate limited", 429, integration.RateLimited},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			a := testAdapter(t, true, func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if tc.status == 429 {
+					w.Header().Set("Retry-After", "40")
+					w.WriteHeader(429)
+					return
+				}
+				respond(w, map[string]any{"id": storeA, "accountId": acctB, "archived": false})
+			})
+			var pause time.Duration
+			ctx := integration.WithRequestGate(t.Context(), func(ctx context.Context, key integration.AccountID) (func(time.Duration), error) {
+				deadline, ok := ctx.Deadline()
+				if !ok || time.Until(deadline) > integration.ProviderRequestWindow || key != "" {
+					t.Fatal("unverified bearer used saved identity or unbounded lease")
+				}
+				return func(d time.Duration) { pause = d }, nil
+			})
+			_, err := a.CheckConnection(ctx, testConfig(), integration.BearerToken(token))
+			requireCode(t, err, tc.want)
+			if calls.Load() != 1 || tc.status == 429 && pause != 40*time.Second {
+				t.Fatalf("calls=%d pause=%s", calls.Load(), pause)
+			}
+		})
+	}
+}
+
+func TestExpiredGateDoesNotDispatch(t *testing.T) {
+	a := testAdapter(t, true, func(http.ResponseWriter, *http.Request) { t.Error("dispatched after deadline") })
+	var released bool
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	ctx = integration.WithRequestGate(ctx, func(ctx context.Context, _ integration.AccountID) (func(time.Duration), error) {
+		<-ctx.Done()
+		return func(time.Duration) { released = true }, nil
+	})
+	_, err := a.CheckConnection(ctx, testConfig(), integration.BearerToken(token))
+	requireCode(t, err, integration.RequestTimeout)
+	if !released {
+		t.Fatal("leaked slot")
+	}
+}

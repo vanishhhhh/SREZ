@@ -29,7 +29,7 @@ const (
 	maxDecoded       = 24 << 20
 	maxArrayElements = 50000
 	maxRequests      = 512
-	maxRetryAfter    = time.Hour
+	maxRetryAfter    = integration.MaxProviderCooldown
 )
 
 func newHTTPClient(transport http.RoundTripper) *http.Client {
@@ -177,6 +177,10 @@ func (a *Adapter) get(ctx context.Context, budget *requestBudget, token, path st
 	target := a.origin
 	target.Path = basePath + path
 	target.RawQuery = query.Encode()
+	// Start the response window before admission so delayed guards and DB
+	// commits cannot extend the HTTP call beyond the durable reservation.
+	ctx, cancel := context.WithTimeout(ctx, integration.ProviderRequestWindow)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return failure(integration.InvalidConfig)
@@ -188,6 +192,9 @@ func (a *Adapter) get(ctx context.Context, budget *requestBudget, token, path st
 	var cooldown time.Duration
 	if release != nil {
 		defer func() { release(cooldown) }()
+	}
+	if deadline, _ := ctx.Deadline(); !time.Now().Before(deadline) {
+		return failure(integration.RequestTimeout)
 	}
 	if err := ctx.Err(); err != nil {
 		return transportError(ctx, err, integration.ProviderUnavailable)

@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+// The durable reservation must cover both the request and its possible cooldown.
+const (
+	ProviderRequestWindow = 24 * time.Second
+	MaxProviderCooldown   = time.Hour
+)
+
 // RequestGate authorizes a single provider call after local throttling. Its
 // release function receives any account-wide cooldown advertised by the provider.
 // The account is empty until discovered through a validated provider response.

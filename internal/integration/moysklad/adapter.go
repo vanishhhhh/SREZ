@@ -154,8 +154,9 @@ func (a *Adapter) validate(cfg integration.ConnectionConfig, token string) error
 }
 
 func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integration.ConnectionConfig, token string) (integration.ConnectionIdentity, error) {
+	// ExpectedAccount constrains the response. A replacement bearer has
+	// not yet proved that it belongs to that account.
 	account := cfg.ExpectedAccount
-	budget.account = account
 	for _, id := range cfg.Stores {
 		var store struct {
 			ID        integration.ExternalID

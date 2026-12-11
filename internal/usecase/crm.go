@@ -119,7 +119,7 @@ func (s *CRM) Create(ctx context.Context, actor, brand int64, provider integrati
 	if err = s.within(ctx, brand, actor, func(tx CRMTx) error { return tx.TakeVerificationSlot(ctx) }); err != nil {
 		return
 	}
-	account, err := s.verify(s.withVerificationGate(ctx, actor, brand, provider, CRMConnection{}, nil), adapter, "", settings, credentials)
+	account, err := s.verify(s.withVerificationGate(ctx, actor, brand, provider, CRMConnection{}, false, nil), adapter, "", settings, credentials)
 	if err != nil {
 		return result, err
 	}
@@ -190,7 +190,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		credentials, err = s.keys.Open(before.credentialScope(), envelope)
 	}
 	if err == nil {
-		_, err = s.verify(s.withVerificationGate(ctx, actor, brand, before.Provider, before, nil), adapter, before.Account, settings, credentials)
+		_, err = s.verify(s.withVerificationGate(ctx, actor, brand, before.Provider, before, event != crmCredentialsReplaced, nil), adapter, before.Account, settings, credentials)
 	}
 	verifyErr := err
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
