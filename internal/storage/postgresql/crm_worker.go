@@ -3,7 +3,7 @@ package postgresql
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"log/slog"
 	"time"
 
 	"srez/internal/integration"
@@ -59,37 +59,62 @@ func crmDelayMillis(delay time.Duration) int64 {
 	return milliseconds
 }
 
-// A short database lease covers one HTTP request, including body decoding.
-// Its expiry exceeds the adapter's 12-second timeout and the DB guard deadline.
-// No database connection or transaction stays open while the provider responds.
-// The first request for an unknown account uses one shared slot per provider.
+// The unverified row is the admission lock for this provider. Only the short
+// transaction takes this lock. HTTP and waiting never hold a DB connection.
+func (q *CRMQueue) tryProviderSlot(ctx context.Context, provider integration.ProviderID, account integration.AccountID, holder string) (bool, error) {
+	tx, err := q.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO crm_provider_quota (provider,quota_key,next_at)
+        VALUES ($1,'unverified',clock_timestamp()) ON CONFLICT DO NOTHING`, provider); err != nil {
+		return false, err
+	}
+	var key string
+	if err = tx.GetContext(ctx, &key, `SELECT COALESCE(NULLIF($2,'')::uuid::text,quota_key)
+        FROM crm_provider_quota WHERE provider=$1 AND quota_key='unverified' FOR UPDATE`, provider, account); err != nil {
+		return false, err
+	}
+
+	// Use a fresh READ COMMITTED snapshot after acquiring the lock. A new
+	// bearer may belong to any account, including one currently cooling down.
+	var busy bool
+	if err = tx.GetContext(ctx, &busy, `SELECT EXISTS (SELECT 1 FROM crm_provider_quota
+        WHERE provider=$1 AND ($2='unverified' OR quota_key IN ('unverified',$2))
+        AND (next_at>clock_timestamp() OR hold_until>clock_timestamp()))`, provider, key); err != nil || busy {
+		return false, err
+	}
+
+	// Write the worst case BEFORE dispatch. A crash or lost UPDATE leaves
+	// the whole response window plus the longest supported pause in force.
+	reserve := integration.ProviderRequestWindow + integration.MaxProviderCooldown
+	if _, err = tx.ExecContext(ctx, `INSERT INTO crm_provider_quota (provider,quota_key,next_at,holder,hold_until)
+        VALUES ($1,$2,clock_timestamp(),$3,clock_timestamp()+$4*INTERVAL '1 millisecond')
+        ON CONFLICT (provider,quota_key) DO UPDATE SET holder=EXCLUDED.holder,hold_until=EXCLUDED.hold_until`,
+		provider, key, holder, crmDelayMillis(reserve)); err != nil {
+		return false, err
+	}
+	if err = tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (q *CRMQueue) AcquireProviderSlot(ctx context.Context, provider integration.ProviderID, account integration.AccountID, holder string) (func(time.Duration), error) {
 	for {
 		slotCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		var acquired bool
-		err := q.db.GetContext(slotCtx, &acquired, `INSERT INTO crm_provider_quota (provider,quota_key,next_at,holder,hold_until)
-            VALUES ($1,COALESCE(NULLIF($2,'')::uuid::text,'unverified'),clock_timestamp()+INTERVAL '300 milliseconds',$3,clock_timestamp()+INTERVAL '24 seconds')
-            ON CONFLICT (provider,quota_key) DO UPDATE SET
-                next_at=clock_timestamp()+INTERVAL '300 milliseconds',holder=EXCLUDED.holder,
-                hold_until=clock_timestamp()+INTERVAL '24 seconds'
-            WHERE crm_provider_quota.next_at<=clock_timestamp()
-                AND (crm_provider_quota.hold_until IS NULL OR crm_provider_quota.hold_until<=clock_timestamp())
-            RETURNING true`, provider, account, holder)
+		acquired, err := q.tryProviderSlot(slotCtx, provider, account, holder)
 		cancel()
-		switch {
-		case err == nil:
-			return func(cooldown time.Duration) {
-				releaseCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-				defer stop()
-				_, _ = q.db.ExecContext(releaseCtx, `UPDATE crm_provider_quota SET holder=NULL,hold_until=NULL,
-                    next_at=GREATEST(next_at,clock_timestamp()+$4*INTERVAL '1 millisecond')
-                    WHERE provider=$1 AND quota_key=COALESCE(NULLIF($2,'')::uuid::text,'unverified') AND holder=$3`, provider, account, holder,
-					crmDelayMillis(min(time.Hour, cooldown)))
-			}, nil
-		case !errors.Is(err, sql.ErrNoRows):
+		if err != nil {
 			return nil, err
 		}
-		timer := time.NewTimer(250 * time.Millisecond)
+		if acquired {
+			return func(cooldown time.Duration) {
+				q.releaseProviderSlot(context.WithoutCancel(ctx), provider, account, holder, cooldown)
+			}, nil
+		}
+		timer := time.NewTimer(100 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -97,4 +122,33 @@ func (q *CRMQueue) AcquireProviderSlot(ctx context.Context, provider integration
 		case <-timer.C:
 		}
 	}
+}
+
+func (q *CRMQueue) releaseProviderSlot(ctx context.Context, provider integration.ProviderID, account integration.AccountID, holder string, cooldown time.Duration) {
+	// At most nine calls of weight five per three seconds, including the
+	// transition from anonymous to identified requests. Pace from completion.
+	delay := crmDelayMillis(max(350*time.Millisecond, cooldown))
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 50 * time.Millisecond)
+		}
+		writeCtx, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
+		result, err := q.db.ExecContext(writeCtx, `UPDATE crm_provider_quota SET holder=NULL,hold_until=NULL,
+            next_at=GREATEST(next_at,clock_timestamp()+$4*INTERVAL '1 millisecond')
+            WHERE provider=$1 AND quota_key=COALESCE(NULLIF($2,'')::uuid::text,'unverified') AND holder=$3 AND hold_until>clock_timestamp()`,
+			provider, account, holder, delay)
+		cancel()
+		if err != nil {
+			continue
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			continue
+		}
+		if rows != 1 {
+			slog.Warn("CRM quota release did not match current holder")
+		}
+		return
+	}
+	slog.Error("CRM quota release could not be confirmed after three attempts")
 }

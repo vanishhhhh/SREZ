@@ -164,7 +164,7 @@ func TestPostgresCRMWorkerSnapshotAPI(t *testing.T) {
 }
 
 func TestPostgresCRMWorkerFencesProviderRequests(t *testing.T) {
-	for _, change := range []string{"revocation", "owner", "generation", "lease"} {
+	for _, change := range []string{"revocation", "disable", "owner", "generation", "lease"} {
 		t.Run(change, func(t *testing.T) {
 			var calls atomic.Int32
 			entered := make(chan struct{})
@@ -203,8 +203,8 @@ func TestPostgresCRMWorkerFencesProviderRequests(t *testing.T) {
 				t.Fatal("no worker request")
 			}
 			switch change {
-			case "revocation":
-				if _, err := f.crm.Disconnect(f.ctx, f.owners[0], c.BrandID, c.ID, true); err != nil {
+			case "revocation", "disable":
+				if _, err := f.crm.Disconnect(f.ctx, f.owners[0], c.BrandID, c.ID, change == "revocation"); err != nil {
 					t.Fatal(err)
 				}
 			case "owner":
@@ -398,15 +398,26 @@ func TestPostgresCRMWorkerQuotaAndRetry(t *testing.T) {
 	if err = try(c.Account, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("parallel same-account slot allowed: %v", err)
 	}
-	unknown, err := q.AcquireProviderSlot(f.ctx, "moysklad", "", "discovery")
+	if err = try("", 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("discovery bypassed account hold: %v", err)
+	}
+	hold(time.Second)
+	if err = try("", 350*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("discovery bypassed account pause: %v", err)
+	}
+	wait, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	unknown, err := q.AcquireProviderSlot(wait, "moysklad", "", "discovery")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = try("", 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("parallel provisional provider request allowed: %v", err)
 	}
-	unknown(0)
-	hold(time.Second)
+	if err = try(c.Account, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("account bypassed discovery hold: %v", err)
+	}
+	unknown(time.Second)
 	if err = try(c.Account, 350*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("cooldown ignored: %v", err)
 	}
@@ -417,5 +428,128 @@ func TestPostgresCRMWorkerQuotaAndRetry(t *testing.T) {
 	}
 	if _, found, err = other.Claim(f.ctx, "restarted"); err != nil || found {
 		t.Fatalf("retry was eligible too early: %v", err)
+	}
+}
+
+func TestPostgresCRMQuotaRecovery(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("persistent_failure_%t", fail), func(t *testing.T) {
+			db := testDB(t)
+			migrate(t, db)
+			// Sequence increments survive a transaction that rolls back.
+			exec(t, db, `CREATE SEQUENCE release_attempt;
+              CREATE FUNCTION fail_release() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN
+                IF nextval('release_attempt') <= TG_ARGV[0]::int THEN
+                    RAISE EXCEPTION 'synthetic release failure';
+                END IF;
+                RETURN NEW;
+              END $$`)
+			failures := 1
+			if fail {
+				failures = 3
+			}
+			exec(t, db, fmt.Sprintf(`CREATE TRIGGER release_fault BEFORE UPDATE ON crm_provider_quota
+                FOR EACH ROW WHEN (OLD.holder IS NOT NULL AND NEW.holder IS NULL)
+                EXECUTE FUNCTION fail_release('%d')`, failures))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			release, err := postgresql.NewCRMQueue(db).AcquireProviderSlot(ctx, "moysklad", crmAccountA, "old")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			release(45 * time.Second)
+			var attempts int
+			if err = db.Get(&attempts, "SELECT last_value FROM release_attempt"); err != nil || attempts != min(failures+1, 3) {
+				t.Fatalf("unexpected attempts %d: %v", attempts, err)
+			}
+			var safe bool
+			if fail {
+				// Simulate recovery after the 24s HTTP window but before Retry-After.
+				exec(t, db, `UPDATE crm_provider_quota SET hold_until=hold_until-interval '26 seconds' WHERE holder='old'`)
+				err = db.Get(&safe, `SELECT hold_until > clock_timestamp()+interval '59 minutes' FROM crm_provider_quota WHERE holder='old'`)
+			} else {
+				err = db.Get(&safe, `SELECT holder IS NULL AND hold_until IS NULL AND
+                  next_at-clock_timestamp() BETWEEN interval '43 seconds' AND interval '46 seconds'
+                  FROM crm_provider_quota WHERE quota_key=$1`, crmAccountA)
+			}
+			if err != nil || !safe {
+				t.Fatalf("missing or incorrect cooldown: %v", err)
+			}
+			replica, _ := auditConnection(t, db)
+			restarted := postgresql.NewCRMQueue(replica)
+			for _, key := range []integration.AccountID{"", crmAccountA} {
+				probe, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+				_, err = restarted.AcquireProviderSlot(probe, "moysklad", key, "early")
+				stop()
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("premature admission: %v", err)
+				}
+			}
+			// Advance only this isolated schema past both possible horizons.
+			exec(t, db, `UPDATE crm_provider_quota SET hold_until=hold_until-interval '2 hours',
+                next_at=next_at-interval '2 hours'`)
+			retry, stop := context.WithTimeout(t.Context(), time.Second)
+			defer stop()
+			current, err := restarted.AcquireProviderSlot(retry, "moysklad", crmAccountA, "new")
+			if err != nil {
+				t.Fatal(err)
+			}
+			release(0)
+			if err = db.Get(&safe, `SELECT holder='new' AND hold_until>clock_timestamp() FROM crm_provider_quota WHERE quota_key=$1`, crmAccountA); err != nil || !safe {
+				t.Fatal("stale release replaced current holder")
+			}
+			current(0)
+		})
+	}
+}
+
+func TestPostgresCRMReplacementRechecksAfterQuotaWait(t *testing.T) {
+	entered := make(chan struct{})
+	sent := make(chan struct{}, 1)
+	f := newCRMFixture(t, crmProvider{check: func(ctx context.Context, c integration.ConnectionConfig, secret integration.Credentials) (integration.ConnectionIdentity, error) {
+		if c.ExpectedAccount != "" {
+			close(entered)
+			release, err := integration.OpenRequestGate(ctx, "")
+			if err != nil {
+				return integration.ConnectionIdentity{}, err
+			}
+			defer release(0)
+			sent <- struct{}{}
+		}
+		return (crmProvider{}).CheckConnection(ctx, c, secret)
+	}})
+	c := f.create(t, 0)
+	f.reopenVerification(t, 0)
+	q := postgresql.NewCRMQueue(f.db)
+	f.crm.ConfigureSync(q, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	hold, err := q.AcquireProviderSlot(ctx, "moysklad", crmAccountB, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := f.crm.ReplaceCredentials(ctx, f.owners[0], c.BrandID, c.ID, integration.BearerToken(crmToken+"-replacement"))
+		result <- err
+	}()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("no verification")
+	}
+	select {
+	case <-sent:
+		t.Fatal("new bearer bypassed another account's hold")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err = f.crm.Disconnect(ctx, f.owners[0], c.BrandID, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	hold(0)
+	if err = <-result; !errors.Is(err, usecase.ErrConflict) || len(sent) != 0 {
+		t.Fatalf("stale replacement dispatched: %v", err)
 	}
 }

@@ -58,7 +58,7 @@ func (s *CRM) Discovery(ctx context.Context, actor, brand, connection int64, pro
 	guard := func(ctx context.Context) error {
 		return s.jobs.CheckDiscoverySlot(ctx, actor, brand, expires)
 	}
-	options, err := discovery.Discover(s.withVerificationGate(network, actor, brand, provider, saved, guard), credentials)
+	options, err := discovery.Discover(s.withVerificationGate(network, actor, brand, provider, saved, connection != 0, guard), credentials)
 	if err != nil {
 		return empty, err
 	}
@@ -71,11 +71,11 @@ func (s *CRM) Discovery(ctx context.Context, actor, brand, connection int64, pro
 	return options, nil
 }
 
-func (s *CRM) withVerificationGate(ctx context.Context, actor, brand int64, provider integration.ProviderID, saved CRMConnection, extra func(context.Context) error) context.Context {
+func (s *CRM) withVerificationGate(ctx context.Context, actor, brand int64, provider integration.ProviderID, saved CRMConnection, useSavedCredentials bool, extra func(context.Context) error) context.Context {
 	return integration.WithRequestGate(ctx, func(ctx context.Context, account integration.AccountID) (func(time.Duration), error) {
 		var release func(time.Duration)
 		if s.jobs != nil {
-			if saved.Account != "" {
+			if useSavedCredentials {
 				account = saved.Account
 			}
 			var err error
