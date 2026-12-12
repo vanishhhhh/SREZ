@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { defaultBrandPage } from '../src/lib/brand-page';
-import { chooseStudioPhoto } from './studio-fixtures';
+import { chooseStudioPhoto } from '../e2e/studio-fixtures';
 
-test.beforeEach(async ({ baseURL, page }) => {
-  test.skip(baseURL !== 'http://127.0.0.1:5196', 'Run node scripts/section.mjs on loopback');
+test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/studio/brands/1?tab=page');
   await expect(page.getByText('Локальный прототип', { exact: true })).toBeVisible();
@@ -131,3 +130,103 @@ for (const mixed of [false, true]) {
     await expect(page.frameLocator('iframe').locator('.local-section')).toHaveCount(0);
   });
 }
+
+test('blank fields without a photo show a hint', async ({ page }) => {
+  const section = await add(page);
+  await page.getByRole('button', { name: 'Убрать фото' }).click();
+  for (const name of ['Заголовок', 'Текст', 'Кнопка'])
+    await page.getByLabel(name, { exact: true }).fill('   ');
+  await expect(section).toHaveText(/Добавьте фото или текст/);
+});
+
+test('section product survives catalog pagination', async ({ page }) => {
+  const section = await add(page);
+  await page.getByLabel('Добавить элемент').selectOption('product');
+  const frame = page.frameLocator('iframe');
+  const next = frame.getByRole('button', { name: 'Далее' });
+  await next.scrollIntoViewIfNeeded();
+  const pos = (await next.boundingBox())!;
+  await page.mouse.click(pos.x + pos.width / 2, pos.y + pos.height / 2);
+  await expect(frame.locator('.brand-page-products .product-tile h3').first()).toHaveText(
+    'Парка «Лес»',
+  );
+  await expect(section.locator('.product-tile h3')).toHaveText('Плащ «Север»');
+});
+
+test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) => {
+  const section = await add(page);
+  const btn = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByLabel('Заголовок', { exact: true }).fill('В пути');
+  await page.getByLabel('Макет', { exact: true }).selectOption('50/50');
+  await btn('Свернуть свойства').click();
+  await page.locator('.local-handle').click();
+  await expect(page.getByLabel('Макет', { exact: true })).toBeVisible();
+  const order = () =>
+    page
+      .frameLocator('iframe')
+      .locator('[data-block-id]')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-block-id')));
+  for (const down of [true, false]) {
+    const grip = page.locator('.local-handle');
+    await expect(grip).toBeVisible();
+    const start = (await grip.boundingBox())!;
+    const frame = (await page.locator('iframe').boundingBox())!;
+    await page.mouse.move(start.x + 20, start.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + (down ? frame.height - 10 : 10), {
+      steps: 10,
+    });
+    await expect(page.locator('.local-line')).toBeVisible();
+    await page.mouse.up();
+    await expect
+      .poll(order)
+      .toEqual(down ? ['products', 'local:section'] : ['local:section', 'products']);
+    await expect(section.locator('h2')).toHaveText('В пути');
+    await expect(section).toHaveAttribute('data-layout', '50/50');
+  }
+  await btn('Ниже').press('Enter');
+  await expect.poll(order).toEqual(['products', 'local:section']);
+  await btn('Выше').press('Space');
+  await expect.poll(order).toEqual(['local:section', 'products']);
+});
+
+test('a tap away from the handle selects the section without moving it', async ({ page }) => {
+  const section = await add(page);
+  await page.locator('[data-editor-id="products"] .studio-outline__select').click();
+  await page.getByRole('button', { name: 'Свернуть свойства' }).click();
+  await section.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  const photo = (await section.locator('.local-picture').boundingBox())!;
+  await page.touchscreen.tap(photo.x + photo.width / 2, photo.y + photo.height / 2);
+  await expect(page.getByLabel('Макет', { exact: true })).toBeVisible();
+  await expect(page.locator('.local-line')).toHaveCount(0);
+});
+
+test('swiping the photo scrolls the phone preview', async ({ page, browserName }) => {
+  const section = await add(page);
+  await page.getByRole('button', { name: 'Телефон', exact: true }).click();
+  await expect(section.locator('.local-picture')).toHaveCSS('width', '390px');
+  const box = (await section.locator('.local-picture').boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height * 0.8;
+  const scroll = () => section.evaluate((el) => el.ownerDocument.scrollingElement!.scrollTop);
+  const start = await scroll();
+  if (browserName === 'chromium') {
+    const client = await page.context().newCDPSession(page);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++)
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: y - i * 22 }],
+      });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 150);
+  }
+  await expect.poll(scroll).toBeGreaterThan(start + 30);
+  await expect(page.locator('.local-line')).toHaveCount(0);
+  await expect(page.frameLocator('iframe').locator('[data-block-id]').first()).toHaveAttribute(
+    'data-block-id',
+    'local:section',
+  );
+});

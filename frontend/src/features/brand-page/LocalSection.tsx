@@ -45,6 +45,9 @@ export function SectionControls({
   brandID,
   library,
   products,
+  index,
+  count,
+  moveSection,
   remove,
 }: {
   value: Section;
@@ -52,6 +55,9 @@ export function SectionControls({
   brandID: number;
   library: number[];
   products: ProductCard[];
+  index: number;
+  count: number;
+  moveSection: (index: number) => void;
   remove: () => void;
 }) {
   const { parts, photo } = value;
@@ -82,6 +88,14 @@ export function SectionControls({
     <div className="studio-inspector local-controls">
       <style>{css}</style>
       <p>Локальный прототип · Только в предпросмотре. При обновлении страницы секция исчезнет.</p>
+      <div role="group" aria-label="Позиция секции" className="studio-segments">
+        <Button variant="outline" disabled={index === 0} onClick={() => moveSection(index - 1)}>
+          Выше
+        </Button>
+        <Button variant="outline" disabled={index === count} onClick={() => moveSection(index + 1)}>
+          Ниже
+        </Button>
+      </div>
       {setting('layout', 'Макет', ['50/50', '70/30', 'Во всю ширину'])}
       {value.layout === 'Во всю ширину' && photo && (
         <label>
@@ -238,7 +252,10 @@ export function SectionPreview({
   products: ProductCard[];
   selected: boolean;
 }) {
-  const { photo, parts, layout } = value;
+  const { photo, layout } = value;
+  const parts = value.parts.filter((part) =>
+    part.kind === 'product' ? products.some((p) => p.id === part.productID) : part.value.trim(),
+  );
   const wide = layout === 'Во всю ширину';
   return (
     <section

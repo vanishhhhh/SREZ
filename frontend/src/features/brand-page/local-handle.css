@@ -1,0 +1,37 @@
+.local-handle {
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #202520;
+  color: white;
+  padding: 0 12px;
+  height: 40px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  border: 1px solid white;
+  font-size: 12px;
+  font-weight: 650;
+}
+.local-handle[hidden] {
+  display: none;
+}
+.local-handle span {
+  font-size: 22px;
+}
+.local-handle:active {
+  cursor: grabbing;
+}
+.local-line {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #1861ed;
+  box-shadow: 0 0 0 1px white;
+  pointer-events: none;
+}
