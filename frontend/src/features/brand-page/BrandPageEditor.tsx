@@ -1,3 +1,4 @@
+import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
 import { LogoIdentitySettings } from './VisualCompositionSettings';
 import { spacingTokens } from '../../lib/brand-global-style';
 import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
@@ -183,6 +184,12 @@ function BrandPageForm({
   useEffect(() => () => pendingWrite.current?.abort(), []);
   const [saved, setSaved] = useState(initial);
   const [config, setConfig] = useState(recovered?.config ?? initial.draft);
+  // Never add the experiment to config (including dirty checks and session recovery).
+  const [section, setSection] = useState<ReturnType<typeof starter>>();
+  const editingSection = sectionMode && section && highlight === sectionID;
+  const sectionIndex = section
+    ? config.blocks.findIndex((item) => item.id === section.after) + 1
+    : 0;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
     editVersion.current += 1;
@@ -239,6 +246,9 @@ function BrandPageForm({
     setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page));
+  const choices = sectionMode
+    ? (products.data?.items.filter((p) => p.brand_id === brand.id) ?? [])
+    : [];
   const action = useAction();
   const toast = useToast();
   const fingerprint = pageFingerprint(config);
@@ -591,6 +601,7 @@ function BrandPageForm({
           </div>
         </div>
         <div className="studio-workspace__status" aria-live="polite">
+          {sectionMode && <strong>Локальный прототип</strong>}
           <span>{brand.status === 'active' ? 'Бренд опубликован' : 'Бренд скрыт'}</span>
           <span>
             {saved.published
@@ -796,7 +807,7 @@ function BrandPageForm({
             variant="outline"
             ref={libraryButton}
             disabled={config.blocks.length >= 20 || uploads > 0}
-            onClick={() => setInsertAt(selectedBlock.id)}
+            onClick={() => setInsertAt(sectionMode && !section ? 'start' : selectedBlock.id)}
           >
             Добавить блок
           </Button>
@@ -815,6 +826,16 @@ function BrandPageForm({
               Отменить последнее действие
             </Button>
           )}
+          {sectionMode && section && (
+            <Button
+              variant="outline"
+              aria-pressed={!!editingSection}
+              id={'studio-select-' + sectionID}
+              onClick={() => selectBlock(sectionID)}
+            >
+              Своя секция · {sectionIndex === 0 ? 'в начале' : 'после блока ' + sectionIndex}
+            </Button>
+          )}
           <ol className="brand-builder__blocks studio-outline">
             {config.blocks.map((item, index) => {
               const label = `блок ${index + 1}, ${brandPageBlocks[item.type].label}${item.content.title ? ', ' + item.content.title : ''}`;
@@ -823,7 +844,7 @@ function BrandPageForm({
                   key={item.id}
                   data-editor-id={item.id}
                   data-editor-block={item.type}
-                  data-active={item.id === selectedBlock.id}
+                  data-active={!editingSection && item.id === selectedBlock.id}
                   data-drop={dropTarget === item.id}
                   onDragOver={(event) => {
                     if (dragging) {
@@ -865,7 +886,9 @@ function BrandPageForm({
                       type="button"
                       className="studio-outline__select"
                       aria-label={`Настроить ${label}`}
-                      aria-current={item.id === selectedBlock.id ? 'true' : undefined}
+                      aria-current={
+                        !editingSection && item.id === selectedBlock.id ? 'true' : undefined
+                      }
                       onClick={() => selectBlock(item.id)}
                     >
                       <BlockDiagram type={item.type} />
@@ -1028,7 +1051,7 @@ function BrandPageForm({
             device={device}
             fullscreen={fullscreen}
             focus={jump}
-            selectedID={selectedBlock?.id}
+            selectedID={editingSection ? sectionID : selectedBlock.id}
             crop={
               activeCrop
                 ? {
@@ -1055,7 +1078,23 @@ function BrandPageForm({
                 products={products}
                 onPage={setPage}
                 preview={device}
-                selectedID={fullscreen ? undefined : selectedBlock?.id}
+                selectedID={fullscreen || editingSection ? undefined : selectedBlock.id}
+                previewSlot={
+                  sectionMode && section
+                    ? {
+                        index: sectionIndex,
+                        node: (
+                          <SectionPreview
+                            key={sectionID}
+                            brandID={brand.id}
+                            value={section}
+                            products={choices}
+                            selected={!!editingSection && !fullscreen}
+                          />
+                        ),
+                      }
+                    : undefined
+                }
               />
             </main>
             {identity && <SiteFooter storefront config={config} />}
@@ -1092,7 +1131,7 @@ function BrandPageForm({
           </div>
           <div className="studio-pane__heading">
             <h3 ref={inspectorTitle} tabIndex={-1}>
-              {stylePanel ? 'Стиль страницы' : definition.label}
+              {stylePanel ? 'Стиль страницы' : editingSection ? 'Своя секция' : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1165,6 +1204,18 @@ function BrandPageForm({
                 )}
               </div>
             </div>
+          ) : editingSection && section ? (
+            <SectionControls
+              value={section}
+              change={setSection}
+              library={library}
+              brandID={brand.id}
+              products={choices}
+              remove={() => {
+                setSection(undefined);
+                selectBlock(block.id);
+              }}
+            />
           ) : (
             <StudioCropContext.Provider value={startCrop}>
               <div className="studio-inspector" key={block.id}>
@@ -1282,6 +1333,16 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
+          addSection={
+            sectionMode && !section
+              ? () => {
+                  setSection(starter(insertAt, library[0]));
+                  setInsertAt(undefined);
+                  selectBlock(sectionID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
           types={addable}
           positions={config.blocks.map((item) => ({
             id: item.id,

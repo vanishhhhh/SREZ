@@ -1,0 +1,192 @@
+.local-controls > p {
+  font-size: 12px;
+  line-height: 1.55;
+  background: #e9ecdf;
+  padding: 12px;
+  margin: 0 0 14px;
+}
+.local-controls summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 12px 0;
+}
+.local-controls details,
+.local-part,
+.local-photo-picker {
+  border-top: 1px solid #d6d3cb;
+  padding-block: 8px;
+}
+.local-photo-picker,
+.local-part > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.local-photo-picker .button {
+  padding: 8px;
+  min-height: 38px;
+}
+.local-part strong {
+  margin-right: auto;
+  font-size: 13px;
+}
+.local-part button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d6d3cb;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+}
+.local-part button:disabled {
+  opacity: 0.35;
+}
+.local-part button:enabled:hover {
+  background: #e9ecdf;
+}
+.local-section {
+  --paper: #eeeae1;
+  --ink: #22221f;
+  --pad: clamp(26px, 3.5vw, 70px);
+  --photo: 7fr;
+  --copy: 3fr;
+  display: grid;
+  grid-template-columns: minmax(0, var(--photo)) minmax(0, var(--copy));
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  isolation: isolate;
+}
+.local-section[data-surface='Белый'] {
+  --paper: white;
+}
+.local-section[data-surface='Графит'] {
+  --ink: white;
+  --paper: #252621;
+}
+.local-section[data-space='Компактные'] {
+  --pad: 22px;
+}
+.local-section[data-space='Большие'] {
+  --pad: 6vw;
+}
+.local-section[data-layout='50/50'] {
+  --photo: 1fr;
+  --copy: 1fr;
+}
+.local-section[data-right='true'] {
+  grid-template-columns: minmax(0, var(--copy)) minmax(0, var(--photo));
+}
+.local-section[data-right='true'] .local-picture {
+  order: 1;
+}
+.local-section .local-picture {
+  position: relative;
+  min-height: clamp(420px, 43vw, 760px);
+  height: auto;
+}
+.local-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.local-section[data-layout='wide'],
+.local-section:not(:has(.local-picture)),
+.local-section:not(:has(.local-copy)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.local-section[data-layout='wide'] .local-picture {
+  order: 0;
+}
+.local-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 20px;
+  padding: var(--pad);
+  min-width: 0;
+}
+.local-section[data-align='По центру'] .local-copy {
+  align-items: center;
+  text-align: center;
+}
+.local-section[data-align='Справа'] .local-copy {
+  align-items: flex-end;
+  text-align: right;
+}
+.local-copy h2,
+.local-copy p {
+  margin: 0;
+  color: inherit;
+  white-space: pre-line;
+}
+.local-copy h2 {
+  font-size: clamp(36px, 4.2vw, 80px);
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.local-copy p {
+  font-size: clamp(16px, 1.24vw, 21px);
+  line-height: 1.55;
+  max-width: 44ch;
+}
+.local-copy > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 14px 24px;
+  font-weight: 700;
+  font-size: 14px;
+  max-width: 100%;
+}
+.local-product {
+  background: #faf9f6;
+  color: #191919;
+  padding: 12px;
+  width: min(100%, 245px);
+  text-align: left;
+}
+@media (min-width: 761px) {
+  .local-section[data-overlay='true'] > *:not(style) {
+    grid-area: 1 / 1;
+  }
+  .local-section[data-overlay='true'] .local-copy {
+    position: relative;
+    align-self: end;
+    justify-content: flex-end;
+    color: white;
+    --ink: white;
+    --paper: #191919;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.64) 156px, rgba(0, 0, 0, 0.8));
+    padding-top: max(160px, 14vw);
+  }
+}
+@media (max-width: 760px) {
+  .local-section.local-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .local-section .local-picture.local-picture {
+    order: 0;
+    min-height: 0;
+    aspect-ratio: 6/5;
+    width: 100%;
+  }
+  .local-section[data-first='true'] .local-picture.local-picture {
+    order: 2;
+  }
+  .local-section[data-space='Большие'] {
+    --pad: 42px;
+  }
+  .local-copy {
+    gap: 16px;
+  }
+}
