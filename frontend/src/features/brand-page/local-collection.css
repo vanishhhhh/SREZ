@@ -1,0 +1,68 @@
+.local-collection {
+  padding-block: clamp(28px, 5vw, 76px);
+  overflow-wrap: anywhere;
+}
+.local-collection h2 {
+  font-size: clamp(30px, 3.7vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  margin: 0 0 28px;
+}
+.local-collection > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 2vw, 32px);
+}
+@media (max-width: 700px) {
+  .local-collection > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+.local-curation > p {
+  background: #e9ecdf;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 12px;
+  margin: 0 0 14px;
+}
+.local-curation > strong {
+  display: block;
+  margin: 18px 0 10px;
+  font-size: 14px;
+}
+.local-pick {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  border-top: 1px solid #d6d3cb;
+  padding: 12px 0;
+}
+.local-pick .media {
+  width: 56px;
+  height: 72px;
+  grid-row: span 2;
+}
+.local-pick .field {
+  margin: 0;
+  min-width: 0;
+}
+.local-pick > div:last-child {
+  display: flex;
+  gap: 6px;
+}
+.local-pick button {
+  background: transparent;
+  border: 1px solid #d6d3cb;
+  min-width: 36px;
+  height: 36px;
+  padding-inline: 8px;
+  cursor: pointer;
+}
+.local-pick button:disabled {
+  opacity: 0.35;
+}
+.local-pick button:enabled:hover {
+  background: #e9ecdf;
+}

@@ -116,6 +116,7 @@ for (const mixed of [false, true]) {
     if (mixed) {
       await add(page);
       await page.getByLabel('Заголовок', { exact: true }).fill('Секретный черновик');
+      await collection(page);
       await page.locator('[data-editor-id="products"] .studio-outline__select').click();
     }
     await page.getByLabel('Отступы секции').selectOption('compact');
@@ -229,4 +230,70 @@ test('swiping the photo scrolls the phone preview', async ({ page, browserName }
     'data-block-id',
     'local:section',
   );
+});
+
+async function collection(page: Page) {
+  await page.getByRole('button', { name: 'Добавить блок' }).click();
+  await page.getByRole('button', { name: 'Добавить: Подборка товаров' }).click();
+  await page.getByLabel('Заголовок подборки').fill('Для долгих прогулок');
+  for (const id of ['1', '2', '3'])
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption(id);
+  return page.frameLocator('iframe').locator('.local-collection');
+}
+
+test('collection keeps order, replacements and three brand cards across pages', async ({
+  page,
+}) => {
+  await add(page);
+  const picks = await collection(page);
+  const names = picks.locator('.product-tile h3');
+  await expect(picks.locator('h2')).toHaveText('Для долгих прогулок');
+  await expect(names).toHaveText(['Плащ «Север»', 'Пальто «Берег»', 'Парка «Лес»']);
+  await page.getByRole('button', { name: 'Товар 3 выше' }).press('Enter');
+  await expect(names).toHaveText(['Плащ «Север»', 'Парка «Лес»', 'Пальто «Берег»']);
+  await page.getByLabel('Товар 1', { exact: true }).selectOption('4');
+  await page.getByRole('button', { name: 'Убрать товар 3' }).click();
+  await expect(names).toHaveText(['Куртка «Линия»', 'Парка «Лес»']);
+  await page.getByLabel('Добавить товар', { exact: true }).selectOption('1');
+  const frame = page.frameLocator('iframe');
+  const next = frame.getByRole('button', { name: 'Далее' });
+  await next.scrollIntoViewIfNeeded();
+  const box = (await next.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(frame.locator('.brand-page-products .product-tile h3').first()).toHaveText(
+    'Парка «Лес»',
+  );
+  await expect(names).toHaveText(['Куртка «Линия»', 'Парка «Лес»', 'Плащ «Север»']);
+  await expect(frame.locator('.local-section h2')).toHaveText('Полевые заметки');
+  for (const width of [1440, 390]) {
+    if (width === 390) await page.getByRole('button', { name: 'Телефон', exact: true }).click();
+    await expect
+      .poll(() => picks.evaluate((el) => el.ownerDocument.documentElement.scrollWidth))
+      .toBe(width);
+    const rows = await picks
+      .locator('.product-tile')
+      .evaluateAll((items) => new Set(items.map((item) => item.getBoundingClientRect().top)).size);
+    expect(rows).toBe(width === 390 ? 3 : 1);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByLabel('Заголовок подборки')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('collection excludes other brands and hidden products', async ({ page }) => {
+  await page.route('**/api/products?**', async (route) => {
+    const response = await route.fetch();
+    const items = await response.json();
+    items[0].brand_id = 99;
+    items[1].status = 'hidden';
+    await route.fulfill({ response, json: items });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Добавить блок' }).click();
+  await page.getByRole('button', { name: 'Добавить: Подборка товаров' }).click();
+  await expect(page.getByLabel('Добавить товар', { exact: true }).locator('option')).toHaveText([
+    'Выберите вещь',
+    'Парка «Лес»',
+    'Куртка «Линия»',
+  ]);
 });
