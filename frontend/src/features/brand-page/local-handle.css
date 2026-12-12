@@ -1,4 +1,11 @@
+.local-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
 .local-handle {
+  pointer-events: auto;
   position: absolute;
   z-index: 3;
   left: 8px;

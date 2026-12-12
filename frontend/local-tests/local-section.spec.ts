@@ -160,7 +160,7 @@ test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) =
   await page.getByLabel('Заголовок', { exact: true }).fill('В пути');
   await page.getByLabel('Макет', { exact: true }).selectOption('50/50');
   await btn('Свернуть свойства').click();
-  await page.locator('.local-handle').click();
+  await page.locator('[data-handle-id="local:section"]').click();
   await expect(page.getByLabel('Макет', { exact: true })).toBeVisible();
   const order = () =>
     page
@@ -168,7 +168,7 @@ test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) =
       .locator('[data-block-id]')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-block-id')));
   for (const down of [true, false]) {
-    const grip = page.locator('.local-handle');
+    const grip = page.locator('[data-handle-id="local:section"]');
     await expect(grip).toBeVisible();
     const start = (await grip.boundingBox())!;
     const frame = (await page.locator('iframe').boundingBox())!;
