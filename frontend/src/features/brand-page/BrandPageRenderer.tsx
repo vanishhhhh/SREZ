@@ -23,14 +23,14 @@ import './brand-page.css';
 import './editorial.css';
 import './composition.css';
 
-export function useBrandPageProducts(brandID: number, page: string) {
+export function useBrandPageProducts(brandID: number, page: string, limit = '12') {
   return useLoad(
     (signal) =>
       api.products(
-        new URLSearchParams({ brand_id: String(brandID), limit: '12', sort: 'newest', page }),
+        new URLSearchParams({ brand_id: String(brandID), limit, sort: 'newest', page }),
         signal,
       ),
-    [brandID, page],
+    [brandID, page, limit],
   );
 }
 
@@ -40,6 +40,7 @@ export function BrandPageRenderer({
   products,
   onPage,
   preview,
+  previewSlots,
   selectedID,
 }: {
   brand: Brand;
@@ -47,8 +48,14 @@ export function BrandPageRenderer({
   products: ReturnType<typeof useBrandPageProducts>;
   onPage: (page: number) => void;
   preview?: 'desktop' | 'mobile';
+  previewSlots?: { index: number; node: ReactNode }[];
   selectedID?: string;
 }) {
+  const sections: (BrandPageBlock | { node: ReactNode })[] =
+    preview && previewSlots ? [...config.blocks] : config.blocks;
+  if (preview && previewSlots) {
+    for (const slot of previewSlots) sections.splice(slot.index, 0, slot);
+  }
   const palette = brandPalette(config.appearance);
   const style = {
     '--brand-background': `rgb(${palette.background.join(' ')})`,
@@ -84,7 +91,10 @@ export function BrandPageRenderer({
           </div>
         </div>
       )}
-      {config.blocks.map((block, index) => {
+      {sections.map((block, position) => {
+        if (!('type' in block)) return block.node;
+        // Alternating layouts count only saved block positions.
+        const index = preview && previewSlots ? config.blocks.indexOf(block) : position;
         const tokens = resolveBlockStyle(config, block);
         const attributes = {
           ...compositionAttributes(block, preview ? selectedID : undefined, tokens),

@@ -6,6 +6,7 @@ import { StudioDialog } from './StudioDialog';
 const pageSize = 12;
 
 export function StudioMediaPicker({
+  libraryOnly,
   brandID,
   library,
   current,
@@ -20,12 +21,17 @@ export function StudioMediaPicker({
   library: number[];
   current?: number;
   label: string;
-  uploadLabel: string;
   disabled: boolean;
-  onStart: () => (() => void) | null;
-  onUpload: (id: number) => void;
   choose: (id: number) => void;
-}) {
+} & (
+  | { libraryOnly: true; uploadLabel?: never; onStart?: never; onUpload?: never }
+  | {
+      libraryOnly?: false;
+      uploadLabel: string;
+      onStart: () => (() => void) | null;
+      onUpload: (id: number) => void;
+    }
+)) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [page, setPage] = useState(0);
@@ -109,25 +115,27 @@ export function StudioMediaPicker({
               Редакционных фотографий пока нет. Загрузите первую для этой витрины.
             </p>
           )}
-          <UploadField
-            label={uploadLabel}
-            target={{ brand_id: brandID, purpose: 'brand_editorial_image' }}
-            disabled={disabled}
-            onStart={() => {
-              const release = onStart();
-              if (!release) return null;
-              setUploading(true);
-              return () => {
-                release();
-                setUploading(false);
-              };
-            }}
-            onComplete={(id) => {
-              onUpload(id);
-              setSelected(id);
-              setPage(0);
-            }}
-          />
+          {!libraryOnly && (
+            <UploadField
+              label={uploadLabel}
+              target={{ brand_id: brandID, purpose: 'brand_editorial_image' }}
+              disabled={disabled}
+              onStart={() => {
+                const release = onStart();
+                if (!release) return null;
+                setUploading(true);
+                return () => {
+                  release();
+                  setUploading(false);
+                };
+              }}
+              onComplete={(id) => {
+                onUpload(id);
+                setSelected(id);
+                setPage(0);
+              }}
+            />
+          )}
           <div className="studio-media-apply">
             <Button variant="outline" onClick={close}>
               Отмена
