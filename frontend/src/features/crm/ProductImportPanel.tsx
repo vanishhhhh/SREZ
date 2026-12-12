@@ -236,11 +236,13 @@ export function ProductImportPanel({
   worker,
   initialSession,
   file,
+  onPreviewStart,
 }: {
   brand: number;
   client: ImportClient;
   worker: boolean;
   initialSession?: ImportSession;
+  onPreviewStart?: () => void;
   file?: {
     batchCount: number;
     fields: Readonly<Record<string, string>>;
@@ -290,6 +292,7 @@ export function ProductImportPanel({
 
   function open(cursors: string[]) {
     void action.run(async () => {
+      onPreviewStart?.();
       const loaded = await client.preview(cursors.at(-1) ?? '');
       setSession(loaded);
       setPage(cursors);

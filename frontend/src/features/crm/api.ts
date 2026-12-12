@@ -56,6 +56,8 @@ export type CRMItem = {
 export type CRMStock = {
   offer_id: string;
   store_id: string;
+  store_name?: string;
+  quantity_kind: 'free_stock';
   quantity: string | null;
   state: string;
 };
@@ -106,6 +108,12 @@ const connections = '/connections';
 const path = (id: number) => `${connections}/${id}`;
 const beforeQuery = (before: number) => (before > 0 ? `?before=${before}` : '');
 
+function checkedOptions(options: CRMOptions) {
+  if (!options?.stores?.length || !options.price_types?.length || !options.rub_currency_ids?.length)
+    throw new Error('МойСклад вернул неполные настройки. Повторите проверку.');
+  return options;
+}
+
 export const crmAPI = {
   connections: (brand: number, signal: AbortSignal) =>
     request<{ connections: CRMConnection[]; worker_enabled: boolean }>(brand, connections, {
@@ -117,8 +125,9 @@ export const crmAPI = {
     request<CRMOptions>(brand, '/discovery', {
       method: 'POST',
       body: { provider: 'moysklad', token },
-    }),
-  options: (brand: number, id: number) => request<CRMOptions>(brand, `${path(id)}/options`),
+    }).then(checkedOptions),
+  options: (brand: number, id: number) =>
+    request<CRMOptions>(brand, `${path(id)}/options`).then(checkedOptions),
   create: (brand: number, token: string, settings: CRMSettings) =>
     request<CRMConnection>(brand, connections, {
       method: 'POST',
