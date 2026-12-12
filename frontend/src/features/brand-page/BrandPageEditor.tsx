@@ -1,3 +1,5 @@
+import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
+import type { Collection } from './LocalCollection';
 import { LocalHandle } from './LocalHandle';
 import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
 import { LogoIdentitySettings } from './VisualCompositionSettings';
@@ -188,9 +190,9 @@ function BrandPageForm({
   // Never add the experiment to config (including dirty checks and session recovery).
   const [section, setSection] = useState<ReturnType<typeof starter>>();
   const editingSection = sectionMode && section && highlight === sectionID;
-  const sectionIndex = section
-    ? config.blocks.findIndex((item) => item.id === section.after) + 1
-    : 0;
+  const [collection, setCollection] = useState<Collection>();
+  const editingCollection = sectionMode && collection && highlight === collectionID;
+  const editingLocal = editingSection || editingCollection;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
     editVersion.current += 1;
@@ -260,7 +262,40 @@ function BrandPageForm({
     [brand.id],
   );
   const choices = catalog.data ?? [];
-  const ids = useMemo(() => config.blocks.map((b) => b.id), [config.blocks]);
+  const collectionAfter = collection?.after;
+  const ids = useMemo(() => {
+    const result = config.blocks.map((b) => b.id);
+    if (collectionAfter) result.splice(result.indexOf(collectionAfter) + 1, 0, collectionID);
+    return result;
+  }, [config.blocks, collectionAfter]);
+  const sectionIndex = section ? ids.indexOf(section.after) + 1 : 0;
+  const slots = [];
+  if (sectionMode && collection)
+    slots.push({
+      index: ids.indexOf(collectionID),
+      node: (
+        <CollectionPreview
+          key={collectionID}
+          value={collection}
+          products={choices}
+          selected={!!editingCollection && !fullscreen}
+        />
+      ),
+    });
+  if (sectionMode && section)
+    slots.push({
+      index: sectionIndex,
+      node: (
+        <SectionPreview
+          key={sectionID}
+          brandID={brand.id}
+          value={section}
+          products={choices}
+          selected={!!editingSection && !fullscreen}
+        />
+      ),
+    });
+
   function moveSection(index: number) {
     if (!section || index < 0 || index > ids.length) return;
     setSection({ ...section, after: ids[index - 1] ?? 'start' });
@@ -853,6 +888,16 @@ function BrandPageForm({
               Своя секция · {sectionIndex === 0 ? 'в начале' : 'после блока ' + sectionIndex}
             </Button>
           )}
+          {sectionMode && collection && (
+            <Button
+              variant="outline"
+              aria-pressed={!!editingCollection}
+              id={'studio-select-' + collectionID}
+              onClick={() => selectBlock(collectionID)}
+            >
+              Подборка товаров · {collection.ids.length}/3
+            </Button>
+          )}
           <ol className="brand-builder__blocks studio-outline">
             {config.blocks.map((item, index) => {
               const label = `блок ${index + 1}, ${brandPageBlocks[item.type].label}${item.content.title ? ', ' + item.content.title : ''}`;
@@ -861,7 +906,7 @@ function BrandPageForm({
                   key={item.id}
                   data-editor-id={item.id}
                   data-editor-block={item.type}
-                  data-active={!editingSection && item.id === selectedBlock.id}
+                  data-active={!editingLocal && item.id === selectedBlock.id}
                   data-drop={dropTarget === item.id}
                   onDragOver={(event) => {
                     if (dragging) {
@@ -904,7 +949,7 @@ function BrandPageForm({
                       className="studio-outline__select"
                       aria-label={`Настроить ${label}`}
                       aria-current={
-                        !editingSection && item.id === selectedBlock.id ? 'true' : undefined
+                        !editingLocal && item.id === selectedBlock.id ? 'true' : undefined
                       }
                       onClick={() => selectBlock(item.id)}
                     >
@@ -1083,7 +1128,7 @@ function BrandPageForm({
             device={device}
             fullscreen={fullscreen}
             focus={jump}
-            selectedID={editingSection ? sectionID : selectedBlock.id}
+            selectedID={editingLocal ? highlight : selectedBlock.id}
             crop={
               activeCrop
                 ? {
@@ -1110,23 +1155,8 @@ function BrandPageForm({
                 products={products}
                 onPage={setPage}
                 preview={device}
-                selectedID={fullscreen || editingSection ? undefined : selectedBlock.id}
-                previewSlot={
-                  sectionMode && section
-                    ? {
-                        index: sectionIndex,
-                        node: (
-                          <SectionPreview
-                            key={sectionID}
-                            brandID={brand.id}
-                            value={section}
-                            products={choices}
-                            selected={!!editingSection && !fullscreen}
-                          />
-                        ),
-                      }
-                    : undefined
-                }
+                selectedID={fullscreen || editingLocal ? undefined : selectedBlock.id}
+                previewSlots={sectionMode ? slots : undefined}
               />
             </main>
             {identity && <SiteFooter storefront config={config} />}
@@ -1163,7 +1193,13 @@ function BrandPageForm({
           </div>
           <div className="studio-pane__heading">
             <h3 ref={inspectorTitle} tabIndex={-1}>
-              {stylePanel ? 'Стиль страницы' : editingSection ? 'Своя секция' : definition.label}
+              {stylePanel
+                ? 'Стиль страницы'
+                : editingCollection
+                  ? 'Подборка товаров'
+                  : editingSection
+                    ? 'Своя секция'
+                    : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1236,6 +1272,18 @@ function BrandPageForm({
                 )}
               </div>
             </div>
+          ) : editingCollection && collection ? (
+            <CollectionControls
+              value={collection}
+              products={choices}
+              change={setCollection}
+              remove={() => {
+                if (section?.after === collectionID)
+                  setSection({ ...section, after: collection.after });
+                setCollection(undefined);
+                selectBlock(block.id);
+              }}
+            />
           ) : editingSection && section ? (
             <SectionControls
               index={sectionIndex}
@@ -1368,6 +1416,16 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
+          addCollection={
+            sectionMode && !collection
+              ? () => {
+                  setCollection({ after: insertAt, heading: 'Подборка товаров', ids: [] });
+                  setInsertAt(undefined);
+                  selectBlock(collectionID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
           addSection={
             sectionMode && !section
               ? () => {

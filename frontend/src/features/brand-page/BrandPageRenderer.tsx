@@ -40,7 +40,7 @@ export function BrandPageRenderer({
   products,
   onPage,
   preview,
-  previewSlot,
+  previewSlots,
   selectedID,
 }: {
   brand: Brand;
@@ -48,13 +48,14 @@ export function BrandPageRenderer({
   products: ReturnType<typeof useBrandPageProducts>;
   onPage: (page: number) => void;
   preview?: 'desktop' | 'mobile';
-  previewSlot?: { index: number; node: ReactNode };
+  previewSlots?: { index: number; node: ReactNode }[];
   selectedID?: string;
 }) {
-  const slot = preview && previewSlot;
-  const sections = slot
-    ? [...config.blocks.slice(0, slot.index), null, ...config.blocks.slice(slot.index)]
-    : config.blocks;
+  const sections: (BrandPageBlock | { node: ReactNode })[] =
+    preview && previewSlots ? [...config.blocks] : config.blocks;
+  if (preview && previewSlots) {
+    for (const slot of previewSlots) sections.splice(slot.index, 0, slot);
+  }
   const palette = brandPalette(config.appearance);
   const style = {
     '--brand-background': `rgb(${palette.background.join(' ')})`,
@@ -91,9 +92,9 @@ export function BrandPageRenderer({
         </div>
       )}
       {sections.map((block, position) => {
-        if (!block) return slot?.node;
+        if (!('type' in block)) return block.node;
         // Alternating layouts count only saved block positions.
-        const index = slot && position > slot.index ? position - 1 : position;
+        const index = preview && previewSlots ? config.blocks.indexOf(block) : position;
         const tokens = resolveBlockStyle(config, block);
         const attributes = {
           ...compositionAttributes(block, preview ? selectedID : undefined, tokens),

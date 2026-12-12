@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFile } from 'node:fs/promises';
 
-const photos = ['fashion-cover', 'guest-cover', 'home-landscape', 'guest-catalog'];
+const photos = ['fashion-cover', 'guest-cover', 'home-landscape', 'guest-catalog', 'guest-brands'];
 const date = '2026-11-24T00:00:00Z';
 const server = await createServer({
   configFile: false,
@@ -62,7 +62,7 @@ const server = await createServer({
               created_at: date,
               updated_at: date,
               colors: [],
-              preview_image_url: '/media/assets/' + (i + 1) + '/content',
+              preview_image_url: '/media/assets/' + (i === 2 ? 5 : i + 1) + '/content',
               is_available: true,
               available_colors: ['Графит'],
               available_sizes: ['S', 'M', 'L'],

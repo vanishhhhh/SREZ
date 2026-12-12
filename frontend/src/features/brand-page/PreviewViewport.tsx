@@ -399,6 +399,7 @@ export function PreviewViewport({
               }}
               onClickCapture={(event) => {
                 const element = event.target as Element;
+                if (onCatalogStep && element.closest?.('.pagination button')) return;
                 const section = element.closest?.<HTMLElement>('[data-block-id]');
                 if (!crop && section?.dataset.blockId) onSelect?.(section.dataset.blockId);
                 if (element.closest?.('a')) {
