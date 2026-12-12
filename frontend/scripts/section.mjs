@@ -15,7 +15,7 @@ const server = await createServer({
       name: 'local-studio-example',
       configureServer(vite) {
         vite.middlewares.use(async (req, res, next) => {
-          const { pathname } = new URL(req.url, 'http://127.0.0.1');
+          const { pathname, searchParams } = new URL(req.url, 'http://127.0.0.1');
           if (!/^\/(api|media)\//.test(pathname)) return next();
           res.setHeader('Cache-Control', 'no-store');
           const media = pathname.match(/^\/(?:api\/)?media\/assets\/(\d+)\/content$/);
@@ -47,25 +47,29 @@ const server = await createServer({
             created_at: date,
             updated_at: date,
           };
-          const products = ['Плащ «Север»', 'Пальто «Берег»'].map((name, i) => ({
-            id: i + 1,
-            name,
-            brand_id: 1,
-            brand_name: brand.name,
-            brand_slug: brand.slug,
-            description: 'Свободный крой',
-            category: 'outerwear',
-            materials: ['Хлопок'],
-            price_kopecks: 1890000 + i * 200000,
-            status: 'published',
-            created_at: date,
-            updated_at: date,
-            colors: [],
-            preview_image_url: '/media/assets/' + (i + 1) + '/content',
-            is_available: true,
-            available_colors: ['Графит'],
-            available_sizes: ['S', 'M', 'L'],
-          }));
+          const products = ['Плащ «Север»', 'Пальто «Берег»', 'Парка «Лес»', 'Куртка «Линия»'].map(
+            (name, i) => ({
+              id: i + 1,
+              name,
+              brand_id: 1,
+              brand_name: brand.name,
+              brand_slug: brand.slug,
+              description: 'Свободный крой',
+              category: 'outerwear',
+              materials: ['Хлопок'],
+              price_kopecks: 1890000 + i * 200000,
+              status: 'published',
+              created_at: date,
+              updated_at: date,
+              colors: [],
+              preview_image_url: '/media/assets/' + (i + 1) + '/content',
+              is_available: true,
+              available_colors: ['Графит'],
+              available_sizes: ['S', 'M', 'L'],
+            }),
+          );
+          const limit = Number(searchParams.get('limit')) || 12;
+          const currentPage = Number(searchParams.get('page')) || 1;
           const routes = {
             '/api/auth/csrf': { csrf_token: 'local' },
             '/api/auth/refresh': { access_token: 'local', csrf_token: 'local' },
@@ -106,14 +110,14 @@ const server = await createServer({
               max_write_version: 5,
               media_ids: [1, 2, 3, 4],
             },
-            '/api/products': products,
+            '/api/products': products.slice((currentPage - 1) * limit, currentPage * limit),
           };
           if (pathname === '/api/products') {
             for (const [key, value] of Object.entries({
-              'X-Total-Count': 2,
-              'X-Page': 1,
-              'X-Limit': 12,
-              'X-Total-Pages': 1,
+              'X-Total-Count': products.length,
+              'X-Page': currentPage,
+              'X-Limit': limit,
+              'X-Total-Pages': Math.ceil(products.length / limit),
             }))
               res.setHeader(key, value);
           }

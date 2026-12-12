@@ -36,6 +36,8 @@ export function PreviewViewport({
   onSelect,
   onEscape,
   crop,
+  onCatalogStep,
+  overlay,
   children,
 }: {
   device: 'desktop' | 'mobile';
@@ -45,6 +47,8 @@ export function PreviewViewport({
   onSelect?: (id: string) => void;
   onEscape?: () => void;
   crop?: CropSession;
+  onCatalogStep?: (step: number) => void;
+  overlay?: (doc: Document, scale: number) => ReactNode;
   children: ReactNode;
 }) {
   const [viewport, setViewport] = useState<Document>();
@@ -308,6 +312,7 @@ export function PreviewViewport({
           onLoad={(event) => initialize(event.currentTarget)}
           style={{ width, height, transform: `scale(${scale})` }}
         />
+        {viewport && !fullscreen && !crop && overlay?.(viewport, scale)}
         {parentInput && (
           <div
             ref={hitLayer}
@@ -316,6 +321,11 @@ export function PreviewViewport({
             onClick={(event) => {
               if (crop || touchScroll.current?.moved) return;
               const hit = previewElement(event.clientX, event.clientY);
+              const paging = hit?.closest<HTMLButtonElement>('.pagination button');
+              if (onCatalogStep && paging) {
+                if (!paging.disabled) onCatalogStep(paging.matches(':first-child') ? -1 : 1);
+                return;
+              }
               const galleryAction = hit?.closest<HTMLButtonElement>(
                 'button[data-studio-gallery-step]',
               );

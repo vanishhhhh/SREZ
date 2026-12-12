@@ -190,3 +190,6 @@
     gap: 16px;
   }
 }
+.local-section:not(:has(.local-picture)) {
+  padding-top: var(--grip-space, 0px);
+}

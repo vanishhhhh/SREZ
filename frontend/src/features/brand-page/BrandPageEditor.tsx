@@ -1,3 +1,4 @@
+import { LocalHandle } from './LocalHandle';
 import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
 import { LogoIdentitySettings } from './VisualCompositionSettings';
 import { spacingTokens } from '../../lib/brand-global-style';
@@ -245,10 +246,26 @@ function BrandPageForm({
     setPane('canvas');
     setJump({ id: highlight, keyboard: true });
   }
-  const products = useBrandPageProducts(brand.id, String(page));
-  const choices = sectionMode
-    ? (products.data?.items.filter((p) => p.brand_id === brand.id) ?? [])
-    : [];
+  const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
+  // The local demo has four published items. Resolve them independently of catalog navigation.
+  const catalog = useLoad(
+    async (signal) => {
+      if (!sectionMode) return [];
+      const result = await api.products(
+        new URLSearchParams({ brand_id: String(brand.id), limit: '12', page: '1', sort: 'newest' }),
+        signal,
+      );
+      return result.items.filter((p) => p.brand_id === brand.id && p.status === 'published');
+    },
+    [brand.id],
+  );
+  const choices = catalog.data ?? [];
+  const ids = useMemo(() => config.blocks.map((b) => b.id), [config.blocks]);
+  function moveSection(index: number) {
+    if (!section || index < 0 || index > ids.length) return;
+    setSection({ ...section, after: ids[index - 1] ?? 'start' });
+    setJump({ id: sectionID });
+  }
   const action = useAction();
   const toast = useToast();
   const fingerprint = pageFingerprint(config);
@@ -1048,6 +1065,21 @@ function BrandPageForm({
             </div>
           )}
           <PreviewViewport
+            onCatalogStep={sectionMode ? (step) => setPage((current) => current + step) : undefined}
+            overlay={
+              sectionMode && section
+                ? (doc, scale) => (
+                    <LocalHandle
+                      key={sectionIndex}
+                      doc={doc}
+                      scale={scale}
+                      ids={ids}
+                      move={moveSection}
+                      edit={() => selectBlock(sectionID)}
+                    />
+                  )
+                : undefined
+            }
             device={device}
             fullscreen={fullscreen}
             focus={jump}
@@ -1206,6 +1238,9 @@ function BrandPageForm({
             </div>
           ) : editingSection && section ? (
             <SectionControls
+              index={sectionIndex}
+              count={ids.length}
+              moveSection={moveSection}
               value={section}
               change={setSection}
               library={library}

@@ -23,14 +23,14 @@ import './brand-page.css';
 import './editorial.css';
 import './composition.css';
 
-export function useBrandPageProducts(brandID: number, page: string) {
+export function useBrandPageProducts(brandID: number, page: string, limit = '12') {
   return useLoad(
     (signal) =>
       api.products(
-        new URLSearchParams({ brand_id: String(brandID), limit: '12', sort: 'newest', page }),
+        new URLSearchParams({ brand_id: String(brandID), limit, sort: 'newest', page }),
         signal,
       ),
-    [brandID, page],
+    [brandID, page, limit],
   );
 }
 
