@@ -14,9 +14,8 @@ const labels = {
 };
 type Kind = keyof typeof labels;
 type Part = { id: number; kind: Kind; value: string; productID?: number };
-export function starter(after: string, photo?: number) {
+export function starter(photo?: number) {
   return {
-    after,
     photo,
     right: false,
     layout: '70/30',

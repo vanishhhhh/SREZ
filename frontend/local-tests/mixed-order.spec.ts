@@ -1,0 +1,200 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { defaultBrandPage } from '../src/lib/brand-page';
+test.use({ actionTimeout: 5000 });
+
+const section = 'local:section',
+  collection = 'local:collection',
+  products = 'products';
+const row = (page: Page, id: string) => page.locator('[data-editor-id="' + id + '"]');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const frame = (page: Page) => page.frameLocator('iframe');
+async function panel(page: Page, name: string) {
+  const tab = button(page, name);
+  if (await tab.isVisible()) await tab.click();
+}
+async function insert(page: Page, name: string, after: string) {
+  await panel(page, 'Структура');
+  await button(page, 'Добавить блок').click();
+  await page.locator('.studio-dialog select').selectOption(after);
+  await button(page, 'Добавить: ' + name).click();
+}
+async function mixed(page: Page, width: number) {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await page.goto('/studio/brands/1?tab=page');
+  await expect(page.locator('[data-editor-id="products"]')).toHaveCount(1);
+  await insert(page, 'Своя секция', 'start');
+  await insert(page, 'Подборка товаров', section);
+  for (const id of ['1', '3', '2'])
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption(id);
+  await expect(row(page, collection).locator('small')).toHaveText('3/3');
+  await panel(page, 'Открыть предпросмотр');
+  await expect(frame(page).locator('.local-collection .product-tile')).toHaveCount(3);
+}
+async function check(page: Page, expected: string[]) {
+  await expect
+    .poll(() =>
+      page
+        .locator('.studio-outline [data-editor-id]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-editor-id'))),
+    )
+    .toEqual(expected);
+  await expect
+    .poll(() =>
+      frame(page)
+        .locator('[data-block-id]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-block-id'))),
+    )
+    .toEqual(expected);
+}
+async function toTop(page: Page, id: string, cancel?: 'outside' | 'escape') {
+  await panel(page, 'Открыть предпросмотр');
+  const block = frame(page).locator('[data-block-id="' + id + '"]');
+  await block.evaluate((el) =>
+    el.ownerDocument.scrollingElement!.scrollBy({
+      top: el.getBoundingClientRect().top - 95,
+      behavior: 'instant',
+    }),
+  );
+  const grip = page.locator('[data-handle-id="' + id + '"]');
+  await expect(grip).toBeVisible();
+  await grip.hover({ trial: true });
+  const start = (await grip.boundingBox())!;
+  const canvas = (await page.locator('iframe').boundingBox())!;
+  await page.mouse.move(start.x + 18, start.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + 16, { steps: 8 });
+  await expect(page.locator('.local-line')).toBeVisible();
+  await expect
+    .poll(() => block.evaluate((el) => el.ownerDocument.scrollingElement!.scrollTop), {
+      timeout: 10000,
+    })
+    .toBe(0);
+  if (cancel === 'outside') await page.mouse.move(canvas.x + canvas.width / 2, canvas.y - 10);
+  if (cancel === 'escape') await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(page.locator('.local-line')).toHaveCount(0);
+}
+async function actions(page: Page, id: string) {
+  await panel(page, 'Структура');
+  const menu = row(page, id).locator('details');
+  if ((await menu.getAttribute('open')) === null) await menu.locator('summary').click();
+  return menu;
+}
+
+for (const width of [1440, 390]) {
+  test('mixed reorder and cancellation ' + width, async ({ page }) => {
+    test.setTimeout(90000);
+    await mixed(page, width);
+    const order = [section, collection, products];
+    await check(page, order);
+    for (const cancel of ['outside', 'escape'] as const) {
+      await toTop(page, products, cancel);
+      await check(page, order);
+    }
+    for (const id of [products, collection, section]) {
+      await toTop(page, id);
+      order.unshift(order.pop()!);
+      await check(page, order);
+    }
+    await panel(page, 'Структура');
+    for (const id of [products, collection, section]) {
+      const menu = await actions(page, id);
+      for (let i = 0; i < 2; i++) await menu.locator('[data-move="up"]').press('Enter');
+      order.unshift(order.pop()!);
+      await check(page, order);
+      await menu.locator('summary').click();
+    }
+    await expect(
+      row(page, products).getByRole('button', { name: /Удалить/, includeHidden: true }),
+    ).toHaveCount(0);
+    await expect(button(page, 'Сохранить черновик')).toBeDisabled();
+    await panel(page, 'Открыть предпросмотр');
+    await expect(frame(page).locator('.local-collection h3')).toHaveText([
+      'Плащ «Север»',
+      'Парка «Лес»',
+      'Пальто «Берег»',
+    ]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(
+      await frame(page)
+        .locator('body')
+        .evaluate((el) => el.scrollWidth),
+    ).toBe(width);
+  });
+  test('neighbor deletion and ordinary request order ' + width, async ({ page }) => {
+    test.setTimeout(90000);
+    await mixed(page, width);
+    await toTop(page, products);
+    await insert(page, 'Контакты', products);
+    const contact = (await page
+      .locator('[data-editor-block="contacts"]')
+      .getAttribute('data-editor-id'))!;
+    await check(page, [products, contact, section, collection]);
+    await (await actions(page, contact)).getByRole('button', { name: /Удалить/ }).click();
+    await check(page, [products, section, collection]);
+    await insert(page, 'О бренде', collection);
+    const story = (await page
+      .locator('[data-editor-block="story"]')
+      .getAttribute('data-editor-id'))!;
+    await toTop(page, story);
+    await check(page, [story, products, section, collection]);
+    const original = defaultBrandPage();
+    const draft = {
+      ...original,
+      schema_version: 5,
+      blocks: [
+        { id: story, type: 'story', layout: 'split', content: { source: 'brand_story' } },
+        original.blocks.find((b) => b.type === 'products')!,
+      ],
+    };
+    const requests: unknown[] = [];
+    await page.route('**/api/brands/1/page/{draft,publish}', (route) => {
+      requests.push(route.request().postDataJSON());
+      const revision = requests.length + 1;
+      return route.fulfill({
+        json: {
+          draft,
+          published: draft,
+          revision,
+          published_revision: revision === 2 ? 1 : 3,
+          max_write_version: 5,
+          media_ids: [1, 2, 3, 4],
+        },
+      });
+    });
+    await button(page, 'Сохранить черновик').click();
+    await button(page, 'Опубликовать оформление').click();
+    await expect.poll(() => requests).toEqual([{ revision: 1, config: draft }, { revision: 2 }]);
+    await check(page, [story, products, section, collection]);
+  });
+}
+
+test('expired session recovers only the ordinary configuration', async ({ page }) => {
+  await mixed(page, 1440);
+  await insert(page, 'О бренде', products);
+  const story = (await page.locator('[data-editor-block="story"]').getAttribute('data-editor-id'))!;
+  await toTop(page, story);
+  const save = '**/api/brands/1/page/draft';
+  const refresh = '**/api/auth/refresh';
+  await page.route(save, (r) =>
+    r.fulfill({ status: 401, json: { error: 'invalid access token' } }),
+  );
+  await page.route(refresh, (r) =>
+    r.fulfill({ status: 401, json: { error: 'invalid credentials' } }),
+  );
+  await button(page, 'Сохранить черновик').click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.unroute(save);
+  await page.unroute(refresh);
+  await page.route('**/api/auth/login', (r) =>
+    r.fulfill({ json: { access_token: 'local', csrf_token: 'local' } }),
+  );
+  await page.getByLabel('Email или имя пользователя', { exact: true }).fill('polus');
+  await page.getByLabel('Пароль', { exact: true }).fill('local-preview');
+  await button(page, 'Войти').click();
+  await expect(
+    page.getByText('Несохранённые правки восстановлены после повторного входа.'),
+  ).toBeVisible();
+  await check(page, [story, products]);
+});

@@ -1,25 +1,38 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { sectionID } from './LocalSection';
+import { createPortal } from 'react-dom';
 import css from './local-handle.css?inline';
 
-type Gesture = { pointer: number; start: number; y: number; frame?: number; target?: number };
+type Gesture = {
+  id: string;
+  pointer: number;
+  start: number;
+  x: number;
+  y: number;
+  frame?: number;
+  target?: number;
+};
 
-// Keep the handle in the parent frame so pointer capture also works over
-// the script-disabled WebKit preview. All measurements below are in CSS pixels.
-export function LocalHandle({
+function contains(rect: DOMRect, x: number, y: number) {
+  return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+}
+
+// One input layer in the parent keeps pointer capture across the sandbox boundary.
+export function LocalHandles({
   doc,
   scale,
   ids,
+  labels,
   move,
   edit,
 }: {
   doc: Document;
   scale: number;
   ids: string[];
-  move: (index: number) => void;
-  edit: () => void;
+  labels: string[];
+  move: (from: number, to: number) => void;
+  edit: (id: string) => void;
 }) {
-  const handle = useRef<HTMLButtonElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [line, setLine] = useState<number>();
   function stop() {
@@ -29,104 +42,144 @@ export function LocalHandle({
     setLine(undefined);
   }
   useLayoutEffect(() => {
-    const button = handle.current!;
-    const block = doc.querySelector<HTMLElement>('[data-block-id="' + sectionID + '"]');
-    if (!block) return;
-    block.style.setProperty('--grip-space', 52 / scale + 'px');
+    const overlay = surface.current!;
+    const buttons = overlay.querySelectorAll<HTMLButtonElement>('[data-handle-id]');
+    const blocks = ids.map((id) => doc.querySelector<HTMLElement>('[data-block-id="' + id + '"]'));
     function place() {
-      if (gesture.current) return;
-      const photo = block!.querySelector('.local-picture');
-      const rect = (photo ?? block!).getBoundingClientRect();
-      button.style.left = rect.left * scale + 8 + 'px';
-      const inset = (doc.querySelector('.header')?.getBoundingClientRect().bottom ?? 0) * scale;
-      const top = Math.max(inset, rect.top * scale) + 6;
-      button.hidden = top + 40 > Math.min(rect.bottom, doc.documentElement.clientHeight) * scale;
-      button.style.top = top + 'px';
+      const inset = doc.querySelector('.header')?.getBoundingClientRect().bottom ?? 0;
+      const height = doc.documentElement.clientHeight;
+      buttons.forEach((button, index) => {
+        if (gesture.current?.id === ids[index]) return;
+        const rect = blocks[index]?.getBoundingClientRect();
+        if (!rect) {
+          button.hidden = true;
+          return;
+        }
+        const top = Math.max(inset, rect.top) * scale + 6;
+        button.hidden = top + 40 > Math.min(rect.bottom, height) * scale;
+        button.style.top = top + 'px';
+        button.style.left = rect.left * scale + 6 + 'px';
+      });
     }
+    function cancel(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || !gesture.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+    }
+    window.addEventListener('keydown', cancel, true);
+    doc.addEventListener('keydown', cancel, true);
     const observer = new ResizeObserver(place);
-    const changes = new MutationObserver(place);
-    changes.observe(block, { attributes: true, childList: true, subtree: true });
-    observer.observe(doc.body);
-    observer.observe(block);
-    doc.addEventListener('scroll', place);
-    place();
+    for (const block of blocks) if (block) observer.observe(block);
+    // WebKit can suppress iframe scroll listeners. Sample one offset from the
+    // parent and measure blocks only on a change, resize or drag completion.
+    let offset = -1;
+    let active: Gesture | null = null;
+    let refresh: number;
+    function watch() {
+      const current = doc.scrollingElement?.scrollTop ?? 0;
+      if (current !== offset || active !== gesture.current) {
+        offset = current;
+        active = gesture.current;
+        place();
+      }
+      refresh = requestAnimationFrame(watch);
+    }
+    watch();
     return () => {
-      changes.disconnect();
-      block.style.removeProperty('--grip-space');
+      cancelAnimationFrame(refresh);
       observer.disconnect();
-      doc.removeEventListener('scroll', place);
-      if (gesture.current?.frame) cancelAnimationFrame(gesture.current.frame);
-      gesture.current = null;
+      window.removeEventListener('keydown', cancel, true);
+      doc.removeEventListener('keydown', cancel, true);
+      stop();
     };
   }, [doc, scale, ids]);
+
   function track() {
     const drag = gesture.current;
-    const frame = handle.current?.parentElement;
-    if (!drag || !frame) return;
+    if (!drag || !surface.current) return;
     if (drag.frame) cancelAnimationFrame(drag.frame);
-    const bounds = frame.getBoundingClientRect();
+    const bounds = surface.current.getBoundingClientRect();
+    if (!contains(bounds, drag.x, drag.y)) {
+      drag.target = undefined;
+      setLine(undefined);
+      return;
+    }
     const y = drag.y - bounds.top;
     const step = y < 42 ? -15 : y > bounds.height - 42 ? 15 : 0;
     if (step) doc.scrollingElement?.scrollBy({ top: step / scale, behavior: 'instant' });
-    const blocks = [...doc.querySelectorAll<HTMLElement>('[data-block-id]')].filter((el) =>
-      ids.includes(el.dataset.blockId!),
+    const others = [...doc.querySelectorAll<HTMLElement>('[data-block-id]')].filter(
+      (el) => el.dataset.blockId !== drag.id,
     );
-    const next = blocks.find((el) => {
+    const next = others.find((el) => {
       const rect = el.getBoundingClientRect();
       return y < (rect.top + rect.height / 2) * scale;
     });
-    const last = blocks.at(-1);
+    const last = others.at(-1);
     if (last) {
-      drag.target = next
-        ? ids.indexOf(next.dataset.blockId!)
-        : ids.indexOf(last.dataset.blockId!) + 1;
+      drag.target = next ? others.indexOf(next) : others.length;
       const edge = next ? next.getBoundingClientRect().top : last.getBoundingClientRect().bottom;
       setLine(Math.max(3, Math.min(bounds.height - 3, edge * scale)));
     }
     drag.frame = requestAnimationFrame(track);
   }
+
   return (
-    <>
+    <div ref={surface} className="local-handles">
       <style>{css}</style>
-      <button
-        type="button"
-        ref={handle}
-        className="local-handle"
-        title="Потяните за ручку или нажмите для редактирования"
-        onPointerDown={(event) => {
-          if (event.button !== 0 || !event.isPrimary) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          gesture.current = { pointer: event.pointerId, start: event.clientY, y: event.clientY };
-        }}
-        onPointerMove={(event) => {
-          const drag = gesture.current;
-          if (!drag || event.pointerId !== drag.pointer) return;
-          drag.y = event.clientY;
-          if (drag.frame || Math.abs(drag.y - drag.start) > 4) track();
-        }}
-        onPointerUp={(event) => {
-          const drag = gesture.current;
-          if (!drag || event.pointerId !== drag.pointer) return;
-          if (drag.frame) {
+      {createPortal(
+        <style>{`.brand-page-content [data-block-id]{border-block-start:${52 / scale}px solid transparent}`}</style>,
+        doc.head,
+      )}
+      {ids.map((id, index) => (
+        <button
+          key={id}
+          type="button"
+          data-handle-id={id}
+          className="local-handle"
+          title="Потяните за ручку или нажмите для редактирования"
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !event.isPrimary || gesture.current) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            gesture.current = {
+              id,
+              pointer: event.pointerId,
+              x: event.clientX,
+              start: event.clientY,
+              y: event.clientY,
+            };
+          }}
+          onPointerMove={(event) => {
+            const drag = gesture.current;
+            if (!drag || event.pointerId !== drag.pointer) return;
+            drag.x = event.clientX;
             drag.y = event.clientY;
-            track();
-          }
-          stop();
-          if (drag.target !== undefined) move(drag.target);
-          else edit();
-        }}
-        onPointerCancel={stop}
-        onLostPointerCapture={stop}
-        onClick={(event) => {
-          if (event.detail === 0) edit();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') stop();
-        }}
-      >
-        <span aria-hidden="true">⠿</span> Своя секция · Изменить
-      </button>
+            if (drag.frame || Math.abs(drag.y - drag.start) > 4) track();
+          }}
+          onPointerUp={(event) => {
+            const drag = gesture.current;
+            if (!drag || event.pointerId !== drag.pointer) return;
+            if (!contains(surface.current!.getBoundingClientRect(), event.clientX, event.clientY)) {
+              stop();
+              return;
+            }
+            drag.x = event.clientX;
+            drag.y = event.clientY;
+            if (drag.frame || Math.abs(drag.y - drag.start) > 4) track();
+            stop();
+            if (drag.target !== undefined) move(index, drag.target);
+            else if (!drag.frame) edit(id);
+          }}
+          onPointerCancel={stop}
+          onLostPointerCapture={stop}
+          onClick={(event) => {
+            if (event.detail === 0) edit(id);
+          }}
+        >
+          <span aria-hidden="true">⠿</span> {labels[index]} · Изменить
+        </button>
+      ))}
       {line !== undefined && <div className="local-line" style={{ top: line }} />}
-    </>
+    </div>
   );
 }

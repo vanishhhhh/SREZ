@@ -3,7 +3,7 @@ import type { ProductCard } from '../../lib/types';
 import css from './local-collection.css?inline';
 
 export const collectionID = 'local:collection';
-export type Collection = { after: string; heading: string; ids: number[] };
+export type Collection = { heading: string; ids: number[] };
 type Props = { value: Collection; products: ProductCard[] };
 
 export function CollectionControls({
