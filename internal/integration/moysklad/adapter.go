@@ -157,10 +157,12 @@ func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integrat
 	// ExpectedAccount constrains the response. A replacement bearer has
 	// not yet proved that it belongs to that account.
 	account := cfg.ExpectedAccount
+	storeNames := make(map[integration.ExternalID]string, len(cfg.Stores))
 	for _, id := range cfg.Stores {
 		var store struct {
 			ID        integration.ExternalID
 			AccountID integration.AccountID
+			Name      string
 			Archived  *bool
 		}
 		if err := a.get(ctx, budget, token, storesPath+string(id), nil, &store); err != nil {
@@ -178,6 +180,12 @@ func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integrat
 		if *store.Archived {
 			return integration.ConnectionIdentity{}, failure(integration.InvalidConfig)
 		}
+		if store.Name != "" {
+			if !requiredText(store.Name, 255) {
+				return integration.ConnectionIdentity{}, failure(integration.InvalidResponse)
+			}
+			storeNames[id] = store.Name
+		}
 		account = store.AccountID
 		budget.account = account
 	}
@@ -185,7 +193,10 @@ func (a *Adapter) check(ctx context.Context, budget *requestBudget, cfg integrat
 	if err != nil {
 		return integration.ConnectionIdentity{}, err
 	}
-	identity := integration.ConnectionIdentity{Provider: ProviderID, Account: account, Stores: cfg.Stores, PriceTypes: priceTypes}
+	identity := integration.ConnectionIdentity{
+		Provider: ProviderID, Account: account, Stores: cfg.Stores,
+		StoreNames: storeNames, PriceTypes: priceTypes,
+	}
 	if cfg.PriceType == "" {
 		return identity, nil
 	}

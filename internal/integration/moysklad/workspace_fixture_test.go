@@ -130,7 +130,24 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 			}
 		}
 	}
-	provider := testAdapter(t, true, workspaceFixtureResponse)
+	provider := testAdapter(t, true, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == basePath+stockPath {
+			var hasSnapshot bool
+			if err := db.GetContext(r.Context(), &hasSnapshot, `SELECT EXISTS(SELECT 1 FROM crm_snapshots)`); err != nil {
+				t.Error("check fixture snapshot state")
+				http.Error(w, "fixture unavailable", http.StatusInternalServerError)
+				return
+			}
+			if hasSnapshot {
+				respond(w, []map[string]any{
+					{"assortmentId": small, "storeId": storeA, "freeStock": 14},
+					{"assortmentId": large, "storeId": storeA, "freeStock": 8},
+				})
+				return
+			}
+		}
+		workspaceFixtureResponse(w, r)
+	})
 	provider.pageSize = 100
 	registry, err := integration.NewRegistry(provider)
 	if err != nil {

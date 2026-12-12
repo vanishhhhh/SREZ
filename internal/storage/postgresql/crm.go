@@ -177,11 +177,43 @@ func (t *crmTx) SaveCredential(ctx context.Context, c usecase.CRMConnection, e i
 }
 
 func (t *crmTx) UpdateConnection(ctx context.Context, c usecase.CRMConnection, event string) (usecase.CRMConnection, error) {
-	_, err := t.tx.ExecContext(ctx, `UPDATE crm_connections SET state=$3,config_generation=$4,credential_generation=$5,
+	// c describes the target. Match its exact predecessor before changing any
+	// settings, credentials or jobs, even if a caller retained an older view.
+	config, credential := c.ConfigGeneration, c.CredentialGeneration
+	target := usecase.CRMActive
+	switch event {
+	case "checked":
+	case "settings_changed":
+		config--
+	case "credentials_replaced":
+		credential--
+	case usecase.CRMDisabled:
+		target = event
+		config--
+	case usecase.CRMRevoked:
+		target = event
+		config--
+		credential--
+	default:
+		return usecase.CRMConnection{}, usecase.ErrConflict
+	}
+	if c.State != target {
+		return usecase.CRMConnection{}, usecase.ErrConflict
+	}
+	result, err := t.tx.ExecContext(ctx, `UPDATE crm_connections SET state=$3,config_generation=$4,credential_generation=$5,
         diagnostic=$6,last_checked_at=CASE WHEN $7 IN ('disabled','revoked') THEN last_checked_at ELSE clock_timestamp() END
-        WHERE brand_id=$1 AND id=$2`, t.brandID, c.ID, c.State, c.ConfigGeneration, c.CredentialGeneration, c.Diagnostic, event)
+        WHERE brand_id=$1 AND id=$2 AND (state='active' OR (state='disabled' AND $7='revoked'))
+          AND config_generation=$8 AND credential_generation=$9 AND last_checked_at=$10
+          AND provider=$11 AND external_account_id=$12`,
+		t.brandID, c.ID, target, c.ConfigGeneration, c.CredentialGeneration, c.Diagnostic, event,
+		config, credential, c.LastCheckedAt, c.Provider, c.Account)
 	if err != nil {
 		return usecase.CRMConnection{}, err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return usecase.CRMConnection{}, err
+	} else if n != 1 {
+		return usecase.CRMConnection{}, usecase.ErrConflict
 	}
 	if event == "settings_changed" {
 		_, err = t.tx.ExecContext(ctx, `UPDATE crm_provider_settings SET store_ids=$3,price_type_id=$4,currency_id=$5,currency=$6

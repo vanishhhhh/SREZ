@@ -65,11 +65,13 @@ type CRMSnapshotItem struct {
 }
 
 type CRMItemStock struct {
-	OfferID  string  `db:"external_id" json:"offer_id"`
-	Kind     string  `db:"offer_kind" json:"kind"`
-	StoreID  string  `db:"store_id" json:"store_id"`
-	Quantity *string `json:"quantity"`
-	State    string  `db:"stock_state" json:"state"`
+	OfferID      string                   `db:"external_id" json:"offer_id"`
+	Kind         string                   `db:"offer_kind" json:"kind"`
+	StoreID      string                   `db:"store_id" json:"store_id"`
+	StoreName    *string                  `db:"store_name" json:"store_name,omitempty"`
+	Quantity     *string                  `json:"quantity"`
+	QuantityKind integration.QuantityKind `db:"quantity_kind" json:"quantity_kind"`
+	State        string                   `db:"stock_state" json:"state"`
 }
 
 type CRMAssortment struct {

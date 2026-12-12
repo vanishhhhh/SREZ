@@ -31,6 +31,7 @@ type ConnectionIdentity struct {
 	Provider   ProviderID
 	Account    AccountID
 	Stores     []ExternalID
+	StoreNames map[ExternalID]string
 	PriceTypes []PriceType
 }
 

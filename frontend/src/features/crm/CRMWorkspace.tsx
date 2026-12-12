@@ -10,6 +10,7 @@ import {
   type CRMJob,
   type CRMOptions,
   type CRMSettings,
+  type CRMSnapshot,
 } from './api';
 import { crmDate, CRMPreview } from './CRMPreview';
 import { ProductImportPanel } from './ProductImportPanel';
@@ -43,6 +44,23 @@ function SettingsFields({
       <legend>Данные для синхронизации</legend>
       <fieldset className="crm-store-options">
         <legend>Склады · до 20</legend>
+        {value.store_ids
+          .filter((id) => !options.stores.some((store) => store.id === id))
+          .map((id) => (
+            <label key={id} className="crm-checkbox">
+              <input
+                type="checkbox"
+                checked
+                onChange={() =>
+                  onChange({
+                    ...value,
+                    store_ids: value.store_ids.filter((current) => current !== id),
+                  })
+                }
+              />
+              Склад {id} недоступен. Снимите отметку, чтобы исключить его.
+            </label>
+          ))}
         {options.stores.map((store, index) => {
           const checked = value.store_ids.includes(store.id);
           const inputID = id + '-warehouse-' + index;
@@ -62,7 +80,12 @@ function SettingsFields({
                   })
                 }
               />
-              <label htmlFor={inputID}>{store.name}</label>
+              <label htmlFor={inputID}>
+                {store.name}
+                {options.stores.some(
+                  (other) => other.id !== store.id && other.name === store.name,
+                ) && ` · ${store.id}`}
+              </label>
             </div>
           );
         })}
@@ -83,7 +106,8 @@ function SettingsFields({
           ))}
         </select>
       </label>
-      {options.rub_currency_ids.length > 1 && (
+      {(options.rub_currency_ids.length > 1 ||
+        !options.rub_currency_ids.includes(value.currency_id)) && (
         <label htmlFor={id + '-currency'}>
           Валюта цены
           <select
@@ -384,18 +408,29 @@ function CRMProductImport({
   connection,
   snapshot,
   worker,
+  onPreviewStart,
 }: {
   brand: number;
   connection: number;
   snapshot: number;
   worker: boolean;
+  onPreviewStart: () => void;
 }) {
   const client = useMemo(
     () => createCRMImportClient(brand, connection, snapshot),
     [brand, connection, snapshot],
   );
-  return <ProductImportPanel brand={brand} client={client} worker={worker} />;
+  return (
+    <ProductImportPanel
+      brand={brand}
+      client={client}
+      worker={worker}
+      onPreviewStart={onPreviewStart}
+    />
+  );
 }
+
+type SnapshotView = { before: number; pinned?: CRMSnapshot };
 
 function ManageConnection({ brand, id, worker }: { brand: number; id: number; worker: boolean }) {
   const action = useAction();
@@ -404,38 +439,68 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
   const [replace, setReplace] = useState(false);
   const [pending, setPending] = useState<'disable' | 'revoke' | null>(null);
   const [edit, setEdit] = useState<{ options: CRMOptions; settings: CRMSettings } | null>(null);
-  const [snapshotID, setSnapshotID] = useState<number | null>(null);
+  const [view, setView] = useState<SnapshotView>({ before: 0 });
+  const [importOpen, setImportOpen] = useState(false);
+  const [nextView, setNextView] = useState<SnapshotView | null>(null);
+  function navigateSnapshots(next: SnapshotView) {
+    if (importOpen) setNextView(next);
+    else setView(next);
+  }
+  function resetSnapshots() {
+    setView({ before: 0 });
+    setImportOpen(false);
+    setNextView(null);
+  }
   const [jobsBefore, setJobsBefore] = useState(0);
-  const [snapshotsBefore, setSnapshotsBefore] = useState(0);
   const detail = useLoad((signal) => crmAPI.connection(brand, id, signal), [brand, id]);
-  const jobs = useLoad(
-    (signal) => crmAPI.jobs(brand, id, jobsBefore, signal),
+  // Cursors only change the displayed history, never the head being monitored.
+  const jobs = useLoad((signal) => crmAPI.jobs(brand, id, 0, signal), [brand, id]);
+  const olderJobs = useLoad(
+    async (signal) => (jobsBefore ? crmAPI.jobs(brand, id, jobsBefore, signal) : null),
     [brand, id, jobsBefore],
   );
-  const snapshots = useLoad(
-    (signal) => crmAPI.snapshots(brand, id, snapshotsBefore, signal),
-    [brand, id, snapshotsBefore],
+  const jobPage = jobsBefore ? olderJobs : jobs;
+  const snapshots = useLoad((signal) => crmAPI.snapshots(brand, id, 0, signal), [brand, id]);
+  const olderSnapshots = useLoad(
+    async (signal) => (view.before ? crmAPI.snapshots(brand, id, view.before, signal) : null),
+    [brand, id, view.before],
   );
+  const snapshotPage = view.before ? olderSnapshots : snapshots;
   const reloadJobs = jobs.reload;
   const reloadSnapshots = snapshots.reload;
   const running = Boolean(jobs.data?.jobs.some(activeJob));
-  const recentStatus = jobs.data?.jobs[0]?.state;
+  const recentJob = jobs.data?.jobs[0];
+  const recentStatus = recentJob?.state;
+  const latest = snapshots.data?.snapshots[0];
   useEffect(() => {
     if (!running || action.busy) return;
     const timer = window.setTimeout(() => void reloadJobs(), 2000);
     return () => window.clearTimeout(timer);
   }, [running, jobs.data, reloadJobs, action.busy]);
+  const refreshed = useRef<number | null>(null);
   useEffect(() => {
-    if (recentStatus === 'succeeded') void reloadSnapshots();
-  }, [recentStatus, reloadSnapshots]);
+    if (recentStatus !== 'succeeded' || !recentJob || snapshots.loading || snapshots.error) return;
+    if (refreshed.current === recentJob.id) return;
+    refreshed.current = recentJob.id;
+    if (latest?.job_id !== recentJob.id) void reloadSnapshots();
+  }, [
+    recentStatus,
+    recentJob,
+    latest?.job_id,
+    snapshots.loading,
+    snapshots.error,
+    reloadSnapshots,
+  ]);
 
   if (detail.loading && !detail.data) return <Loading />;
   if (detail.error || !detail.data)
     return <LoadError message={detail.error || 'Подключение недоступно.'} retry={detail.reload} />;
   const connection = detail.data;
   const enabled = connection.state === 'active';
-  const recent = snapshots.data?.snapshots[0];
-  const selected = snapshots.data?.snapshots.find(({ id }) => id === snapshotID) ?? recent;
+  const page = snapshotPage.data?.snapshots ?? [];
+  const selected = view.pinned ?? page[0];
+  const choices =
+    selected && !page.some(({ id }) => id === selected.id) ? [...page, selected] : page;
   async function refresh() {
     await Promise.all([detail.reload(), jobs.reload(), snapshots.reload()]);
   }
@@ -487,15 +552,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
                 onClick={() =>
                   void action.run(async () => {
                     const options = await crmAPI.options(brand, id);
-                    setEdit({
-                      options,
-                      settings: {
-                        ...connection.settings,
-                        store_ids: connection.settings.store_ids.filter((storeID) =>
-                          options.stores.some((store) => store.id === storeID),
-                        ),
-                      },
-                    });
+                    setEdit({ options, settings: connection.settings });
                     setReplace(false);
                   })
                 }
@@ -535,7 +592,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
               void action.run(async () => {
                 await crmAPI.settings(brand, id, edit.settings);
                 setEdit(null);
-                setSnapshotID(null);
+                resetSnapshots();
                 await refresh();
               }, 'Настройки сохранены');
             }}
@@ -569,7 +626,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
               void action.run(async () => {
                 await crmAPI.replace(brand, id, token);
                 setReplace(false);
-                setSnapshotID(null);
+                resetSnapshots();
                 await refresh();
               }, 'Токен заменён');
             }}
@@ -593,7 +650,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
             setPending(null);
             setReplace(false);
             setEdit(null);
-            setSnapshotID(null);
+            resetSnapshots();
             await refresh();
           })
         }
@@ -624,19 +681,18 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
           )}
         </div>
         {enabled && !worker && <Notice>Синхронизация отключена для этого окружения.</Notice>}
-        {jobsBefore === 0 && recentStatus && (
-          <p role="status">Последнее задание · {jobStates[recentStatus]}</p>
-        )}
+        {recentStatus && <p role="status">Последнее задание · {jobStates[recentStatus]}</p>}
       </section>
-      {jobs.error ? (
-        <LoadError message={jobs.error} retry={reloadJobs} />
-      ) : jobs.data ? (
+      {jobs.error && jobsBefore !== 0 && <LoadError message={jobs.error} retry={reloadJobs} />}
+      {jobPage.error ? (
+        <LoadError message={jobPage.error} retry={jobPage.reload} />
+      ) : jobPage.data ? (
         <JobsSection
-          jobs={jobs.data.jobs}
+          jobs={jobPage.data.jobs}
           busy={action.busy}
           older={jobsBefore !== 0}
           onLatest={() => setJobsBefore(0)}
-          onOlder={() => setJobsBefore(jobs.data?.jobs.at(-1)?.id ?? 0)}
+          onOlder={() => setJobsBefore(jobPage.data?.jobs.at(-1)?.id ?? 0)}
           onCancel={(job) =>
             void action.run(async () => {
               await crmAPI.cancel(brand, id, job);
@@ -647,51 +703,67 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
       ) : (
         <Loading />
       )}
-      {enabled && !action.busy && (
+      {enabled && (
         <>
+          <Confirm
+            open={nextView !== null}
+            title="Перейти к другому снимку?"
+            confirmLabel="Перейти"
+            busy={false}
+            onCancel={() => setNextView(null)}
+            onConfirm={() => {
+              if (!nextView) return;
+              setView(nextView);
+              setImportOpen(false);
+              setNextView(null);
+            }}
+          >
+            Текущий предпросмотр импорта закроется. Уже запущенный импорт продолжится.
+          </Confirm>
           <section className="panel crm-panel">
             <h3>Снимки ассортимента</h3>
-            {snapshots.error ? (
+            {snapshots.error && view.before !== 0 && (
               <LoadError message={snapshots.error} retry={reloadSnapshots} />
-            ) : snapshots.loading && !snapshots.data ? (
+            )}
+            {snapshotPage.error ? (
+              <LoadError message={snapshotPage.error} retry={snapshotPage.reload} />
+            ) : snapshotPage.loading && !snapshotPage.data ? (
               <Loading />
-            ) : !recent ? (
+            ) : !selected ? (
               <p className="muted">Снимков пока нет. Они появятся после успешной синхронизации.</p>
             ) : (
               <label htmlFor={fieldID + '-snapshot'}>
                 Снимок для просмотра
                 <select
                   id={fieldID + '-snapshot'}
-                  value={selected?.id ?? recent.id}
-                  onChange={(event) => setSnapshotID(Number(event.target.value))}
+                  value={selected.id}
+                  onChange={(event) => {
+                    const pinned = choices.find((row) => row.id === Number(event.target.value));
+                    navigateSnapshots({
+                      before: view.before,
+                      pinned: pinned?.id === latest?.id ? undefined : pinned,
+                    });
+                  }}
                 >
-                  {snapshots.data?.snapshots.map((snapshot) => (
+                  {choices.map((snapshot) => (
                     <option key={snapshot.id} value={snapshot.id}>
-                      {crmDate(snapshot.finished_at)} · товаров: {snapshot.product_count}
+                      №{snapshot.id} · {crmDate(snapshot.finished_at)} · товаров:{' '}
+                      {snapshot.product_count}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             <div className="button-row">
-              {snapshotsBefore !== 0 && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setSnapshotsBefore(0);
-                    setSnapshotID(null);
-                  }}
-                >
-                  К последним снимкам
+              {(view.before !== 0 || (selected && latest && selected.id !== latest.id)) && (
+                <Button variant="outline" onClick={() => navigateSnapshots({ before: 0 })}>
+                  К последним снимкам{latest && ` · №${latest.id}`}
                 </Button>
               )}
-              {snapshots.data?.snapshots.length === 30 && (
+              {page.length === 30 && (
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    setSnapshotsBefore(snapshots.data?.snapshots.at(-1)?.id ?? 0);
-                    setSnapshotID(null);
-                  }}
+                  onClick={() => navigateSnapshots({ before: page.at(-1)?.id ?? 0 })}
                 >
                   Более ранние
                 </Button>
@@ -699,13 +771,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
             </div>
           </section>
           {selected && (
-            <CRMPreview
-              key={selected.id}
-              brand={brand}
-              connection={id}
-              snapshot={selected}
-              storeIDs={connection.settings.store_ids}
-            />
+            <CRMPreview key={selected.id} brand={brand} connection={id} snapshot={selected} />
           )}
           {selected && (
             <CRMProductImport
@@ -714,6 +780,10 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
               connection={id}
               snapshot={selected.id}
               worker={worker}
+              onPreviewStart={() => {
+                setView({ ...view, pinned: selected });
+                setImportOpen(true);
+              }}
             />
           )}
         </>
@@ -741,7 +811,12 @@ export function CRMWorkspace({ brand }: { brand: number }) {
         <h2 id="crm-workspace-title">Интеграции</h2>
       </div>
       {Number.isSafeInteger(id) && id > 0 ? (
-        <ManageConnection key={id} brand={brand} id={id} worker={feed.data.worker_enabled} />
+        <ManageConnection
+          key={`${brand}-${id}`}
+          brand={brand}
+          id={id}
+          worker={feed.data.worker_enabled}
+        />
       ) : connecting ? (
         <ConnectWizard brand={brand} onCancel={() => setConnecting(false)} onSave={open} />
       ) : (

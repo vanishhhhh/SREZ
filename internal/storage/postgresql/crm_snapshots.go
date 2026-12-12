@@ -76,7 +76,8 @@ func (q *CRMQueue) Assortment(ctx context.Context, actor, brand, connection, sna
 		for i, item := range data.Items {
 			ids[i] = item.ID
 		}
-		return t.tx.SelectContext(ctx, &data.Stock, `SELECT external_id,offer_kind,store_id,quantity::text AS quantity,stock_state
+		return t.tx.SelectContext(ctx, &data.Stock, `SELECT external_id,offer_kind,store_id,name AS store_name,
+                quantity::text AS quantity,quantity_kind,stock_state
             FROM crm_observations WHERE brand_id=$1 AND connection_id=$2 AND snapshot_id=$3
                 AND kind='stock' AND external_id=ANY($4) ORDER BY external_id,store_id`, brand, connection, snapshot, pq.Array(ids))
 	})
@@ -228,7 +229,7 @@ func crmSnapshotRows(snapshot integration.Snapshot) ([]crmObservation, []crmObse
 			return nil, nil, 0, 0, invalid
 		}
 	}
-	if !appendCRMStock(&rows, stocks, stores, offerKinds) {
+	if !appendCRMStock(&rows, stocks, stores, offerKinds, snapshot.Identity.StoreNames) {
 		return nil, nil, 0, 0, invalid
 	}
 	return rows, attributes, len(products), len(offers), nil
@@ -242,7 +243,7 @@ func (r *crmObservation) setPrice(price integration.Price) {
 }
 
 func appendCRMStock(rows *[]crmObservation, stocks []integration.StockObservation, stores []integration.ExternalID,
-	offers map[integration.ExternalID]integration.OfferKind) bool {
+	offers map[integration.ExternalID]integration.OfferKind, storeNames map[integration.ExternalID]string) bool {
 	type stockKey struct{ offer, store integration.ExternalID }
 	seen := make(map[stockKey]bool, len(stocks))
 	var allocated int
@@ -261,7 +262,7 @@ func appendCRMStock(rows *[]crmObservation, stocks []integration.StockObservatio
 		} else {
 			return false
 		}
-		*rows = append(*rows, crmObservation{Kind: "stock", ID: s.OfferID, OfferKind: s.OfferKind, Store: store,
+		*rows = append(*rows, crmObservation{Kind: "stock", ID: s.OfferID, OfferKind: s.OfferKind, Store: store, Name: storeNames[s.StoreID],
 			Observed: s.ObservedAt, Quantity: s.Quantity, QuantityKind: s.Kind, StockState: s.State})
 	}
 	return allocated == len(offers)*len(stores)

@@ -38,7 +38,10 @@ func snapshotFixture(cfg integration.ConnectionConfig) integration.Snapshot {
 	stock := integration.StockObservation{OfferID: o.ID, OfferKind: o.Kind, StoreID: cfg.Stores[0], Kind: integration.FreeStock,
 		Quantity: &qty, State: integration.StockObserved, ObservedAt: now}
 	pagination := integration.Pagination{Limit: 1, Total: 1}
-	return integration.Snapshot{Identity: integration.ConnectionIdentity{Provider: "moysklad", Account: cfg.ExpectedAccount, Stores: cfg.Stores},
+	return integration.Snapshot{Identity: integration.ConnectionIdentity{
+		Provider: "moysklad", Account: cfg.ExpectedAccount, Stores: cfg.Stores,
+		StoreNames: map[integration.ExternalID]string{cfg.Stores[0]: "Основной склад"},
+	},
 		PriceType: cfg.PriceType, CurrencyID: cfg.CurrencyID, StartedAt: now, FinishedAt: now,
 		Products: []integration.Page[integration.Product]{{Pagination: pagination, Rows: []integration.Product{p}}},
 		Offers:   []integration.Page[integration.Offer]{{Pagination: pagination, Rows: []integration.Offer{o}}},
@@ -148,8 +151,35 @@ func TestPostgresCRMWorkerSnapshotAPI(t *testing.T) {
 	if err := json.Unmarshal(call(http.MethodGet, path+"?q=LINEN", "", 0, 200), &page); err != nil ||
 		len(page.Items) != 1 || len(page.Stock) != 1 || page.Items[0].Size != "M" || page.Items[0].Color != "Бежевый" ||
 		page.Items[0].PriceMinor == nil || *page.Items[0].PriceMinor != "649900" || page.Currency != integration.RUB ||
-		page.Stock[0].Quantity == nil || *page.Stock[0].Quantity != "7.5" {
+		page.Stock[0].Quantity == nil || *page.Stock[0].Quantity != "7.5" ||
+		page.Stock[0].QuantityKind != integration.FreeStock || page.Stock[0].StoreName == nil ||
+		*page.Stock[0].StoreName != "Основной склад" {
 		t.Fatal("assortment structure or filtering is incorrect")
+	}
+	// A DB-level change simulates a newly supported quantity kind. The API
+	// must return the value stored with the observation, not a SQL literal.
+	exec(t, f.db, `ALTER TABLE crm_observations DROP CONSTRAINT crm_observations_quantity_kind_check`)
+	exec(t, f.db, `UPDATE crm_observations SET quantity_kind='future_kind' WHERE brand_id=$1 AND connection_id=$2 AND snapshot_id=$3 AND kind='stock'`,
+		c.BrandID, c.ID, latest.Snapshot.ID)
+	var changed usecase.CRMAssortment
+	if err := json.Unmarshal(call(http.MethodGet, path+"?q=LINEN", "", 0, 200), &changed); err != nil ||
+		len(changed.Stock) != 1 || changed.Stock[0].QuantityKind != "future_kind" {
+		t.Fatal("assortment did not return the stored quantity kind")
+	}
+	// Previous snapshots have NULL or empty names. Keep the optional API field
+	// compatible with both representations while retaining the stock value.
+	exec(t, f.db, `UPDATE crm_observations SET name=NULL WHERE brand_id=$1 AND connection_id=$2 AND snapshot_id=$3 AND kind='stock'`,
+		c.BrandID, c.ID, latest.Snapshot.ID)
+	var legacy usecase.CRMAssortment
+	if err := json.Unmarshal(call(http.MethodGet, path+"?q=LINEN", "", 0, 200), &legacy); err != nil ||
+		len(legacy.Stock) != 1 || legacy.Stock[0].StoreName != nil {
+		t.Fatal("legacy NULL store name was not preserved")
+	}
+	exec(t, f.db, `UPDATE crm_observations SET name='' WHERE brand_id=$1 AND connection_id=$2 AND snapshot_id=$3 AND kind='stock'`,
+		c.BrandID, c.ID, latest.Snapshot.ID)
+	if err := json.Unmarshal(call(http.MethodGet, path+"?q=LINEN", "", 0, 200), &legacy); err != nil ||
+		len(legacy.Stock) != 1 || legacy.Stock[0].StoreName == nil || *legacy.Stock[0].StoreName != "" {
+		t.Fatal("legacy empty store name was not preserved")
 	}
 	call(http.MethodGet, path, "", 1, 404)
 	foreignPath := fmt.Sprintf("/workspace/brands/%d/crm/connections/%d/snapshots/%d/assortment", foreign.BrandID, foreign.ID, latest.Snapshot.ID)
