@@ -40,19 +40,38 @@ const priceStates: Record<string, string> = {
   unsupported_currency: 'Другая валюта',
 };
 
-function StockCell({ rows, storeIDs }: { rows: CRMStock[]; storeIDs: string[] }) {
+export function StockCell({ rows }: { rows: CRMStock[] }) {
   if (!rows.length) return 'Нет данных';
   return (
     <ul className="crm-stock">
       {rows.map((row) => {
-        const index = storeIDs.indexOf(row.store_id);
+        const name = row.store_name?.trim();
+        const duplicate =
+          name &&
+          rows.some(
+            (other) => other.store_id !== row.store_id && other.store_name?.trim() === name,
+          );
+        const store =
+          row.state === 'unallocated'
+            ? 'Без привязки к складу'
+            : name && !duplicate
+              ? name
+              : `${name || 'Склад'} · ${row.store_id}`;
         return (
           <li key={row.store_id}>
-            {index >= 0 ? `Склад ${index + 1}` : 'Без склада'} ·{' '}
-            <strong>{row.quantity ?? stockStates[row.state] ?? 'Нет данных'}</strong>
-            {row.quantity !== null && row.state !== 'observed' && stockStates[row.state] && (
-              <span className="muted"> · {stockStates[row.state]}</span>
-            )}
+            <span title={row.store_id}>{store}</span> ·{' '}
+            <strong>
+              {row.quantity_kind !== 'free_stock'
+                ? 'Неизвестный вид остатка'
+                : (row.quantity ??
+                  (row.state === 'unallocated'
+                    ? 'Нет данных'
+                    : (stockStates[row.state] ?? 'Нет данных')))}
+            </strong>
+            {row.quantity_kind === 'free_stock' &&
+              row.quantity !== null &&
+              row.state !== 'unallocated' &&
+              stockStates[row.state] && <span className="muted"> · {stockStates[row.state]}</span>}
           </li>
         );
       })}
@@ -60,15 +79,7 @@ function StockCell({ rows, storeIDs }: { rows: CRMStock[]; storeIDs: string[] })
   );
 }
 
-function ItemRow({
-  item,
-  stock,
-  storeIDs,
-}: {
-  item: CRMItem;
-  stock: CRMStock[];
-  storeIDs: string[];
-}) {
+function ItemRow({ item, stock }: { item: CRMItem; stock: CRMStock[] }) {
   return (
     <tr>
       <th scope="row">
@@ -83,7 +94,7 @@ function ItemRow({
           : crmPrice(item.price_minor)}
       </td>
       <td>
-        <StockCell rows={stock} storeIDs={storeIDs} />
+        <StockCell rows={stock} />
       </td>
       <td>{item.archived ? 'В архиве' : 'Активен'}</td>
       <td>
@@ -97,12 +108,10 @@ export function CRMPreview({
   brand,
   connection,
   snapshot,
-  storeIDs,
 }: {
   brand: number;
   connection: number;
   snapshot: CRMSnapshot;
-  storeIDs: string[];
 }) {
   const title = useId();
   const search = useId();
@@ -189,7 +198,7 @@ export function CRMPreview({
                       'SKU',
                       'Размер и цвет',
                       'Цена',
-                      'Остатки',
+                      'Доступные остатки (free stock)',
                       'Статус',
                       'Получено',
                     ].map((label) => (
@@ -205,7 +214,6 @@ export function CRMPreview({
                       key={item.kind + item.id}
                       item={item}
                       stock={page.data?.stock.filter((row) => row.offer_id === item.id) ?? []}
-                      storeIDs={storeIDs}
                     />
                   ))}
                 </tbody>

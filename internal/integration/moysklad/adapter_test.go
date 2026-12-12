@@ -77,7 +77,7 @@ func connectionResponse(w http.ResponseWriter, r *http.Request, secondAccount st
 		if id == storeB {
 			account = secondAccount
 		}
-		respond(w, map[string]any{"id": id, "accountId": account, "archived": false})
+		respond(w, map[string]any{"id": id, "accountId": account, "name": "Основной склад", "archived": false})
 	case basePath + priceTypesPath:
 		respond(w, []map[string]string{{"id": priceA, "name": "Retail"}})
 	case basePath + currencyPath + rubles:
@@ -211,6 +211,9 @@ func TestReadCatalog(t *testing.T) {
 	if err != nil || identity.Account != acctA || len(identity.Stores) != 2 || len(identity.PriceTypes) != 1 {
 		t.Fatalf("identity = %+v, error = %v", identity, err)
 	}
+	if identity.StoreNames[storeA] != "Основной склад" || identity.StoreNames[storeB] != "Основной склад" {
+		t.Fatalf("store names not read from checked store identities: %+v", identity.StoreNames)
+	}
 	cfg.ExpectedAccount = identity.Account
 	cfg.PriceType = identity.PriceTypes[0].ID
 	cfg.CurrencyID = rubles
@@ -263,6 +266,9 @@ func TestReadCatalog(t *testing.T) {
 			(tc.value == "" && got.Quantity != nil) || (tc.value != "" && (got.Quantity == nil || *got.Quantity != tc.value)) {
 			t.Errorf("incorrect stock observation for %+v: %+v", tc.key, got)
 		}
+	}
+	if snapshot.Identity.StoreNames[storeA] != "Основной склад" {
+		t.Fatalf("snapshot lost checked store name: %+v", snapshot.Identity.StoreNames)
 	}
 }
 
