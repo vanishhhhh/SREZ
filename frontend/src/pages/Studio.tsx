@@ -661,7 +661,7 @@ export function BrandStudioPage() {
         </nav>
       </div>
       {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
-      {allowed && tab === 'qr' && <BrandQR key={brand.id} brand={brand.id} />}
+      {allowed && tab === 'qr' && <BrandQR key={brand.id} brand={brand} />}
       {allowed && tab === 'overview' && <WorkspaceDashboard key={brand.id} brand={brand.id} />}
       {allowed &&
         (tab === 'orders' || tab === 'delivery') &&
