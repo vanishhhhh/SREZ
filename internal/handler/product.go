@@ -28,6 +28,9 @@ func (h *Handler) GetProducts(c *gin.Context) {
 		}
 		defer h.releaseSearchSlot()
 	}
+	h.productPage(c, query)
+}
+func (h *Handler) productPage(c *gin.Context, query usecase.ProductQuery) {
 	page, err := h.products.Browse(c.Request.Context(), query)
 	if errors.Is(err, usecase.ErrCatalogSearchUnavailable) {
 		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "поиск по каталогу временно недоступен"})

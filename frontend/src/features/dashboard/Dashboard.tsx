@@ -12,7 +12,7 @@ type Overview = {
   from: string;
   until: string;
   finance?: { commercial: Sales | null; demo: Sales };
-  catalog?: { published: number; draft: number; hidden: number };
+  catalog?: { followers: number; published: number; draft: number; hidden: number };
   inventory?: {
     variants: number;
     low_stock: number;
@@ -195,6 +195,7 @@ function DashboardContent({ brand }: { brand: number }) {
               <h3>Каталог</h3>
               <Metrics
                 entries={[
+                  ['Подписчики', data.catalog.followers],
                   ['Опубликованы', data.catalog.published],
                   ['Черновики', data.catalog.draft],
                   ['Скрыты', data.catalog.hidden],

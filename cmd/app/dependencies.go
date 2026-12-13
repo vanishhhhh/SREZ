@@ -80,6 +80,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 			h.SetAddressSuggestions(usecase.NewAddressSuggestions(address.NewDaData(token), postgresql.NewAddressBudget(db), authCfg.CSRFKey))
 		}
 	}
+	h.SetFollowing(brandsRepo)
 	h.SetManagement(management)
 	crm := buildCRM(db, authCfg)
 	h.SetCRM(crm)

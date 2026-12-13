@@ -73,7 +73,12 @@ async function fixtures(page: Page, authenticated = false) {
         email_verification_required: true,
       };
     } else if (pathname === '/api/brands') json = brands;
-    else if (pathname === '/api/brands/1/products/manage') json = [product];
+    else if (/^\/api\/(brand-directory|me\/follows)(\/\d+)?$/.test(pathname)) {
+      const items = brands
+        .filter((b) => !pathname.match(/\/\d+$/) || pathname.endsWith('/' + b.id))
+        .map((brand) => ({ brand, followers: 0, following: false }));
+      json = { items, total: items.length, subscriptions: 0 };
+    } else if (pathname === '/api/brands/1/products/manage') json = [product];
     else if (pathname === '/api/products/42/colors')
       json = [{ id: 1, product_id: 42, color: 'Графит', images: product.colors[0].images }];
     else if (pathname === '/api/products/42/colors/1/variants')

@@ -55,6 +55,7 @@ type DashboardDay struct {
 	UnallocatedRefundOrders int64  `db:"unallocated_refund_orders" json:"-"`
 }
 type DashboardCatalog struct {
+	Followers int64 `db:"followers" json:"followers"`
 	Published int64 `db:"published" json:"published"`
 	Draft     int64 `db:"draft" json:"draft"`
 	Hidden    int64 `db:"hidden" json:"hidden"`
