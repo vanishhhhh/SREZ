@@ -33,21 +33,18 @@ test('studio QR lifecycle, downloads and attribution through login', async ({
   await click('Сохранить');
   await expect(page.getByRole('heading', { name: 'Касса' })).toBeVisible();
   await expect(page.getByText(url, { exact: true })).toBeVisible();
-  if (browser.browserType().name() === 'chromium') {
-    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
-    await click('Копировать ссылку');
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-  }
   if (browser.browserType().name() === 'webkit')
     await page.setViewportSize({ width: 390, height: 844 });
-  for (const ext of ['png', 'svg']) {
-    const pending = page.waitForEvent('download');
-    await click('Скачать ' + ext.toUpperCase());
-    const file = await pending;
-    expect(file.suggestedFilename()).toMatch(new RegExp('[.]' + ext + '$'));
-    await file.saveAs(info.outputPath('qr.' + ext));
-  }
-  await preview.screenshot({ path: info.outputPath('svg-preview.png') });
+  await click('Открыть табличку');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.locator('.qr-stage canvas')).toBeVisible();
+  const pending = page.waitForEvent('download');
+  await click('Скачать');
+  const file = await pending;
+  expect(file.suggestedFilename()).toMatch(/[.]png$/);
+  await file.saveAs(info.outputPath('qr.png'));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await click('Деактивировать');
   await expect(page.getByRole('button', { name: 'Активировать', exact: true })).toBeVisible();
   expect((await request.get(url)).status()).toBe(404);
