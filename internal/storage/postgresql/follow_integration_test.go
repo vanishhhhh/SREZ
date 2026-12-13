@@ -37,7 +37,7 @@ func TestPostgresFollowing(t *testing.T) {
 	for _, on := range []bool{true, false, true} {
 		done := make(chan error, 8)
 		for range 8 {
-			go func() { done <- repo.SetFollow(ctx, buyer, f.brand, on) }()
+			go func() { done <- repo.SetFollow(ctx, buyer, f.brand, on, nil) }()
 		}
 		for range 8 {
 			pvmCheck(t, <-done)
@@ -52,7 +52,7 @@ func TestPostgresFollowing(t *testing.T) {
 	check(0)
 	draft, err := f.m.CreateBrand(ctx, f.owner, "Draft", "inactive-draft")
 	pvmCheck(t, err)
-	if !errors.Is(repo.SetFollow(ctx, f.owner, draft.ID(), true), usecase.ErrBrandNotFound) {
+	if !errors.Is(repo.SetFollow(ctx, f.owner, draft.ID(), true, nil), usecase.ErrBrandNotFound) {
 		t.Fatal("draft accepted")
 	}
 }

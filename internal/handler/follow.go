@@ -68,7 +68,7 @@ func (h *Handler) setFollow(c *gin.Context) {
 		c.AbortWithStatus(400)
 		return
 	}
-	err = h.following.SetFollow(c.Request.Context(), actor(c), id, c.Request.Method == "PUT")
+	err = h.following.SetFollow(c.Request.Context(), actor(c), id, c.Request.Method == "PUT", visitDigest(c, id))
 	if errors.Is(err, usecase.ErrBrandNotFound) {
 		c.AbortWithStatus(404)
 		return
