@@ -92,6 +92,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.router.PATCH("/profile", x.bearer, h.patchProfile)
 	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
+	h.promocodeRoutes(x)
 	h.crmRoutes(x)
 	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)

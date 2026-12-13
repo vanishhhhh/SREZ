@@ -54,6 +54,10 @@ type variantUnitRepo struct {
 func (r variantUnitRepo) ProductBrand(context.Context, int64) (int64, error) {
 	return r.brand.ID(), nil
 }
+func (variantUnitRepo) HasActiveBrandMembership(context.Context, int64, int64) (bool, error) {
+	return true, nil
+}
+
 func (r variantUnitRepo) WithinBrand(ctx context.Context, _ int64, fn func(ManagementTx, *entities.Brand) error) error {
 	before := *r.tx
 	before.data.Colors = slices.Clone(r.tx.data.Colors)

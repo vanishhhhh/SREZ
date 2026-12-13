@@ -20,6 +20,10 @@ func (r *rejectManagement) CreateBrand(context.Context, int64, entities.Brand) (
 	r.calls++
 	return nil, usecase.ErrResourceHidden
 }
+func (*rejectManagement) HasActiveBrandMembership(context.Context, int64, int64) (bool, error) {
+	return true, nil
+}
+
 func (r *rejectManagement) WithinBrand(context.Context, int64, func(usecase.ManagementTx, *entities.Brand) error) error {
 	r.calls++
 	return usecase.ErrResourceHidden

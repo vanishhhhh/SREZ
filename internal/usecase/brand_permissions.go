@@ -24,9 +24,14 @@ const (
 	financeRead        BrandPermission = "finance.read"
 )
 
+const (
+	promocodesManage    BrandPermission = "promocodes.manage"
+	promocodesStatsRead BrandPermission = "promocodes.stats.read"
+)
+
 func BrandPermissions(role entities.BrandRole, grants []string) []BrandPermission {
 	if role == entities.BrandOwner {
-		return []BrandPermission{brandEdit, studioEdit, studioPublish, productsManage, ordersRead, ordersFulfill, inventoryRead, inventoryManage, inventoryReconcile, deliveryManage, teamManage, financeRead}
+		return []BrandPermission{brandEdit, studioEdit, studioPublish, productsManage, ordersRead, ordersFulfill, inventoryRead, inventoryManage, inventoryReconcile, deliveryManage, teamManage, financeRead, promocodesManage, promocodesStatsRead}
 	}
 	permissions := make([]BrandPermission, 0)
 	editor, support := slices.Contains(grants, "editor"), slices.Contains(grants, "support")
