@@ -39,7 +39,7 @@ function amount(kopecks: string): string {
   return `${(value / 100n).toLocaleString('ru-RU')},${String(value % 100n).padStart(2, '0')} ₽`;
 }
 
-function Metrics({ entries }: { entries: [string, string | number][] }) {
+export function Metrics({ entries }: { entries: [string, string | number][] }) {
   return (
     <dl className="workspace-metrics">
       {entries.map(([label, value]) => (

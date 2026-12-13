@@ -1,0 +1,39 @@
+.qr-card {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.qr-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.qr-preview {
+  max-width: 100%;
+  width: 220px;
+  aspect-ratio: 1;
+  margin: auto;
+  display: grid;
+  place-items: center;
+}
+.qr-preview img {
+  max-width: 100%;
+  height: auto;
+}
+.qr-tools h3 {
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .qr-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .workspace-dashboard .field {
+    max-width: 100%;
+    min-width: 0;
+  }
+}

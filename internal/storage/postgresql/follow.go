@@ -7,7 +7,7 @@ import (
 	"srez/internal/usecase"
 )
 
-func (b *Brands) SetFollow(ctx context.Context, user, brand int64, on bool) error {
+func (b *Brands) SetFollow(ctx context.Context, user, brand int64, on bool, digest []byte) error {
 	if !on {
 		_, err := b.db.ExecContext(ctx, "DELETE FROM brand_follows WHERE user_id=$1 AND brand_id=$2", user, brand)
 		return err
@@ -25,9 +25,21 @@ func (b *Brands) SetFollow(ctx context.Context, user, brand int64, on bool) erro
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO brand_follows(user_id,brand_id) VALUES($1,$2) ON CONFLICT DO NOTHING", user, brand)
+	res, err := tx.ExecContext(ctx, "INSERT INTO brand_follows(user_id,brand_id) VALUES($1,$2) ON CONFLICT DO NOTHING", user, brand)
 	if err != nil {
 		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 1 {
+		_, err = tx.ExecContext(ctx, `WITH first_follow AS (
+ INSERT INTO brand_first_follows(user_id,brand_id,qr_id)
+ VALUES($1,$2,(SELECT qr_id FROM brand_qr_visits WHERE digest=$3 AND brand_id=$2 AND expires_at>now() FOR UPDATE))
+ ON CONFLICT DO NOTHING RETURNING qr_id
+ ) DELETE FROM brand_qr_visits WHERE digest=$3 AND qr_id IN (SELECT qr_id FROM first_follow)`, user, brand, digest)
+		if err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
