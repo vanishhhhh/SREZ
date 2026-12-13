@@ -27,12 +27,17 @@
   flex-direction: column;
   max-width: 16rem;
 }
-.storefront-follow {
+.storefront-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
   min-height: 76px;
   padding-block: 12px;
+}
+.storefront-actions > .button {
+  gap: 9px;
 }
 .follow-strip {
   overflow-x: auto;
@@ -58,7 +63,29 @@
   .follow-tabs .button {
     padding-inline: 12px;
   }
-  .storefront-follow {
-    justify-content: center;
+  .storefront-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .storefront-actions .follow-action {
+    display: contents;
+  }
+  .storefront-actions .follow-action span {
+    grid-column: 1/-1;
+    text-align: center;
+  }
+  .storefront-actions .button {
+    padding-inline: 4px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .storefront-actions > .button {
+    grid-column: 2;
+  }
+}
+@media (max-width: 359px) {
+  .storefront-actions > .button svg {
+    display: none;
   }
 }

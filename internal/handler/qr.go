@@ -34,10 +34,48 @@ func (h *Handler) qrRoutes(x *authHTTP) {
 		return
 	}
 	h.router.GET("/q/:code", h.qr.redirect)
+	h.router.GET("/brands/:slug/placard.png", h.publicBrandPlacard)
 	h.router.GET("/brands/:slug/qr", x.bearer, h.managementReady, h.manageQR)
 	h.router.POST("/brands/:id/qr", x.bearer, h.managementReady, h.manageQR)
 	h.router.PATCH("/brands/:id/qr/:qr", x.bearer, h.managementReady, h.manageQR)
 	h.router.GET("/brands/:slug/qr/:qr/:format", x.bearer, h.managementReady, h.manageQR)
+}
+
+// publicBrandPlacard generates a QR code for the public storefront URL. The
+// brand lookup deliberately uses the same active-brand service as GET /brands/:slug.
+func (h *Handler) publicBrandPlacard(c *gin.Context) {
+	slug := c.Param("slug")
+	if !brandSlugPattern.MatchString(slug) {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	brand, err := h.brands.Get(c.Request.Context(), slug)
+	if errors.Is(err, usecase.ErrBrandNotFound) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	select {
+	case h.qr.renders <- struct{}{}:
+		defer func() { <-h.qr.renders }()
+	default:
+		c.AbortWithStatus(http.StatusTooManyRequests)
+		return
+	}
+	storefrontURL := strings.TrimRight(h.qr.origin, "/") + "/brands/" + brand.Slug()
+	data, err := qrImage(storefrontURL, "png")
+	if err != nil {
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	c.Header("Content-Location", storefrontURL)
+	c.Header("X-Srez-Brand-Id", strconv.FormatInt(brand.ID(), 10))
+	c.Header("Cache-Control", "public, max-age=300")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, "image/png", data)
 }
 
 func visitCookie(brand int64) string { return "srez_qr_" + strconv.FormatInt(brand, 10) }

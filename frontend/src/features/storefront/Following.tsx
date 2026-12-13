@@ -82,17 +82,9 @@ function Follow({ item, reload }: { item: Item; reload: () => Promise<void> }) {
 export function StoreFollow({ id }: { id: number }) {
   const result = useDirectory('/' + id);
   const item = result.data?.items[0];
-  return (
-    <div className="container storefront-follow">
-      {item ? (
-        <Follow key={id} item={item} reload={result.reload} />
-      ) : result.error ? (
-        <LoadError message={result.error} retry={result.reload} />
-      ) : (
-        <span role="status" aria-label="Загружаем подписку" className="spinner" />
-      )}
-    </div>
-  );
+  if (item) return <Follow key={id} item={item} reload={result.reload} />;
+  if (result.error) return <LoadError message={result.error} retry={result.reload} />;
+  return <span role="status" aria-label="Загружаем подписку" className="spinner" />;
 }
 
 export function BrandsPage() {
