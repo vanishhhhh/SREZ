@@ -6,6 +6,7 @@ import { Button, Notice } from '../../components/ui';
 import { useWelcomeScenes } from './useWelcomeScenes';
 import { GuestWelcomePage } from './GuestWelcomePage';
 import { HomeAccount, HomeStudio } from './HomeAccount';
+import { Personal } from './Following';
 import { HomeDiscovery } from './HomeDiscovery';
 import './home.css';
 
@@ -44,6 +45,7 @@ function Welcome({ user }: { user: Profile | null }) {
   return (
     <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
       {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
+      {user && <Personal />}
       <HomeDiscovery />
       {user && <HomeStudio userID={user.id} />}
     </div>
