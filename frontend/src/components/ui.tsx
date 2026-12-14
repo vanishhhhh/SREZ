@@ -362,18 +362,31 @@ function MediaFrame({
     </div>
   );
 }
-function CardAngle({ src, active }: { src: string; active: boolean }) {
-  const image = useImage(src, false, true, true);
-  const [ready, setReady] = useState(false);
+function CardAngle({
+  src,
+  active,
+  onReady,
+  onFailed,
+}: {
+  src: string;
+  active: boolean;
+  onReady: (src: string) => void;
+  onFailed: (src: string) => void;
+}) {
+  const image = useImage(src, false);
+  useEffect(() => {
+    if (image.failed || (!image.loading && !image.src)) onFailed(src);
+  }, [image.failed, image.loading, image.src, onFailed, src]);
   if (!image.src) return null;
   return (
     <img
-      className={'product-tile__angle' + (ready && active ? ' is-active' : '')}
+      className={'product-tile__angle' + (active ? ' is-active' : '')}
       src={image.src}
       alt=""
       aria-hidden="true"
       referrerPolicy="no-referrer"
-      onLoad={() => setReady(true)}
+      onLoad={() => onReady(src)}
+      onError={() => onFailed(src)}
     />
   );
 }
@@ -386,36 +399,69 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
   const suppressClick = useRef(false);
   const touching = swipes !== null;
   const engaged = position !== null || touching;
+  const visual = useRef<HTMLDivElement>(null);
+  const [warm, setWarm] = useState(false);
+  const [ready, setReady] = useState<string[]>([]);
+  const [lastReady, setLastReady] = useState<string | null>(null);
+  const failed = useCallback((src: string) => {
+    setAngles((items) => items?.filter((item) => item !== src) ?? null);
+  }, []);
+  useEffect(() => {
+    if (!visual.current || typeof IntersectionObserver === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout>;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        clearTimeout(timer);
+        if (entry.isIntersecting) timer = setTimeout(() => setWarm(true), 60);
+        else setWarm(false);
+      },
+      { rootMargin: '200px 0px' },
+    );
+    observer.observe(visual.current);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
   const cover = product.preview_image_url;
   const colorId = product.colors.find((c) => c.preview_image_url === cover)?.id;
+  const requested = engaged || warm;
+  const delay = touching || warm ? 0 : 100;
   useEffect(() => {
-    if (!engaged || angles || !cover || !colorId) return;
+    if (!requested || angles || !cover || !colorId) return;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => {
-        void api
-          .product(String(product.id), controller.signal)
-          .then((detail) => {
-            if (controller.signal.aborted || detail.id !== product.id) return;
-            const images = detail.colors.find((c) => c.id === colorId)?.images || [];
-            setAngles([...new Set(images.filter((src) => src && src !== cover))]);
-          })
-          .catch(() => {
-            if (!controller.signal.aborted) setSwipes(null);
-          });
-      },
-      touching ? 0 : 100,
-    );
+    const timer = setTimeout(() => {
+      void api
+        .product(String(product.id), controller.signal)
+        .then((detail) => {
+          if (controller.signal.aborted || detail.id !== product.id) return;
+          const images = detail.colors.find((c) => c.id === colorId)?.images || [];
+          setAngles([...new Set(images.filter((src) => src && src !== cover))]);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setWarm(false);
+            setSwipes(null);
+          }
+        });
+    }, delay);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [engaged, angles, cover, colorId, product.id, touching]);
+  }, [requested, delay, angles, cover, colorId, product.id]);
   const count = 1 + (angles?.length ?? 0);
   const index =
     position === null
       ? (((swipes ?? 0) % count) + count) % count
       : Math.min(count - 1, Math.floor(position * count));
+  const target = angles?.[index - 1] ?? null;
+  const shown = target && !ready.includes(target) ? lastReady : target;
+  useEffect(() => {
+    setLastReady(shown);
+  }, [shown]);
+  const displayed = shown && angles ? angles.indexOf(shown) + 1 : 0;
+  const pending = (touching && !angles) || (target && target !== shown);
   function point(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse') return;
     setSwipes(null);
@@ -425,6 +471,7 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
   return (
     <div
       className="product-tile__visual product-tile__visual--gallery"
+      ref={visual}
       onPointerDown={(event) => {
         suppressClick.current = false;
         start.current =
@@ -456,12 +503,23 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
       }}
     >
       <Media src={cover} alt={product.name} />
-      {engaged &&
-        angles?.map((src, i) => <CardAngle key={src} src={src} active={i + 1 === index} />)}
-      {engaged && count > 1 && (
+      {angles?.map(
+        (src) =>
+          (warm || src === target || ready.includes(src)) && (
+            <CardAngle
+              key={src}
+              src={src}
+              active={shown === src}
+              onFailed={failed}
+              onReady={(url) => setReady((prev) => (prev.includes(url) ? prev : [...prev, url]))}
+            />
+          ),
+      )}
+      {pending && <span className="product-tile__waiting" aria-hidden="true" />}
+      {(engaged || warm) && count > 1 && (
         <span className="product-tile__photo-indicator" aria-hidden="true">
           {Array.from({ length: count }, (_, i) => (
-            <i key={i} className={index === i ? 'is-active' : ''} />
+            <i key={i} className={displayed === i ? 'is-active' : ''} />
           ))}
         </span>
       )}
