@@ -27,6 +27,29 @@
   flex-direction: column;
   max-width: 16rem;
 }
+.storefront-actions-bar {
+  background: var(--brand-background);
+  color: var(--brand-text);
+}
+.storefront-actions .button--solid {
+  background: var(--brand-text);
+  color: var(--brand-background);
+}
+.storefront-actions .button--solid:hover {
+  background: var(--brand-accent);
+}
+.storefront-actions .button--outline {
+  color: var(--brand-text);
+  border-color: currentColor;
+}
+.storefront-actions .button--outline:hover {
+  background: var(--brand-text);
+  color: var(--brand-background);
+  border-color: var(--brand-text);
+}
+.storefront-actions .button:focus-visible {
+  outline-color: var(--brand-text);
+}
 .storefront-actions {
   display: flex;
   justify-content: flex-end;
