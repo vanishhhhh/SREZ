@@ -19,7 +19,7 @@ type Overview = {
   from: string;
   until: string;
   finance?: { commercial: Sales | null; demo: Sales };
-  catalog?: { published: number; draft: number; hidden: number };
+  catalog?: { followers: number; published: number; draft: number; hidden: number };
   inventory?: {
     variants: number;
     low_stock: number;
@@ -46,7 +46,7 @@ function amount(kopecks: string): string {
   return `${(value / 100n).toLocaleString('ru-RU')},${String(value % 100n).padStart(2, '0')} ₽`;
 }
 
-function Metrics({ entries }: { entries: [string, string | number][] }) {
+export function Metrics({ entries }: { entries: [string, string | number][] }) {
   return (
     <dl className="workspace-metrics">
       {entries.map(([label, value]) => (
@@ -208,6 +208,7 @@ function DashboardContent({ brand }: { brand: number }) {
               <h3>Каталог</h3>
               <Metrics
                 entries={[
+                  ['Подписчики', data.catalog.followers],
                   ['Опубликованы', data.catalog.published],
                   ['Черновики', data.catalog.draft],
                   ['Скрыты', data.catalog.hidden],

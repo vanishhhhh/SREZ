@@ -24,6 +24,7 @@ const (
 
 // ProductQuery describes a public catalog selection. Prices are in kopecks.
 type ProductQuery struct {
+	FollowingUserID    int64 // Set only by the authenticated feed.
 	Category           entities.ProductCategory
 	BrandID            int64
 	MinPrice, MaxPrice *int64

@@ -149,7 +149,7 @@ export function CartPage() {
               )
                 return;
               void action.run(async () => {
-                const id = await buyerStore.resolveCheckout();
+                const id = await buyerStore.resolveCheckout(state.operation?.key ?? '');
                 if (id) navigate('/orders/' + id);
               });
             }}

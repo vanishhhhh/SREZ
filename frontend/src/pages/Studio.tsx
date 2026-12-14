@@ -1,4 +1,5 @@
 import { Promocodes } from '../features/promocodes/Promocodes';
+import { BrandQR } from '../features/dashboard/BrandQR';
 import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
 import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
@@ -549,6 +550,7 @@ const workspaceSections = [
   { id: 'products', label: 'Товары', permission: 'products.manage' },
   { id: 'delivery', label: 'Доставка', permission: 'delivery.manage' },
   { id: 'page', label: 'Studio', permission: 'studio.edit' },
+  { id: 'qr', label: 'QR-коды', permission: 'studio.edit' },
   { id: 'integrations', label: 'Интеграции', permission: '' },
   { id: 'team', label: 'Команда', permission: 'team.manage' },
   { id: 'settings', label: 'Настройки бренда', permission: 'brand.edit' },
@@ -589,7 +591,7 @@ export function BrandStudioPage() {
   const sections = workspaceSections.filter(
     ({ id, permission }) =>
       (!permission || permissions.includes(permission)) &&
-      (!blocked || (id !== 'page' && id !== 'integrations')) &&
+      (!blocked || (id !== 'page' && id !== 'qr' && id !== 'integrations')) &&
       (id !== 'integrations' || role === 'owner'),
   );
   const tab = requestedTab ?? (permissions.includes('products.manage') ? 'products' : 'overview');
@@ -673,6 +675,7 @@ export function BrandStudioPage() {
           }
         />
       )}
+      {allowed && tab === 'qr' && <BrandQR key={brand.id} brand={brand} />}
       {allowed && tab === 'overview' && <WorkspaceDashboard key={brand.id} brand={brand.id} />}
       {allowed &&
         (tab === 'orders' || tab === 'delivery') &&

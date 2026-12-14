@@ -18,9 +18,9 @@ func pgPromoInput(code string) usecase.PromoCreate {
 		Value: 500, Scope: entities.PromoAllProducts, StartsAt: start, EndsAt: start.AddDate(20, 0, 0)}}
 }
 
-func TestPostgresPromocodeUpgradeFrom038(t *testing.T) {
+func TestPostgresPromocodeUpgradeFromMain041(t *testing.T) {
 	db := testDB(t)
-	applyMigrationPrefix(t, db, "039_promocode_core.sql")
+	applyMigrationPrefix(t, db, "041_promocode_core.sql")
 	ctx := t.Context()
 	users := usecase.NewUsers(postgresql.NewUsers(db))
 	owner := managedUser(t, users, "promo_upgrade_owner")

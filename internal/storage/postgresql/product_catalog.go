@@ -30,6 +30,9 @@ func catalogSelection(q usecase.ProductQuery) (string, []any) {
 		args = append(args, value)
 		conditions.WriteString(fmt.Sprintf(expression, len(args)))
 	}
+	if q.FollowingUserID != 0 {
+		add(" AND EXISTS (SELECT 1 FROM brand_follows f WHERE f.user_id=$%d AND f.brand_id=p.brand_id)", q.FollowingUserID)
+	}
 	if q.Category != "" {
 		add(" AND p.category = $%d", q.Category)
 	}
@@ -91,7 +94,7 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 	if err != nil {
 		return nil, err
 	}
-	if p.index != nil && q.Search == "" && q.Sort != "relevance" {
+	if q.FollowingUserID == 0 && p.index != nil && q.Search == "" && q.Sort != "relevance" {
 		return p.browseIndexed(ctx, q)
 	}
 	if q.Search != "" {

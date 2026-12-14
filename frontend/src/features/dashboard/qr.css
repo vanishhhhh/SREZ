@@ -1,0 +1,38 @@
+.qr-card {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 24px;
+  align-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qr-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.qr-tools h3 {
+  margin: 0 12px 0 0;
+}
+.qr-preview {
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  background: #fff;
+  border-radius: 18px;
+}
+.qr-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+@media (max-width: 600px) {
+  .qr-card {
+    grid-template-columns: 1fr;
+  }
+  .qr-preview {
+    max-width: 240px;
+  }
+}

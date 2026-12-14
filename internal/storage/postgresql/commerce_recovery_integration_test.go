@@ -169,7 +169,7 @@ func TestPostgresPromocodeCommerceTerminalRecovery(t *testing.T) {
 
 func TestPostgresPromocodeCommerceUpgradeFrom040(t *testing.T) {
 	db := testDB(t)
-	applyMigrationPrefix(t, db, "041_promocode_terminal_recovery.sql")
+	applyMigrationPrefix(t, db, "043_promocode_terminal_recovery.sql")
 	// The fixture is written by the current application, which also needs 042.
 	// Install its additive schema for fixture generation, then remove it so the
 	// upgrader starts from the original 040 journal and schema.

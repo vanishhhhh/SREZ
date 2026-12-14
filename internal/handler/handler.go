@@ -13,6 +13,8 @@ import (
 )
 
 type Handler struct {
+	qr                 *qrHTTP
+	following          usecase.Following
 	router             *gin.Engine
 	users              *usecase.Users
 	brands             *usecase.Brands
@@ -96,6 +98,8 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.crmRoutes(x)
 	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)
+	h.qrRoutes(x)
+	h.followRoutes(x)
 	h.orderRoutes(x)
 	h.commerceRoutes(x)
 	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)

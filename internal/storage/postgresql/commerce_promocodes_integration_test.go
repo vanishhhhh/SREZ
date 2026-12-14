@@ -301,7 +301,7 @@ func TestPostgresPromocodeCommerceFirstOnlyAndStale(t *testing.T) {
 
 func TestPostgresPromocodeCommerceUpgradeFrom039(t *testing.T) {
 	db := testDB(t)
-	applyMigrationPrefix(t, db, "040_promocode_commerce.sql")
+	applyMigrationPrefix(t, db, "042_promocode_commerce.sql")
 	f := seedPVMFixture(t, db, true)
 	var id int64
 	pvmCheck(t, db.Get(&id, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before)

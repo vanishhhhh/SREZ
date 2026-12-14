@@ -872,3 +872,45 @@ test('checkout recovery survives tabs and account changes when the request never
     await api.dispose();
   }
 });
+
+test('reload after checkout acknowledgement preserves the single committed order', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const api = await playwright.request.newContext({ baseURL });
+  try {
+    const user = await account(api, new URL(baseURL!).origin);
+    const data = await seed(api, user.token);
+    await api.post('/api/v2/cart/items', {
+      headers: data.headers,
+      data: { product_variant_id: data.variant.id, quantity: 1 },
+    });
+    await login(page, user.username);
+    await page.goto('/cart');
+    await fillDelivery(page);
+    let acknowledged = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/v2/checkout-operation', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.continue();
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      acknowledged = true;
+      await gate;
+      await route.abort().catch(() => {});
+    });
+    await page.getByRole('button', { name: 'Зарезервировать на 15 минут' }).click();
+    await expect.poll(() => acknowledged).toBe(true);
+    await page.reload();
+    release();
+    await page.goto('/orders');
+    await expect(page.locator('.order-card')).toHaveCount(1);
+    const response = await api.get('/api/v2/orders', { headers: data.headers });
+    expect(await response.json()).toHaveLength(1);
+  } finally {
+    await api.dispose();
+  }
+});

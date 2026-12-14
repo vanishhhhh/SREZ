@@ -98,7 +98,7 @@ func dashboardTotals(trend []usecase.DashboardDay) (*usecase.DashboardFinance, e
 func (t *managementTx) DashboardCatalog(ctx context.Context) (*usecase.DashboardCatalog, error) {
 	var result usecase.DashboardCatalog
 	err := t.tx.GetContext(ctx, &result, `
- SELECT count(*) FILTER(WHERE status='published') AS published,
+ SELECT (SELECT count(*) FROM brand_follows WHERE brand_id=$1) AS followers, count(*) FILTER(WHERE status='published') AS published,
    count(*) FILTER(WHERE status='draft') AS draft,
    count(*) FILTER(WHERE status='hidden') AS hidden
  FROM products WHERE brand_id=$1`, t.brandID)

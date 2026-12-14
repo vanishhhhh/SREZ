@@ -179,6 +179,41 @@ describe('buyer shared state and write safety', () => {
     await expect(store.checkout()).rejects.toThrow('историю');
     expect(post).toHaveBeenCalledTimes(1);
   });
+  it.each([undefined, 456])(
+    'does not close a newer operation when the displayed key is stale (result %s)',
+    async (resultID) => {
+      const operation = vi.mocked(buyerAPI.operation);
+      operation.mockResolvedValue({ key: 'srez-op:new', result_id: resultID });
+      const store = new BuyerStore();
+      store.activate(1);
+      await store.refresh();
+      operation.mockClear();
+      await expect(store.resolveCheckout('srez-op:old')).rejects.toThrow('Попытка изменилась');
+      expect(operation.mock.calls.every(([method]) => method !== 'DELETE')).toBe(true);
+      expect(store.snapshot().operation?.key).toBe('srez-op:new');
+    },
+  );
+  it('keeps the committed order in history if the page reloads after acknowledgement', async () => {
+    let acknowledged = false;
+    vi.mocked(buyerAPI.operation).mockImplementation(async (method, key, resultID) => {
+      if (method === 'DELETE') {
+        expect(key).toBe('srez-op:committed');
+        expect(resultID).toBe(order.id);
+        acknowledged = true;
+      }
+      return acknowledged ? { key: '' } : { key: 'srez-op:committed', result_id: order.id };
+    });
+    vi.spyOn(buyerAPI, 'orders').mockResolvedValue([order]);
+    const first = new BuyerStore();
+    first.activate(1);
+    await first.refresh();
+    expect(await first.resolveCheckout('srez-op:committed')).toBe(order.id);
+    const reloaded = new BuyerStore();
+    reloaded.activate(1);
+    await reloaded.refresh();
+    expect(reloaded.snapshot().checkoutUncertain).toBe(false);
+    expect((await buyerAPI.orders())[0].id).toBe(order.id);
+  });
   it('clears private counts and uncertainty on logout', async () => {
     const store = new BuyerStore();
     store.activate(1);

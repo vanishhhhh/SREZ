@@ -130,10 +130,11 @@ export class BuyerStore {
       // A failed status lookup cannot resolve an earlier submission.
     }
   }
-  resolveCheckout = () =>
+  resolveCheckout = (expectedKey: string) =>
     this.change(async () => {
       const operation = await buyerAPI.operation();
-      if (!operation.key) throw new Error('Операция уже закрыта. Проверьте историю заказов.');
+      if (!operation.key || operation.key !== expectedKey)
+        throw new Error('Попытка изменилась. Проверьте актуальное состояние и историю заказов.');
       if (operation.result_id) {
         // The order ID is already known before acknowledgement. A failed
         // acknowledgement can leave the recovery link available for another read.
