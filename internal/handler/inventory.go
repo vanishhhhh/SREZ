@@ -213,3 +213,31 @@ func inventoryMutationResult(c *gin.Context, applied bool, err error) {
 		c.JSON(http.StatusOK, gin.H{"applied": applied})
 	}
 }
+func (h *Handler) inventoryGroups(c *gin.Context) {
+	brand, ok := resourceID(c)
+	if !ok {
+		return
+	}
+	q, cursor, err := inventoryQuery(c.Request.URL.RawQuery, true)
+	if err != nil {
+		managementHTTPError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 4*time.Second)
+	defer cancel()
+	var color int64
+	if raw := c.Param("color_id"); raw != "" {
+		color, err = positiveOrderParam(raw)
+		if err != nil {
+			managementHTTPError(c, err)
+			return
+		}
+	}
+	page, err := h.management.InventoryGroups(ctx, actor(c), brand, color, q, cursor)
+	if err != nil {
+		managementHTTPError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, page)
+}

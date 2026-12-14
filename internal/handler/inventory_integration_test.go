@@ -108,12 +108,77 @@ func TestPostgresHTTPInventory(t *testing.T) {
 	staff.call("GET", detail+"/movements?cursor="+first.NextCursor, "", 400)
 	other.call("GET", fmt.Sprintf("/workspace/brands/%d/inventory/variants?cursor=%s", foreign.ID, first.NextCursor), "", 400)
 
+	groups := strings.TrimSuffix(base, "variants") + "groups"
+	sizes := fmt.Sprintf("%s/%d/sizes", groups, color.ID)
+	guest.call("GET", groups, "", 401)
+	other.call("GET", groups, "", 404)
+	readGroups := func(path string) usecase.InventoryGroupPage {
+		return pvmDecode[usecase.InventoryGroupPage](t, staff.call("GET", path, "", 200))
+	}
+	if len(readGroups(fmt.Sprintf("%s/%d/sizes", groups, foreignColor.ID)).Items) != 0 {
+		t.Fatal("foreign sizes")
+	}
+	if _, err := db.Exec(`WITH colors AS (
+ INSERT INTO product_colors(product_id,color,color_key)
+ SELECT $1,'Shade'||n,'shade'||n FROM generate_series(1,1000)n RETURNING id)
+ INSERT INTO product_variants(product_color_id,size,size_key,stock)
+ SELECT id,'XL','xl',12 FROM colors`, product.ID); err != nil {
+		t.Fatal(err)
+	}
+	start := readGroups(groups + "?limit=1")
+	if len(start.Items) != 1 || start.NextCursor == "" || start.Filtered {
+		t.Fatal(start)
+	}
+	g := start.Items[0]
+	if g.ColorID != color.ID || g.ProductID != product.ID || g.Count != 2 || g.Available != "11" || !g.Low || g.Active != 0 || g.Sizes != nil {
+		t.Fatal(g)
+	}
+	filtered := readGroups(groups + "?q=coat-low&low_stock=true&reconciliation=unreconciled")
+	if !filtered.Filtered || len(filtered.Items) != 1 || filtered.Items[0].Count != 1 || filtered.Items[0].Available != "5" {
+		t.Fatal(filtered)
+	}
+	if len(readGroups(groups+"?reconciliation=active").Items) != 0 {
+		t.Fatal("unexpected active")
+	}
+	one := readGroups(sizes + "?limit=1")
+	if one.Items[0].Revision != g.Revision || one.NextCursor == "" || len(one.Items[0].Sizes) != 1 || one.Items[0].Sizes[0].ID != low.ID || one.Items[0].Sizes[0].OnHand != nil {
+		t.Fatal(one)
+	}
+	owner.call("PATCH", fmt.Sprintf("%s/%d", colorPath, color.ID), `{"color":"Graphite"}`, 200)
+	next := readGroups(groups + "?limit=20&cursor=" + start.NextCursor)
+	if len(next.Items) != 20 || next.Previous == "" || next.NextCursor == "" {
+		t.Fatal(next)
+	}
+	last := color.ID
+	for _, row := range next.Items {
+		if row.ColorID <= last || row.Count != 1 || row.Available != "12" {
+			t.Fatal(row)
+		}
+		last = row.ColorID
+	}
+	previous := readGroups(groups + "?cursor=" + next.Previous)
+	if len(previous.Items) != 1 || previous.Items[0].ColorID != color.ID || previous.Items[0].Color != "Graphite" || previous.Items[0].Revision == g.Revision {
+		t.Fatal(previous)
+	}
+	two := readGroups(sizes + "?limit=1&cursor=" + one.NextCursor)
+	if two.Items[0].Revision == g.Revision || two.NextCursor != "" || len(two.Items[0].Sizes) != 1 || two.Items[0].Sizes[0].SKU != "COAT-HIGH" {
+		t.Fatal(two)
+	}
+	other.call("GET", fmt.Sprintf("/workspace/brands/%d/inventory/groups?cursor=%s", foreign.ID, start.NextCursor), "", 400)
+	staff.call("GET", sizes+"?cursor="+start.NextCursor, "", 400)
+	staff.call("GET", groups+"?limit=51", "", 400)
+	owner.call("DELETE", fmt.Sprintf("%s/%d", productVariants, high.ID), "", 204)
+	if changed := readGroups(sizes + "?limit=1&cursor=" + one.NextCursor); len(changed.Items) != 0 || changed.NextCursor != "" {
+		t.Fatal(changed)
+	}
 	rolePath := fmt.Sprintf("%s/members/%d", bpath, staffID)
 	owner.call("PUT", rolePath+"/grants", `{"grants":["editor"]}`, 204)
 	staff.call("GET", base, "", 200)
 	owner.call("PUT", rolePath+"/grants", `{"grants":["editor","support"]}`, 204)
 	staff.call("GET", detail+"/movements", "", 200)
 	owner.call("DELETE", rolePath, "", 204)
+	staff.call("GET", groups, "", 404)
+	staff.call("GET", sizes, "", 404)
 	staff.call("GET", base, "", 404)
 	staff.call("GET", detail, "", 404)
 	staff.call("GET", detail+"/movements", "", 404)
