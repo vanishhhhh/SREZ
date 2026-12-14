@@ -9,7 +9,7 @@ export function LookPreview({
   products,
   selected,
 }: {
-  value: { photo?: number; ids: number[] };
+  value: { photo?: number; ratio?: string; align?: string; ids: number[] };
   products: ProductCard[];
   selected: boolean;
 }) {
@@ -17,6 +17,8 @@ export function LookPreview({
   return (
     <section
       className="container local-look"
+      data-ratio={value.ratio}
+      data-align={value.align}
       data-block-id={lookID}
       data-preview-selected={selected || undefined}
     >

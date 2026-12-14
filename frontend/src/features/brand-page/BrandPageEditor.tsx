@@ -1,3 +1,4 @@
+import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
 import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
@@ -205,7 +206,9 @@ function BrandPageForm({
   const editingSection = sectionMode && section && highlight === sectionID;
   const [collection, setCollection] = useState<Collection>();
   const editingCollection = sectionMode && collection && highlight === collectionID;
-  const [look, setLook] = useState<Collection & { photo?: number }>();
+  const [look, setLook] = useState<
+    Collection & { photo?: number; ratio?: string; align?: string }
+  >();
   const editingLook = sectionMode && look && highlight === lookID;
   const editingLocal = editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
@@ -353,7 +356,6 @@ function BrandPageForm({
     const order = ids.slice();
     order.splice(index, 0, id, ...following);
     setPlacements(placementsFor(order));
-    setUndo(undefined);
   }
   const action = useAction();
   const toast = useToast();
@@ -400,25 +402,28 @@ function BrandPageForm({
     [localMedia, saved.media_ids],
   );
   function dropStarter() {
-    const reason =
-      section || look
-        ? 'На странице уже есть ' +
-          (section && look ? 'оба блока.' : section ? '«Своя секция».' : '«Образ с фото».')
-        : library.length < 2 || !choices.length
-          ? 'Нужны две фотографии и опубликованная вещь бренда.'
-          : '';
+    function reason(variant: DropVariant) {
+      if (section) return 'На странице уже есть «Своя секция».';
+      if (variant === 'collection' && collection) return 'На странице уже есть «Подборка товаров».';
+      if (variant === 'look' && look) return 'На странице уже есть «Образ с фото».';
+      if (library.length < (variant === 'look' ? 2 : 1) || !choices.length)
+        return 'Нужны фото и опубликованные вещи бренда.';
+      return '';
+    }
     return {
       reason,
-      insert: () => {
-        if (reason) return;
+      insert: (variant: DropVariant) => {
+        if (reason(variant)) return;
         const intro = starter(library[0]);
         intro.parts = [
           { id: 1, kind: 'heading', value: 'Новый дроп' },
           { id: 2, kind: 'text', value: 'Верхняя одежда для прохладных дней.' },
         ];
-        insertPosition(sectionID, insertIndex, lookID);
+        insertPosition(sectionID, insertIndex, variant === 'look' ? lookID : collectionID);
         setSection(intro);
-        setLook({ heading: '', photo: library[1], ids: [choices[0].id] });
+        if (variant === 'collection')
+          setCollection({ heading: 'Вещи дропа', ids: choices.slice(0, 3).map((item) => item.id) });
+        else setLook({ heading: '', photo: library[1], ids: [choices[0].id] });
         setInsertAt(undefined);
         selectBlock(sectionID);
         requestAnimationFrame(() => inspectorTitle.current?.focus());
@@ -473,6 +478,7 @@ function BrandPageForm({
           : base;
     const blocks = config.blocks.slice();
     blocks.splice(rows.slice(0, insertIndex).filter((row) => row.block).length, 0, block);
+    setUndo(undefined);
     insertPosition(id);
     editConfig({
       ...config,
@@ -495,6 +501,7 @@ function BrandPageForm({
     const copy = { ...structuredClone(block), id: `b-${crypto.randomUUID()}` };
     const blocks = config.blocks.slice();
     blocks.splice(blocks.indexOf(block) + 1, 0, copy);
+    setUndo(undefined);
     insertPosition(copy.id, ids.indexOf(block.id) + 1);
     editConfig({ ...config, blocks });
     selectBlock(copy.id);
@@ -1362,15 +1369,37 @@ function BrandPageForm({
               change={(next) => setLook({ ...look, ids: next.ids })}
               remove={() => removeBlock(lookID)}
               photoPicker={
-                <StudioMediaPicker
-                  libraryOnly
-                  brandID={brand.id}
-                  library={library}
-                  current={look.photo}
-                  label={look.photo ? 'Заменить фото' : 'Добавить фото'}
-                  disabled={false}
-                  choose={(photo) => setLook({ ...look, photo })}
-                />
+                <>
+                  <StudioMediaPicker
+                    libraryOnly
+                    brandID={brand.id}
+                    library={library}
+                    current={look.photo}
+                    label={look.photo ? 'Заменить фото' : 'Добавить фото'}
+                    disabled={false}
+                    choose={(photo) => setLook({ ...look, photo })}
+                  />
+                  <Field label="Кадр на телефоне">
+                    <select
+                      value={look.ratio ?? '4:5'}
+                      onChange={(event) => setLook({ ...look, ratio: event.target.value })}
+                    >
+                      <option>4:5</option>
+                      <option>1:1</option>
+                      <option>3:2</option>
+                    </select>
+                  </Field>
+                  <Field label="Выравнивание на телефоне">
+                    <select
+                      value={look.align ?? 'center'}
+                      onChange={(event) => setLook({ ...look, align: event.target.value })}
+                    >
+                      <option value="top">Сверху</option>
+                      <option value="center">По центру</option>
+                      <option value="bottom">Снизу</option>
+                    </select>
+                  </Field>
+                </>
               }
             />
           ) : editingCollection && collection ? (

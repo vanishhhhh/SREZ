@@ -356,8 +356,30 @@ for (const width of [1440, 390])
     await page.getByLabel('Добавить товар', { exact: true }).selectOption('3');
     await expect(block.locator('a')).toContainText('Парка «Лес»');
     await expect(hint).toHaveCount(0);
+    const ratio = page.getByLabel('Кадр на телефоне');
+    const align = page.getByLabel('Выравнивание на телефоне');
+    async function crop(r: string, a: string) {
+      await ratio.selectOption(r);
+      await align.selectOption(a);
+      await panel(page, 'Открыть предпросмотр');
+      const box = (await photo.boundingBox())!;
+      expect(box.width / box.height).toBeCloseTo(
+        width === 1440 ? 0.8 : r === '1:1' ? 1 : r === '3:2' ? 1.5 : 0.8,
+        2,
+      );
+      await expect(photo.locator('img')).toHaveCSS(
+        'object-position',
+        width === 1440 || a === 'center' ? '50% 50%' : a === 'top' ? '50% 0%' : '50% 100%',
+      );
+      await expect(photo).toHaveAttribute('data-media-src', '/media/assets/2/content');
+      await panel(page, 'Свойства');
+    }
+    await crop('1:1', 'top');
+    await expect(block.locator('a')).toContainText('Парка «Лес»');
     await button(page, 'Убрать товар 1').click();
     await empty(2);
+    await crop('3:2', 'bottom');
+    await crop('4:5', 'center');
   });
 
 for (const width of [1440, 390])
@@ -371,11 +393,11 @@ for (const width of [1440, 390])
       await panel(page, 'Структура');
       await button(page, 'Добавить блок').click();
       await page.locator('.studio-dialog select').selectOption(products);
-      return button(page, 'Дроп');
+      return button(page, 'Вставить дроп');
     }
     async function blocked(reason: string) {
       await expect(await open()).toBeDisabled();
-      await expect(page.locator('.studio-dialog [role=status]')).toContainText(reason);
+      await expect(page.locator('.studio-dialog')).toContainText(reason);
       await button(page, 'Закрыть').click();
     }
     async function remove(id: string) {
@@ -394,7 +416,7 @@ for (const width of [1440, 390])
     );
     await expect(canvas.locator('.local-look a')).toHaveCount(1);
     await page.getByLabel('Заголовок', { exact: true }).fill('Зима');
-    await blocked('оба блока');
+    await blocked('уже есть «Своя секция»');
     await expect(canvas.locator('.local-section h2')).toHaveText('Зима');
     await row(page, look).locator('.studio-outline__select').click();
     await page.getByLabel('Товар 1', { exact: true }).selectOption('3');
@@ -413,4 +435,43 @@ for (const width of [1440, 390])
     await check(page, [products, collection]);
     await expect(canvas.locator('.local-collection h2')).toHaveText('Архив');
     await expect(button(page, 'Сохранить черновик')).toBeDisabled();
+  });
+
+test('undo deletion survives drop insertion', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/studio/brands/1?tab=page');
+  await insert(page, 'Контакты', products);
+  const id = (await page.locator('[data-editor-block="contacts"]').getAttribute('data-editor-id'))!;
+  await check(page, [products, id]);
+  await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
+  await button(page, 'Добавить блок').click();
+  await page.locator('.studio-dialog select').selectOption('start');
+  await button(page, 'Вставить дроп').click();
+  await check(page, [section, collection, products]);
+  await button(page, 'Отменить последнее действие').click();
+  await check(page, [section, collection, products, id]);
+});
+
+for (const width of [1440, 390])
+  test('drop choices ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await panel(page, 'Структура');
+    const list = page.getByRole('radio', { name: 'Вступление + подборка' });
+    const outfit = page.getByRole('radio', { name: 'Вступление + образ' });
+    await button(page, 'Добавить блок').click();
+    await expect(list).toBeChecked();
+    await outfit.check();
+    await button(page, 'Вставить дроп').click();
+    await check(page, [section, look, products]);
+    await (await actions(page, section)).getByRole('button', { name: /Удалить/ }).click();
+    await panel(page, 'Структура');
+    await button(page, 'Добавить блок').click();
+    await expect(outfit).toBeDisabled();
+    await expect(list).toBeChecked();
+    await page.locator('.studio-dialog select').selectOption(look);
+    await button(page, 'Вставить дроп').click();
+    await check(page, [look, section, collection, products]);
+    await expect(frame(page).locator('.local-look a')).toHaveCount(1);
+    await expect(frame(page).locator('.local-collection .product-tile')).toHaveCount(3);
   });

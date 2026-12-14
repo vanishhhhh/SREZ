@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Button } from '../../components/ui';
 import { brandPageBlocks } from '../../lib/brand-page';
 import type { BlockType } from '../../lib/brand-page';
 import { StudioDialog } from './StudioDialog';
@@ -38,7 +40,7 @@ export function BlockLibrary({
   add,
   close,
 }: {
-  drop?: { reason: string; insert: () => void };
+  drop?: DropOptions;
   addLook?: () => void;
   addCollection?: () => void;
   addSection?: () => void;
@@ -64,25 +66,7 @@ export function BlockLibrary({
           ))}
         </select>
       </label>
-      {import.meta.env.DEV && drop && (
-        <section aria-label="Шаблоны">
-          <h4>Шаблоны</h4>
-          <button
-            type="button"
-            className="studio-block-card"
-            disabled={!!drop.reason}
-            onClick={drop.insert}
-            aria-label="Дроп"
-            aria-describedby="drop-description"
-          >
-            <strong>Дроп</strong>
-            <small id="drop-description">
-              Два редактируемых блока: «Своя секция» и «Образ с фото».
-            </small>
-          </button>
-          {drop.reason && <p role="status">{drop.reason}</p>}
-        </section>
-      )}
+      {import.meta.env.DEV && drop && <DropChoices drop={drop} />}
       <div className="studio-block-library">
         {import.meta.env.DEV && addSection && (
           <button
@@ -135,5 +119,68 @@ export function BlockLibrary({
         ))}
       </div>
     </StudioDialog>
+  );
+}
+
+export type DropVariant = 'collection' | 'look';
+type DropOptions = {
+  reason: (variant: DropVariant) => string;
+  insert: (variant: DropVariant) => void;
+};
+function DropChoices({ drop }: { drop: DropOptions }) {
+  const [choice, setChoice] = useState<DropVariant>('collection');
+  const selected = drop.reason(choice) ? (choice === 'collection' ? 'look' : 'collection') : choice;
+  return (
+    <section aria-label="Шаблоны">
+      <div className="studio-dialog__bar">
+        <h4>Шаблоны · Дроп</h4>
+        <Button disabled={!!drop.reason(selected)} onClick={() => drop.insert(selected)}>
+          Вставить дроп
+        </Button>
+      </div>
+      <div className="studio-block-library" style={{ marginBottom: 16 }}>
+        {(['collection', 'look'] as const).map((variant) => {
+          const reason = drop.reason(variant);
+          const list = variant === 'collection';
+          const title = list ? 'Вступление + подборка' : 'Вступление + образ';
+          return (
+            <label
+              className="studio-block-card"
+              key={variant}
+              style={{
+                cursor: reason ? 'not-allowed' : 'pointer',
+                borderColor: !reason && selected === variant ? 'var(--ink)' : undefined,
+              }}
+            >
+              <BlockDiagram type={list ? 'products' : 'photo-text'} />
+              <strong>
+                <input
+                  type="radio"
+                  style={{
+                    width: 16,
+                    height: 16,
+                    minHeight: 0,
+                    padding: 0,
+                    margin: 0,
+                    verticalAlign: 'middle',
+                    accentColor: 'var(--ink)',
+                  }}
+                  name="drop"
+                  aria-label={title}
+                  aria-describedby={'drop-' + variant}
+                  checked={!reason && selected === variant}
+                  disabled={!!reason}
+                  onChange={() => setChoice(variant)}
+                />{' '}
+                {title}
+              </strong>
+              <small id={'drop-' + variant}>
+                «Своя секция» и {list ? '«Подборка товаров»' : '«Образ с фото»'}. {reason}
+              </small>
+            </label>
+          );
+        })}
+      </div>
+    </section>
   );
 }

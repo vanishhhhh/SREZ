@@ -50,6 +50,18 @@
   font-weight: 600;
 }
 @media (max-width: 700px) {
+  .local-look[data-ratio='1:1'] .look-photo {
+    aspect-ratio: 1;
+  }
+  .local-look[data-ratio='3:2'] .look-photo {
+    aspect-ratio: 3/2;
+  }
+  .local-look[data-align='top'] .look-photo img {
+    object-position: center top;
+  }
+  .local-look[data-align='bottom'] .look-photo img {
+    object-position: center bottom;
+  }
   .local-look {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
