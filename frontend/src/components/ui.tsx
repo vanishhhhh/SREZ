@@ -13,6 +13,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, initials, money, statusName } from '../lib/format';
 import type { ProductCard } from '../lib/types';
+import { api } from '../lib/api';
 import { useImage } from '../features/media/useImage';
 import { FavoriteButton } from '../features/buyer/Buyer';
 import { WishlistButton } from '../features/wishlists/Picker';
@@ -361,69 +362,98 @@ function MediaFrame({
     </div>
   );
 }
+function CardAngle({ src, active }: { src: string; active: boolean }) {
+  const image = useImage(src, false, true, true);
+  const [ready, setReady] = useState(false);
+  if (!image.src) return null;
+  return (
+    <img
+      className={'product-tile__angle' + (ready && active ? ' is-active' : '')}
+      src={image.src}
+      alt=""
+      aria-hidden="true"
+      referrerPolicy="no-referrer"
+      onLoad={() => setReady(true)}
+    />
+  );
+}
+
+function CatalogPhoto({ product }: { product: ProductCard }) {
+  const [position, setPosition] = useState<number | null>(null);
+  const [angles, setAngles] = useState<string[] | null>(null);
+  const hovered = position !== null;
+  const cover = product.preview_image_url;
+  const colorId = product.colors.find((c) => c.preview_image_url === cover)?.id;
+  useEffect(() => {
+    if (!hovered || angles || !cover || !colorId) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void api
+        .product(String(product.id), controller.signal)
+        .then((detail) => {
+          if (controller.signal.aborted || detail.id !== product.id) return;
+          const images = detail.colors.find((c) => c.id === colorId)?.images || [];
+          setAngles([...new Set(images.filter((src) => src && src !== cover))]);
+        })
+        .catch(() => {
+          /* Keep the cover and retry on the next visit. */
+        });
+    }, 100);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hovered, angles, cover, colorId, product.id]);
+  const count = 1 + (angles?.length ?? 0);
+  const index = Math.min(count - 1, Math.floor((position ?? 0) * count));
+  function point(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') return;
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (width) setPosition(Math.max(0, Math.min(1, (event.clientX - left) / width)));
+  }
+  return (
+    <div
+      className="product-tile__visual"
+      onPointerEnter={point}
+      onPointerMove={point}
+      onPointerLeave={() => setPosition(null)}
+      onPointerCancel={() => setPosition(null)}
+    >
+      <Media src={cover} alt={product.name} />
+      {hovered &&
+        angles?.map((src, i) => <CardAngle key={src} src={src} active={i + 1 === index} />)}
+      {hovered && count > 1 && (
+        <span className="product-tile__photo-indicator" aria-hidden="true">
+          {Array.from({ length: count }, (_, i) => (
+            <i key={i} className={index === i ? 'is-active' : ''} />
+          ))}
+        </span>
+      )}
+      {!product.is_available && <span className="product-tile__sold">Нет в наличии</span>}
+    </div>
+  );
+}
+
 export function ProductTile({
   product,
   preview = false,
+  catalog = false,
 }: {
   product: ProductCard;
   preview?: boolean;
+  catalog?: boolean;
 }) {
-  const gallery = Array.from(
-    new Set(
-      [product.preview_image_url, ...product.colors.map((color) => color.preview_image_url)].filter(
-        Boolean,
-      ),
-    ),
-  );
-  const photos = gallery.length ? gallery : [''];
-  const [activePhoto, setActivePhoto] = useState(0);
-  const [hasHovered, setHasHovered] = useState(false);
-  const selectedPhoto = Math.min(activePhoto, photos.length - 1);
-
   return (
     <article className="product-tile">
       <Link className="product-tile__link" to={`/products/${product.id}`}>
-        <div
-          className="product-tile__visual"
-          onPointerEnter={(event) => {
-            if (photos.length > 1 && event.pointerType !== 'touch') setHasHovered(true);
-          }}
-          onPointerMove={(event) => {
-            if (photos.length < 2 || event.pointerType === 'touch') return;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            const position = Math.min(
-              photos.length - 1,
-              Math.floor(((event.clientX - bounds.left) / bounds.width) * photos.length),
-            );
-            setActivePhoto(Math.max(0, position));
-          }}
-          onPointerLeave={() => {
-            setActivePhoto(0);
-          }}
-        >
-          {photos.map((src, index) =>
-            hasHovered || index === selectedPhoto ? (
-              <Media
-                key={`${src}-${index}`}
-                src={src}
-                alt={index === selectedPhoto ? product.name : ''}
-                className={`product-tile__photo${index === selectedPhoto ? ' is-active' : ''}`}
-                eager={index === 0}
-              />
-            ) : null,
-          )}
-          {photos.length > 1 && (
-            <span className="product-tile__photo-indicator" aria-hidden="true">
-              {photos.map((src, index) => (
-                <i
-                  className={index === selectedPhoto ? 'is-active' : ''}
-                  key={`${src}-indicator`}
-                />
-              ))}
-            </span>
-          )}
-          {!product.is_available && <span className="product-tile__sold">Нет в наличии</span>}
-        </div>
+        {catalog && !preview ? (
+          <CatalogPhoto key={product.id + ':' + product.preview_image_url} product={product} />
+        ) : (
+          <div className="product-tile__visual">
+            <Media src={product.preview_image_url} alt={product.name} />
+            {!product.is_available && <span className="product-tile__sold">Нет в наличии</span>}
+          </div>
+        )}
         <div className="product-tile__meta">
           <span>{product.brand_name}</span>
           <strong>{money(product.price_kopecks)}</strong>
