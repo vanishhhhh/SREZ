@@ -89,7 +89,10 @@ test('overview updates the period and renders only returned permission sections'
   staff = true;
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Обработка заказов' })).toBeVisible();
-  await expect(page.getByText('Проблемы доставки')).toBeVisible();
+  await expect(page.getByText('Проблемы доставки', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Тестовые · Проблемы доставки', exact: true }),
+  ).toHaveAttribute('href', '/studio/brands/12?tab=delivery');
   await expect(page.getByRole('heading', { name: 'Продажи и заказы' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'К доставке' })).toHaveAttribute(
     'href',

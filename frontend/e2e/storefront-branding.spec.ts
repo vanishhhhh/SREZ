@@ -352,7 +352,18 @@ test('client navigation clears previous branding before a different brand loads'
   await logoFits(page, brands[0].name);
   for (const name of ['Каталог', 'Мой профиль', 'Студия бренда']) {
     await page.locator('.header').getByRole('link', { name, exact: true }).click();
-    await expect(page.locator('.header .wordmark')).toBeVisible();
+    if (name === 'Студия бренда') {
+      await expect(page).toHaveURL(/\/studio$/);
+      const wordmark = page
+        .locator('.workspace-header')
+        .getByRole('link', { name: 'SREZ Brand Workspace', exact: true });
+      await expect(wordmark).toBeVisible();
+      await expect(wordmark).toHaveAttribute('href', '/studio');
+      await expect(page.locator('.header')).toHaveCount(0);
+    } else {
+      await expect(page.locator('.header .wordmark')).toBeVisible();
+    }
+    await expect(page.locator('.brand-wordmark')).toHaveCount(0);
     await page.goBack();
     await logoFits(page, brands[0].name);
   }

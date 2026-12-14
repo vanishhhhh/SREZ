@@ -308,6 +308,17 @@ test.describe('iPhone menu', () => {
       expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
       await studio.tap();
       await expect(page).toHaveURL(/\/studio$/);
+      if (signedIn) {
+        const workspace = page.locator('.workspace-header');
+        await expect(workspace.getByRole('link', { name: 'SREZ Brand Workspace' })).toHaveAttribute(
+          'href',
+          '/studio',
+        );
+        await expect(openMenu).toHaveCount(0);
+        await expect(navigation).toHaveCount(0);
+        await workspace.getByRole('link', { name: 'Назад к маркетплейсу' }).tap();
+        await expect(page).toHaveURL(/\/catalog$/);
+      }
       await expect(openMenu).toHaveAttribute('aria-expanded', 'false');
       await expect(navigation).toBeHidden();
     });
@@ -377,7 +388,13 @@ test('desktop navigation keeps its alignment across public routes and sign-in', 
   await header.getByRole('link', { name: 'Войти', exact: true }).click();
   await login(page);
   await expect(page).toHaveURL(/\/studio$/);
-  await header.getByRole('link', { name: 'SREZ — главная' }).click();
+  const workspace = page.locator('.workspace-header');
+  await workspace.getByLabel('Меню аккаунта').press('Enter');
+  const home = workspace.getByRole('link', { name: 'Главная SREZ', exact: true });
+  await expect(home).toHaveAttribute('href', '/');
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(header.getByRole('link', { name: 'SREZ — главная' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /здравствуйте/ })).toBeVisible();
   expect((await catalog.boundingBox())!.x).toBeCloseTo(x, 0);
   await expect(header.getByRole('link', { name: 'Избранное: 1' })).toBeVisible();
