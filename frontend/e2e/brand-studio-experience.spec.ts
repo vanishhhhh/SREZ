@@ -75,6 +75,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     const baseline = await getPublished();
     await guest.goto(baseURL + publicRoute);
     await expect(guest.locator('.product-tile')).toHaveCount(1);
+    await expect(guest.locator('.brand-page-content .follow-action button')).toBeVisible();
     const originalDom = await guest.locator('.brand-page-content').innerText();
 
     await login(page, owner);
