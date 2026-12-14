@@ -114,7 +114,7 @@ export function ProductCollection({
   return (
     <div className={`product-grid ${catalog ? 'product-grid--catalog' : ''}`}>
       {data.items.map((product) => (
-        <ProductTile key={product.id} product={product} preview={preview} />
+        <ProductTile key={product.id} product={product} preview={preview} catalog={catalog} />
       ))}
     </div>
   );
