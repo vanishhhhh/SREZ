@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
       changeOrigin: false,
       rewrite: (path: string) => path.replace(/^\/api(?=\/|$)/, ''),
     },
+    '/q/': { target: env.SREZ_API_TARGET || 'http://127.0.0.1:8081', changeOrigin: false },
     '/media': {
       target: env.SREZ_API_TARGET || 'http://127.0.0.1:8081',
       changeOrigin: false,

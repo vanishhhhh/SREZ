@@ -22,35 +22,6 @@ func (h *Handler) managementReady(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Next()
 }
-func (h *Handler) managementRoutes(x *authHTTP) {
-	add := func(method, path string, fn gin.HandlerFunc) {
-		h.router.Handle(method, path, x.bearer, h.managementReady, fn)
-	}
-	add("POST", "/brands", h.createBrand)
-	add("GET", "/me/brands", h.myBrands)
-	add("GET", "/me/brand-invitations", h.myInvitations)
-	// Gin requires identical wildcard names within the GET /brands tree.
-	// These private paths parse :slug as a numeric brand ID.
-	add("GET", "/brands/:slug/manage", h.manageBrand)
-	add("GET", "/brands/:slug/page/manage", h.getBrandPage)
-	add("PUT", "/brands/:id/page/draft", h.saveBrandPage)
-	add("POST", "/brands/:id/page/publish", h.publishBrandPage)
-	add("GET", "/brands/:slug/members", h.members)
-	add("GET", "/brands/:slug/products/manage", h.manageProducts)
-	add("PATCH", "/brands/:id", h.patchBrand)
-	add("POST", "/brands/:id/publish", h.publishBrand)
-	add("POST", "/brands/:id/unpublish", h.unpublishBrand)
-	add("POST", "/brands/:id/invitations", h.invite)
-	add("POST", "/brands/:id/invitations/accept", h.acceptInvitation)
-	add("POST", "/brands/:id/invitations/decline", h.declineInvitation)
-	add("DELETE", "/brands/:id/members/:user_id", h.revoke)
-	add("POST", "/products", h.CreateProduct)
-	add("PATCH", "/products/:id", h.patchProduct)
-	add("POST", "/products/:id/publish", h.publishProduct)
-	add("POST", "/products/:id/hide", h.hideProduct)
-	add("POST", "/products/:id/unpublish", h.unpublishProduct)
-	h.variantRoutes(add)
-}
 func actor(c *gin.Context) int64 { return c.MustGet("auth_user_id").(int64) }
 func resourceID(c *gin.Context) (int64, bool) {
 	value := c.Param("id")
@@ -71,6 +42,8 @@ func managementHTTPError(c *gin.Context, e error) {
 		status, message = 404, "resource not found"
 	case errors.Is(e, usecase.ErrForbidden):
 		status, message = 403, "operation forbidden"
+	case errors.Is(e, usecase.ErrInventoryConflict):
+		status, message = 409, "variant has inventory history or outstanding obligations"
 	case errors.Is(e, usecase.ErrConflict), errors.Is(e, entities.ErrInvalidTransition):
 		status, message = 409, "state conflict"
 	case errors.Is(e, entities.ErrNotReady):
@@ -116,12 +89,18 @@ func (h *Handler) listMine(c *gin.Context, invitations bool) {
 		return
 	}
 	type item struct {
-		Brand brandResponse `json:"brand"`
-		Role  string        `json:"role"`
+		Brand       brandResponse             `json:"brand"`
+		Role        string                    `json:"role"`
+		Grants      []string                  `json:"grants"`
+		Permissions []usecase.BrandPermission `json:"permissions"`
 	}
 	result := make([]item, 0, len(brands))
 	for _, b := range brands {
-		result = append(result, item{brandDTO(b.Brand), string(b.Role)})
+		permissions := []usecase.BrandPermission{}
+		if !invitations {
+			permissions = usecase.BrandPermissions(b.Role, b.Grants)
+		}
+		result = append(result, item{brandDTO(b.Brand), string(b.Role), b.Grants, permissions})
 	}
 	c.JSON(200, result)
 }
@@ -200,10 +179,11 @@ type membershipResponse struct {
 	JoinedAt  *time.Time `json:"joined_at"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	Grants    []string   `json:"grants"`
 }
 
 func memberDTO(m entities.BrandMembership) membershipResponse {
-	return membershipResponse{m.UserID(), m.BrandID(), string(m.Role()), string(m.Status()), m.InvitedByUserID(), m.InvitedAt(), m.JoinedAt(), m.CreatedAt(), m.UpdatedAt()}
+	return membershipResponse{m.UserID(), m.BrandID(), string(m.Role()), string(m.Status()), m.InvitedByUserID(), m.InvitedAt(), m.JoinedAt(), m.CreatedAt(), m.UpdatedAt(), append([]string{}, m.Grants()...)}
 }
 func (h *Handler) members(c *gin.Context) {
 	id, ok := resourceID(c)
@@ -227,12 +207,13 @@ func (h *Handler) invite(c *gin.Context) {
 		return
 	}
 	var r struct {
-		Username string `json:"username"`
+		Username string   `json:"username"`
+		Grants   []string `json:"grants"`
 	}
 	if !decodeUserRequest(c, &r) {
 		return
 	}
-	m, e := h.management.Invite(c.Request.Context(), actor(c), id, r.Username)
+	m, e := h.management.Invite(c.Request.Context(), actor(c), id, r.Username, r.Grants...)
 	if e != nil {
 		managementHTTPError(c, e)
 		return
@@ -341,4 +322,27 @@ func (h *Handler) productAction(c *gin.Context, action string) {
 		return
 	}
 	c.JSON(http.StatusOK, productDTO(*p))
+}
+
+func (h *Handler) changeMemberGrants(c *gin.Context) {
+	id, ok := resourceID(c)
+	if !ok {
+		return
+	}
+	target, err := strconv.ParseInt(c.Param("user_id"), 10, 64)
+	if err != nil || target <= 0 {
+		c.JSON(400, errorResponse{"invalid member ID"})
+		return
+	}
+	var request struct {
+		Grants []string `json:"grants"`
+	}
+	if !decodeUserRequest(c, &request) {
+		return
+	}
+	if err = h.management.ChangeStaffGrants(c.Request.Context(), actor(c), id, target, request.Grants); err != nil {
+		managementHTTPError(c, err)
+		return
+	}
+	c.Status(204)
 }

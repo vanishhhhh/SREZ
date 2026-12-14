@@ -294,3 +294,30 @@
   height: 100%;
   width: 100%;
 }
+
+.brand-editorial--image[data-layout='fullscreen'] {
+  --image-width: 100%;
+  padding-inline: 0;
+}
+
+.brand-page-content .brand-editorial--image[data-layout='fullscreen'] > .editorial-photo {
+  inline-size: 100%;
+  block-size: 100svh;
+  max-block-size: none;
+  aspect-ratio: auto;
+}
+
+@container (width > 550px) {
+  .brand-editorial[data-layout='lookbook'] .brand-editorial__photos {
+    grid-template-columns: minmax(0, 3fr) repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .brand-editorial[data-layout='lookbook'] .editorial-photo:not([data-ratio]) {
+    aspect-ratio: 4 / 5;
+  }
+
+  .brand-editorial[data-layout='lookbook'] .editorial-photo:first-child:not([data-ratio]) {
+    aspect-ratio: 3 / 4;
+  }
+}

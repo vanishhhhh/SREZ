@@ -11,10 +11,12 @@ export function EditorialPhoto({
   image,
   preview,
   index = 0,
+  tallCover,
 }: {
   image: BrandPageImage;
   preview: boolean;
   index?: number;
+  tallCover?: boolean;
 }) {
   const x = image.crop?.x ?? 0.5;
   const y = image.crop?.y ?? 0.5;
@@ -35,6 +37,7 @@ export function EditorialPhoto({
         src={'/media/assets/' + image.media_id + '/content'}
         alt={image.alt || ''}
         authenticated={preview}
+        tallCover={tallCover}
       />
     </div>
   );
@@ -42,17 +45,25 @@ export function EditorialPhoto({
 
 export function EditorialBlock({
   block,
+  alternateRight,
   preview,
   attributes: shared,
 }: {
   block: BrandPageBlock;
+  alternateRight?: boolean;
   preview: boolean;
   attributes: ReturnType<typeof compositionAttributes>;
 }) {
   const content = block.content;
   const images = content.images ?? [];
   const photos = images.map((image, index) => (
-    <EditorialPhoto key={index} image={image} preview={preview} index={index} />
+    <EditorialPhoto
+      key={index}
+      image={image}
+      preview={preview}
+      index={index}
+      tallCover={block.type === 'image' && block.layout === 'fullscreen'}
+    />
   ));
   const rail = useRef<HTMLDivElement>(null);
   const title = content.title ? <h2>{content.title}</h2> : null;
@@ -101,9 +112,9 @@ export function EditorialBlock({
               ) : null
             }
             flow={
-              block.layout === 'photo-right'
+              block.layout === 'photo-right' || alternateRight
                 ? 'visual-right'
-                : block.layout === 'photo-left'
+                : block.layout === 'photo-left' || block.layout === 'alternating'
                   ? 'visual-left'
                   : block.layout === 'text-first'
                     ? 'text-first'

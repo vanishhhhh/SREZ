@@ -34,6 +34,8 @@ export async function account(api: APIRequestContext, label = 'test'): Promise<A
       email: username + '@example.test',
       display_name: 'MVP ' + label,
       password: mvpPassword,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
     },
   });
   expect(registered.status()).toBe(201);
@@ -58,6 +60,7 @@ export async function registerInUI(
   await page.getByLabel('Имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(mvpPassword);
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email\/pending$/);
   const { link } = await verificationMessage(api, email);

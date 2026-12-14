@@ -1,106 +1,77 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Media } from '../../components/ui';
-import { mediaURL } from '../../lib/media';
 
 const widths = [480, 960, 1440] as const;
-const variant = (src: string, width: number) => `${src}?width=${width}`;
+const derivative = (src: string, width: number) => src.split('?', 1)[0] + `?width=${width}`;
 
 type Props = { src: string; alt: string; className?: string; authenticated: boolean };
 
-export function EditorialMedia(props: Props) {
+function useDerivative(mobileSrc?: string, narrowCoverRatio = 0) {
   const root = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number>();
-  useEffect(() => {
+  const [selection, setSelection] = useState<{ width: number; mobile: boolean }>();
+  useLayoutEffect(() => {
     const node = root.current;
-    if (!node) return;
+    const view = node?.ownerDocument.defaultView;
+    if (!node || !view) return;
+    const canvas = node.closest('.brand-page-content');
     const read = () => {
-      const cssWidth = node.clientWidth;
-      if (!cssWidth) return;
-      const requested = cssWidth * (node.ownerDocument.defaultView?.devicePixelRatio ?? 1);
-      setWidth(widths.find((size) => size >= requested) ?? widths[2]);
+      if (!node.clientWidth) return;
+      const narrow = (canvas?.clientWidth ?? view.innerWidth) <= 550;
+      const mobile = narrow && !!mobileSrc;
+      const projectedWidth =
+        narrow && narrowCoverRatio
+          ? Math.max(node.clientWidth, node.clientHeight * (mobile ? 1 : narrowCoverRatio))
+          : node.clientWidth;
+      const requested = projectedWidth * view.devicePixelRatio;
+      const width = widths.find((size) => size >= requested) ?? widths[2];
+      setSelection((current) =>
+        current?.width === width && current.mobile === mobile ? current : { width, mobile },
+      );
     };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    if (canvas) observer.observe(canvas);
+    view.addEventListener('resize', read);
+    return () => {
+      observer.disconnect();
+      view.removeEventListener('resize', read);
+    };
+  }, [mobileSrc, narrowCoverRatio]);
+  return { root, selection };
+}
+
+export function EditorialMedia({ tallCover, ...props }: Props & { tallCover?: boolean }) {
+  const { root, selection } = useDerivative(undefined, tallCover ? 1 : 0);
   return (
     <div ref={root} className="editorial-image-source">
-      {width && <Media {...props} src={variant(props.src, width)} />}
+      {selection && <Media {...props} src={derivative(props.src, selection.width)} />}
     </div>
   );
 }
 
-// Only an already published surface uses native loading. The endpoint still
-// authorizes anonymously on each request. A failed native request can use the
-// managed pipeline's bounded, Retry-After-aware recovery.
 export function HeroMedia({
   src,
   alt,
   className,
   authenticated,
-  split,
   mobileSrc,
   tallCover = false,
-}: Props & { split: boolean; mobileSrc?: string; tallCover?: boolean }) {
-  const [failed, setFailed] = useState<string>();
-  useEffect(() => {
-    if (!mobileSrc || authenticated) return;
-    const screen = matchMedia('(max-width: 550px)');
-    const reset = () => setFailed(undefined);
-    screen.addEventListener('change', reset);
-    return () => screen.removeEventListener('change', reset);
-  }, [mobileSrc, authenticated]);
-  // A full-height cover can upscale even dedicated portrait images by height.
-  // The desktop fallback uses a wider hint for the common landscape source.
-  const fallbackWidth = tallCover && !mobileSrc ? 1440 : 960;
-  if (authenticated || !src.startsWith('/media/assets/') || failed) {
-    return (
-      <Media
-        src={failed || (src.startsWith('/media/assets/') ? variant(src, fallbackWidth) : src)}
-        alt={alt}
-        className={className}
-        eager
-        authenticated={authenticated}
-      />
-    );
-  }
-  const srcSet = (source: string) =>
-    widths.map((width) => '/api' + variant(source, width) + ' ' + width + 'w').join(', ');
-  const photo = (
-    <img
-      src={'/api' + variant(src, 960)}
-      srcSet={srcSet(src)}
-      sizes={
-        tallCover && !mobileSrc
-          ? '(max-width: 550px) max(100vw, 150svh), 100vw'
-          : split
-            ? '(max-width: 550px) 100vw, 50vw'
-            : '100vw'
-      }
-      alt={alt}
-      fetchPriority="high"
-      loading="eager"
-      referrerPolicy="no-referrer"
-      onError={(e) => {
-        const url = new URL(e.currentTarget.currentSrc, window.location.href);
-        setFailed(mediaURL(url.pathname.slice(4) + url.search) || variant(src, fallbackWidth));
-      }}
-    />
-  );
+}: Props & { mobileSrc?: string; tallCover?: boolean }) {
+  const { root, selection } = useDerivative(mobileSrc, tallCover ? 1.5 : 0);
+  const source = (selection?.mobile && mobileSrc) || src;
+  const managed = source.startsWith('/media/assets/');
+  const resolved = managed ? selection && derivative(source, selection.width) : source;
   return (
-    <div className={`media ${className ?? ''}`} data-media-src={src}>
-      {mobileSrc ? (
-        <picture>
-          <source
-            media="(max-width: 550px)"
-            srcSet={srcSet(mobileSrc)}
-            sizes={tallCover ? 'max(100vw, 100svh)' : '100vw'}
-          />
-          {photo}
-        </picture>
-      ) : (
-        photo
+    <div ref={root} className={`storefront-hero-image ${className ?? ''}`}>
+      {resolved && (
+        <Media
+          src={resolved}
+          alt={alt}
+          className="storefront-hero-image__content"
+          eager
+          authenticated={authenticated}
+        />
       )}
     </div>
   );

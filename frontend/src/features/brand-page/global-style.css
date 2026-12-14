@@ -1,0 +1,73 @@
+@media (width > 550px) {
+  .brand-page-content [data-button-style='filled'] {
+    --storefront-button-background: var(--storefront-button-ink);
+    --storefront-button-color: var(--storefront-button-on-ink);
+  }
+  .brand-page-content [data-button-style='outline'] {
+    --storefront-button-background: transparent;
+    --storefront-button-color: var(--storefront-button-ink);
+  }
+  .brand-page-content [data-button-style='soft'] {
+    --storefront-button-background: var(--storefront-button-soft);
+    --storefront-button-color: var(--storefront-button-on-soft);
+  }
+}
+
+@media (width <= 550px) {
+  .brand-page-content
+    :is(
+      [data-mobile-button-style='filled'],
+      [data-button-style='filled']:not([data-mobile-button-style])
+    ) {
+    --storefront-button-background: var(--storefront-button-ink);
+    --storefront-button-color: var(--storefront-button-on-ink);
+  }
+  .brand-page-content
+    :is(
+      [data-mobile-button-style='outline'],
+      [data-button-style='outline']:not([data-mobile-button-style])
+    ) {
+    --storefront-button-background: transparent;
+    --storefront-button-color: var(--storefront-button-ink);
+  }
+  .brand-page-content
+    :is(
+      [data-mobile-button-style='soft'],
+      [data-button-style='soft']:not([data-mobile-button-style])
+    ) {
+    --storefront-button-background: var(--storefront-button-soft);
+    --storefront-button-color: var(--storefront-button-on-soft);
+  }
+}
+
+@media (width > 550px) {
+  .brand-page-content
+    [data-block-id][data-button-style]
+    :is(.pagination .button, .brand-editorial__heading .button):not(:disabled) {
+    background: var(--storefront-button-background);
+    color: var(--storefront-button-color);
+    border-color: currentColor;
+  }
+  .brand-page-content
+    [data-block-id][data-button-style]
+    :is(.pagination .button, .brand-editorial__heading .button):not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+}
+
+@media (width <= 550px) {
+  .brand-page-content
+    [data-block-id]:is([data-button-style], [data-mobile-button-style])
+    :is(.pagination .button, .brand-editorial__heading .button):not(:disabled) {
+    background: var(--storefront-button-background);
+    color: var(--storefront-button-color);
+    border-color: currentColor;
+  }
+  .brand-page-content
+    [data-block-id]:is([data-button-style], [data-mobile-button-style])
+    :is(.pagination .button, .brand-editorial__heading .button):not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+}

@@ -23,11 +23,12 @@ type OrderState struct {
 	CancelBefore time.Time
 	CancelledAt  *time.Time
 	ExpiredAt    *time.Time
+	PaidAt       *time.Time
 	Lines        []OrderLineState
 }
 
 // Order keeps immutable line and money snapshots. The only buyer transition
-// is unpaid -> cancelled within the self-service window; payment is not implemented.
+// is unpaid -> cancelled within the self-service window.
 type Order struct{ state OrderState }
 
 func orderTotal(lines []OrderLineState) (int64, error) {
@@ -72,7 +73,7 @@ func NewOrder(uid int64, lines []OrderLineState, now time.Time) (*Order, error) 
 	return &Order{OrderState{UserID: uid, Status: "unpaid", TotalKopecks: total, CreatedAt: now, CancelBefore: now.Add(OrderCancellationWindow), Lines: append([]OrderLineState(nil), lines...)}}, nil
 }
 func RestoreOrder(s OrderState) (*Order, error) {
-	if s.ID <= 0 || (s.Status != "unpaid" && s.Status != "cancelled" && s.Status != "expired") {
+	if s.ID <= 0 || (s.Status != "unpaid" && s.Status != "cancelled" && s.Status != "expired" && s.Status != "paid") {
 		return nil, invalid("order state")
 	}
 	order, err := NewOrder(s.UserID, s.Lines, s.CreatedAt)
@@ -82,8 +83,11 @@ func RestoreOrder(s OrderState) (*Order, error) {
 	if s.TotalKopecks != order.TotalKopecks() || !s.CancelBefore.Equal(order.state.CancelBefore) {
 		return nil, invalid("order total")
 	}
+	if (s.Status == "paid" && (s.PaidAt == nil || s.PaidAt.Before(s.CreatedAt) || !s.PaidAt.Before(s.CancelBefore))) || (s.Status != "paid" && s.PaidAt != nil) {
+		return nil, invalid("payment timestamp")
+	}
 	switch s.Status {
-	case "unpaid":
+	case "unpaid", "paid":
 		if s.CancelledAt != nil || s.ExpiredAt != nil {
 			return nil, invalid("cancellation")
 		}
@@ -101,6 +105,7 @@ func RestoreOrder(s OrderState) (*Order, error) {
 	order.state.Status = s.Status
 	order.state.CancelledAt = copyTime(s.CancelledAt)
 	order.state.ExpiredAt = copyTime(s.ExpiredAt)
+	order.state.PaidAt = copyTime(s.PaidAt)
 	return order, nil
 }
 func (o Order) ID() int64               { return o.state.ID }
@@ -117,6 +122,7 @@ func (o Order) State() OrderState {
 	s.Lines = o.Lines()
 	s.CancelledAt = o.CancelledAt()
 	s.ExpiredAt = o.ExpiredAt()
+	s.PaidAt = copyTime(o.state.PaidAt)
 	return s
 }
 func (o *Order) Cancel(now time.Time) error {

@@ -158,9 +158,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
           await expect(page.locator('main .page-heading .eyebrow')).toHaveCount(0);
           if (path === '/orders')
             await expect(
-              page.getByText(
-                'Здесь можно посмотреть заказы и их статусы. Оплата пока не подключена.',
-              ),
+              page.getByRole('heading', { name: 'Мои заказы', exact: true }),
             ).toBeVisible();
         }
         if (width === 390 || width === 1440) {

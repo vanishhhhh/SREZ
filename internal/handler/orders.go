@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/json"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -9,20 +11,13 @@ import (
 )
 
 func (h *Handler) SetOrders(orders *usecase.Orders) { h.orders = orders }
-func (h *Handler) orderRoutes(x *authHTTP) {
-	add := func(method, path string, fn gin.HandlerFunc) {
-		h.router.Handle(method, path, x.bearer, func(c *gin.Context) {
-			if h.orders == nil {
-				c.AbortWithStatusJSON(503, errorResponse{"orders unavailable"})
-				return
-			}
-			c.Next()
-		}, fn)
+
+func (h *Handler) ordersReady(c *gin.Context) {
+	if h.orders == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"orders unavailable"})
+		return
 	}
-	add("POST", "/orders", h.checkout)
-	add("GET", "/orders", h.ordersList)
-	add("GET", "/orders/:id", h.order)
-	add("POST", "/orders/:id/cancel", h.cancelOrder)
+	c.Next()
 }
 
 type orderLineResponse struct {
@@ -57,10 +52,43 @@ func orderDTO(order entities.Order) orderResponse {
 	return result
 }
 func (h *Handler) checkout(c *gin.Context) {
-	if !emptyAction(c) {
+	body, ok := readJSONBody(c)
+	if !ok {
 		return
 	}
-	order, err := h.orders.Checkout(c.Request.Context(), actor(c))
+	var input struct {
+		Delivery *entities.Delivery `json:"delivery"`
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) || checkCanonicalJSON(body, input) != nil || json.Unmarshal(body, &input) != nil {
+		shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
+		return
+	}
+	var raw struct {
+		Delivery json.RawMessage `json:"delivery"`
+	}
+	// The canonical decoder has already validated the full object and its keys.
+	if err := json.Unmarshal(body, &raw); err != nil {
+		shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
+		return
+	}
+	if len(raw.Delivery) > 0 {
+		if input.Delivery == nil {
+			shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
+			return
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw.Delivery, &fields); err != nil {
+			shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
+			return
+		}
+		for _, value := range fields {
+			if bytes.Equal(value, []byte("null")) {
+				shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
+				return
+			}
+		}
+	}
+	order, err := h.orders.CheckoutWithDelivery(c.Request.Context(), actor(c), input.Delivery)
 	if err != nil {
 		shoppingHTTPError(c, err)
 		return

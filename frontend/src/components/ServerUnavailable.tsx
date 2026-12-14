@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Button, Icon, PageTitle } from './ui';
+import { Button, PageTitle } from './ui';
 
 export function ServerUnavailable({
   error,
@@ -34,14 +34,14 @@ export function ServerUnavailable({
       </p>
       <div className="button-row">
         <Button onClick={onRetry} loading={busy}>
-          Повторить подключение <Icon name="arrow" size={16} />
+          Повторить подключение
         </Button>
         <Link to="/login" className="button button--outline">
           Войти заново
         </Link>
       </div>
       <Link className="text-link muted" to="/">
-        На главную <Icon name="diagonal" size={16} />
+        На главную
       </Link>
     </section>
   );

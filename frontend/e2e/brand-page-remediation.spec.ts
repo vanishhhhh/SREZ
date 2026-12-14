@@ -590,8 +590,8 @@ test('public hero recovers from a delivery limit and transient storage failure a
       (url) => url.pathname === path,
       async (route) => {
         fallbackAttempts.push(Date.now());
-        if (fallbackAttempts.length <= 3) {
-          const busy = fallbackAttempts.length < 3;
+        if (fallbackAttempts.length <= 2) {
+          const busy = fallbackAttempts.length === 1;
           await route.fulfill({
             status: busy ? 429 : 503,
             headers: { 'Retry-After': '1' },
@@ -601,20 +601,23 @@ test('public hero recovers from a delivery limit and transient storage failure a
       },
     );
     await page.goto('/brands/' + brand.slug);
-    const hero = page.locator('.brand-hero__banner img');
+    const media = page.locator('[data-brand-block="hero"] .storefront-hero-image__content');
+    const hero = media.locator('img');
+    const derivative = `/media/assets/${banner.media_id}/content?width=480`;
+    await expect(media).toHaveAttribute('data-media-src', derivative);
     await expect(hero).toHaveAttribute('src', /^blob:/);
     await expect
       .poll(() => hero.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
-    expect(fallbackAttempts).toHaveLength(4);
+    await hero.evaluate((img: HTMLImageElement) => img.decode());
+    expect(fallbackAttempts).toHaveLength(3);
+    expect(fallbackAttempts[1] - fallbackAttempts[0]).toBeGreaterThanOrEqual(900);
     expect(fallbackAttempts[2] - fallbackAttempts[1]).toBeGreaterThanOrEqual(900);
-    expect(fallbackAttempts[3] - fallbackAttempts[2]).toBeGreaterThanOrEqual(900);
     await page.unrouteAll();
     await page.reload();
-    await expect(hero).toHaveAttribute('srcset', /width=480 480w/);
-    await expect
-      .poll(() => hero.evaluate((img: HTMLImageElement) => img.currentSrc))
-      .toContain('width=480');
+    await expect(media).toHaveAttribute('data-media-src', derivative);
+    await expect(hero).toHaveAttribute('src', /^blob:/);
+    await hero.evaluate((img: HTMLImageElement) => img.decode());
   } finally {
     await api.dispose();
   }

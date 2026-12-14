@@ -76,7 +76,8 @@ describe('buyer DTO boundaries', () => {
   it('rejects unsafe money, inconsistent totals, unknown statuses and invalid deadlines', () => {
     expect(() => readCart({ ...cart, total_kopecks: 9007199254740992 })).toThrow();
     expect(() => readCart({ ...cart, total_kopecks: 1 })).toThrow();
-    expect(() => readOrder({ ...order, status: 'paid' })).toThrow();
+    expect(readOrder({ ...order, status: 'paid' }).status).toBe('paid');
+    expect(() => readOrder({ ...order, status: 'unknown' })).toThrow();
     expect(() => readOrder({ ...order, cancel_before: 'invalid' })).toThrow();
   });
 });

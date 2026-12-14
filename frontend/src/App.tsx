@@ -16,8 +16,6 @@ import { HomePage, CatalogPage, ProductPage, BrandsPage, BrandPage } from './pag
 import { AccountPage, AuthPage } from './pages/Auth';
 import { VerificationPendingPage, VerifyEmailPage } from './pages/EmailVerification';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordRecovery';
-import { BrandStudioPage, NewBrandPage, StudioPage } from './pages/Studio';
-import { NewProductPage, ProductEditorPage } from './pages/ProductEditor';
 import { UnsavedChangesProvider } from './components/UnsavedChanges';
 import { WishlistProvider } from './features/wishlists/Picker';
 import {
@@ -30,40 +28,44 @@ import { DashboardLayout } from './features/dashboard/Layout';
 import { BuyerProvider } from './features/buyer/Buyer';
 import { FavoritesPage, CartPage, OrdersPage, OrderPage } from './features/buyer/Pages';
 import { GuestSection } from './features/guest/GuestSection';
+import { AgreementPage } from './pages/Agreement';
 
 function RouteEffects() {
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
   useEffect(() => {
-    const title = ['/forgot-password', '/reset-password'].includes(pathname)
-      ? 'Восстановление доступа'
-      : pathname.startsWith('/verify-email')
-        ? 'Подтверждение почты'
-        : pathname === '/unavailable'
-          ? 'Соединение'
-          : pathname === '/'
-            ? 'Главная'
-            : pathname.startsWith('/catalog')
-              ? 'Каталог'
-              : pathname.startsWith('/wishlists') || pathname.startsWith('/w/')
-                ? 'Вишлисты'
-                : pathname === '/favorites'
-                  ? 'Избранное'
-                  : pathname === '/cart'
-                    ? 'Корзина'
-                    : pathname.startsWith('/orders')
-                      ? 'Заказы'
-                      : pathname.startsWith('/brands')
-                        ? 'Бренды'
-                        : pathname.startsWith('/products')
-                          ? 'Вещь'
-                          : pathname === '/login'
-                            ? 'Вход'
-                            : pathname === '/register'
-                              ? 'Регистрация'
-                              : pathname === '/account'
-                                ? 'Профиль'
-                                : 'Студия';
+    const title =
+      pathname === '/agreement'
+        ? 'Пользовательское соглашение'
+        : ['/forgot-password', '/reset-password'].includes(pathname)
+          ? 'Восстановление доступа'
+          : pathname.startsWith('/verify-email')
+            ? 'Подтверждение почты'
+            : pathname === '/unavailable'
+              ? 'Соединение'
+              : pathname === '/'
+                ? 'Главная'
+                : pathname.startsWith('/catalog')
+                  ? 'Каталог'
+                  : pathname.startsWith('/wishlists') || pathname.startsWith('/w/')
+                    ? 'Вишлисты'
+                    : pathname === '/favorites'
+                      ? 'Избранное'
+                      : pathname === '/cart'
+                        ? 'Корзина'
+                        : pathname.startsWith('/orders')
+                          ? 'Заказы'
+                          : pathname.startsWith('/brands')
+                            ? 'Бренды'
+                            : pathname.startsWith('/products')
+                              ? 'Вещь'
+                              : pathname === '/login'
+                                ? 'Вход'
+                                : pathname === '/register'
+                                  ? 'Регистрация'
+                                  : pathname === '/account'
+                                    ? 'Профиль'
+                                    : 'Студия';
     document.title = title + ' — SREZ';
 
     if (previousPath.current === pathname) return;
@@ -93,11 +95,14 @@ function AppProviders() {
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route element={<AppProviders />}>
+      <Route path="login" element={<AuthPage key="login" />} />
+      <Route path="register" element={<AuthPage key="register" register />} />
       <Route path="verify-email" element={<VerifyEmailPage />} />
       <Route path="verify-email/pending" element={<VerificationPendingPage />} />
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
       <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<Layout />}>
+        <Route path="agreement" element={<AgreementPage />} />
         <Route handle="storefront">
           <Route index element={<HomePage />} />
           <Route path="catalog" element={<CatalogPage />} />
@@ -106,11 +111,23 @@ const router = createBrowserRouter(
           <Route path="brands/:slug" element={<BrandPage />} />
           <Route path="w/:token" element={<SharedWishlistPage />} />
         </Route>
-        <Route path="login" element={<AuthPage key="login" />} />
-        <Route path="register" element={<AuthPage key="register" register />} />
         <Route path="account" element={protect(<AccountPage />)} />
-        <Route path="favorites" element={protect(<FavoritesPage />)} />
-        <Route path="cart" element={protect(<CartPage />)} />
+        <Route
+          path="favorites"
+          element={
+            <RequireAuth guest={{ path: '/favorites', page: <GuestSection section="favorites" /> }}>
+              <FavoritesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="cart"
+          element={
+            <RequireAuth guest={{ path: '/cart', page: <GuestSection section="cart" /> }}>
+              <CartPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="orders"
           element={
@@ -120,6 +137,7 @@ const router = createBrowserRouter(
           }
         />
         <Route path="orders/:orderId" element={protect(<OrderPage />)} />
+        <Route path="orders/:orderId/payment" element={protect(<OrderPage paymentReturn />)} />
         <Route
           path="wishlists"
           element={
@@ -138,12 +156,41 @@ const router = createBrowserRouter(
             </RequireAuth>
           }
         >
-          <Route index element={<StudioPage />} />
-          <Route path="invitations" element={<StudioPage invitationsOnly />} />
-          <Route path="brands/new" element={<NewBrandPage />} />
-          <Route path="brands/:brandId" element={<BrandStudioPage />} />
-          <Route path="brands/:brandId/products/new" element={<NewProductPage />} />
-          <Route path="brands/:brandId/products/:productId" element={<ProductEditorPage />} />
+          <Route
+            index
+            lazy={async () => ({ Component: (await import('./pages/Studio')).StudioPage })}
+          />
+          <Route
+            path="invitations"
+            lazy={async () => {
+              const { StudioPage } = await import('./pages/Studio');
+              return { Component: () => <StudioPage invitationsOnly /> };
+            }}
+          />
+          <Route
+            path="brands/new"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).NewBrandPage })}
+          />
+          <Route
+            path="brands/:brandId"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).BrandStudioPage })}
+          />
+          <Route
+            path="brands/:brandId/orders/:brandOrderId"
+            lazy={async () => ({ Component: (await import('./pages/Studio')).BrandStudioPage })}
+          />
+          <Route
+            path="brands/:brandId/products/new"
+            lazy={async () => ({
+              Component: (await import('./pages/ProductEditor')).NewProductPage,
+            })}
+          />
+          <Route
+            path="brands/:brandId/products/:productId"
+            lazy={async () => ({
+              Component: (await import('./pages/ProductEditor')).ProductEditorPage,
+            })}
+          />
         </Route>
         <Route path="unavailable" element={<UnavailablePage />} />
         <Route path="*" element={<NotFoundPage />} />

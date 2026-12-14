@@ -129,3 +129,30 @@ func TestCookieAttributes(t *testing.T) {
 		}
 	}
 }
+func TestRegistrationRequiresCurrentAgreement(t *testing.T) {
+	for _, tc := range []struct {
+		name, agreement string
+		want            int
+	}{
+		{"missing", ``, 400},
+		{"false", `,"agreement_accepted":false,"agreement_version":"2026-12-07"`, 400},
+		{"missing version", `,"agreement_accepted":true`, 400},
+		{"old version", `,"agreement_accepted":true,"agreement_version":"old"`, 400},
+		{"wrong type", `,"agreement_accepted":"true","agreement_version":"2026-12-07"`, 400},
+		{"null", `,"agreement_accepted":null,"agreement_version":"2026-12-07"`, 400},
+		{"current accepted", `,"agreement_accepted":true,"agreement_version":"2026-12-07"`, 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := secureHandler(t)
+			body := `{"email":"terms@example.com","username":"terms_user","display_name":"Terms","password":"password long enough"` + tc.agreement + `}`
+			r := httptest.NewRequest("POST", "/auth/register", strings.NewReader(body))
+			r.Header.Set("Origin", "http://127.0.0.1:8080")
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h.router.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("got %d, want %d: %s", w.Code, tc.want, w.Body.String())
+			}
+		})
+	}
+}

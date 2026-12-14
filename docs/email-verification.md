@@ -61,11 +61,13 @@ Resend возвращает одинаковое202 для неизвестно�
 
 | Метод/маршрут                  | JSON                                                | Результат                                                                                                                                          |
 | ------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST /auth/register            | email,username,display_name,password (прежние поля) | 201: прежний public user + email_verification_required:true, email_delivery_status:sent/unavailable, resend_after_seconds:60; без JWT/cookie/token |
+| POST /auth/register            | email,username,display_name,password,agreement_accepted,agreement_version | 201: прежний public user + email_verification_required:true, email_delivery_status:sent/unavailable, resend_after_seconds:60; без JWT/cookie/token |
 | POST /auth/login               | identifier,password                                 | 403 email verification required только после правильного пароля pending-аккаунта; иначе прежний auth flow                                          |
 | POST /auth/verify-email        | `{"token":"..."}`                                   | 200 `{"message":"email verified"}`; без сессии                                                                                                     |
 | POST /auth/resend-verification | `{"identifier":"email или username"}`               | 202 с одинаковым generic message и resend_after_seconds:60                                                                                         |
 | GET/PATCH /profile             | Bearer; PATCH whitelist прежний                     | Добавлены email_verified_at:null/RFC3339 и email_verification_required:boolean                                                                     |
+
+Регистрация требует `agreement_accepted: true` и `agreement_version: "2026-12-07"`; отсутствие согласия или неверная версия дают 400. Версия и время принятия сохраняются в транзакции создания аккаунта. У существующих аккаунтов эти поля остаются пустыми.
 
 Неверный/истёкший/отозванный/использованный токен:400 с одинаковым безопасным сообщением. Нет email/ID/SQL/hashes в ошибке. Неверный Origin403, Content-Type415, лимит IP429 с Retry-After60, недоступная конфигурация503. Конфликт регистрации409 остаётся прежним общим account unavailable.
 

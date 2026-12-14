@@ -1,0 +1,81 @@
+.product-addition {
+  position: relative;
+}
+
+.product-addition summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.product-addition summary::-webkit-details-marker {
+  display: none;
+}
+
+.product-addition__options {
+  position: absolute;
+  z-index: 4;
+  inset-inline-end: 0;
+  display: grid;
+  gap: 0.5rem;
+  inline-size: min(18rem, 80vw);
+  margin-block-start: 0.5rem;
+}
+
+.file-import {
+  margin-block-end: 1rem;
+}
+
+.file-import__drop {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  border: 1px dashed var(--muted);
+}
+
+.file-import__drop input,
+.file-import__mapping select {
+  max-inline-size: 100%;
+}
+
+.file-import__filename {
+  overflow-wrap: anywhere;
+}
+
+.file-import__table {
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.file-import__table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.file-import__table caption {
+  padding-block: 0.5rem;
+  text-align: start;
+  font-weight: 650;
+}
+
+.file-import__table :is(th, td) {
+  padding: 0.375rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.file-import__table td span {
+  display: block;
+  min-inline-size: 4rem;
+  max-inline-size: 13rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-import__mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}

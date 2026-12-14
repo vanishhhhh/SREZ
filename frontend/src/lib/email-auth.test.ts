@@ -22,6 +22,8 @@ it('does not create a session after registration, including failed SMTP', async 
     username: 'pending',
     display_name: 'Pending',
     password: 'long password 123',
+    agreement_accepted: true,
+    agreement_version: '2026-12-07',
   });
   expect(result.email_delivery_status).toBe('unavailable');
   expect(fetcher).toHaveBeenCalledTimes(1);

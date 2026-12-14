@@ -52,7 +52,7 @@ func TestCatalogQueryErrorsDoNotCallStorage(t *testing.T) {
 	for _, query := range []string{
 		"category=unknown", "category=", "brand_id=0", "brand_id=-1", "brand_id=abc", "brand_id=9223372036854775808",
 		"min_price=-1", "max_price=-1", "min_price=2&max_price=1", "min_price=1.5", "min_price=9223372036854775808",
-		"sort=price_asc%3BDROP%20TABLE%20users", "sort=", "page=0", "page=-1", "page=x", "page=1.1",
+		"sort=price_asc%3BDROP%20TABLE%20users", "sort=", "sort=relevance", "sort=relevance&q=%20", "page=0", "page=-1", "page=x", "page=1.1",
 		"page=9223372036854775807&limit=100", "limit=0", "limit=-1", "limit=101", "limit=9223372036854775808",
 		"size=", "size=%20", "size=%FF", "size=M&size=L", "page=1&page=2", "sort=price_asc&sort=price_desc",
 		"size=" + strings.Repeat("a", 21), "color=%00", "size=%ZZ", "size=M;limit=10",
@@ -110,5 +110,78 @@ func TestCatalogCardsAndAvailability(t *testing.T) {
 	}
 	if cards[0].IsAvailable || cards[0].AvailableColors == nil || len(cards[0].AvailableColors) != 0 || cards[0].AvailableSizes == nil || len(cards[0].AvailableSizes) != 0 {
 		t.Fatal("sold-out card must expose false and empty arrays")
+	}
+}
+
+func TestSearchQueryAndSuggestions(t *testing.T) {
+	r := &catalogBrowseSpy{catalogRepository: newCatalogRepository()}
+	h := catalogHandlerWithSpy(r)
+	response := catalogRequest(t, h, http.MethodGet, "/products?q=hoodie&category=hoodie&page=2", "")
+	if response.Code != 200 || r.query.Search != "hoodie" || r.query.Sort != "relevance" || r.query.Page != 2 || r.query.Category != "hoodie" {
+		t.Fatalf("search: %#v status=%d", r.query, response.Code)
+	}
+	response = catalogRequest(t, h, http.MethodGet, "/products/suggestions?q=hoodie", "")
+	if response.Code != 200 || r.query.Search != "hoodie" || r.query.Limit != 8 {
+		t.Fatalf("suggestions: %#v status=%d", r.query, response.Code)
+	}
+	for _, q := range []string{"", "q=a", "q=ab&q=cd", "q=%00x", "q=" + strings.Repeat("a", 121)} {
+		response = catalogRequest(t, h, http.MethodGet, "/products/suggestions?"+q, "")
+		if response.Code != 400 {
+			t.Fatalf("query %q returned %d", q, response.Code)
+		}
+	}
+}
+
+func TestSearchConcurrencyLimitIsSharedAndDoesNotBlockCatalog(t *testing.T) {
+	r := &catalogBrowseSpy{catalogRepository: newCatalogRepository()}
+	h := catalogHandlerWithSpy(r)
+	for i := 0; i < cap(h.searchSlots); i++ {
+		h.searchSlots <- struct{}{}
+	}
+	for _, path := range []string{"/products?q=hoodie", "/products/suggestions?q=hoodie"} {
+		response := catalogRequest(t, h, http.MethodGet, path, "")
+		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "1" {
+			t.Fatalf("%s: status=%d retry=%q", path, response.Code, response.Header().Get("Retry-After"))
+		}
+	}
+	if r.calls != 0 {
+		t.Fatal("overloaded search reached repository")
+	}
+	if response := catalogRequest(t, h, http.MethodGet, "/products", ""); response.Code != http.StatusOK {
+		t.Fatalf("unfiltered catalog blocked: %d", response.Code)
+	}
+	<-h.searchSlots
+	if response := catalogRequest(t, h, http.MethodGet, "/products?q=hoodie", ""); response.Code != http.StatusOK {
+		t.Fatalf("search did not recover: %d", response.Code)
+	}
+	if len(h.searchSlots) != cap(h.searchSlots)-1 {
+		t.Fatal("search slot was not released")
+	}
+}
+
+func TestSuggestionsIncludeBrandName(t *testing.T) {
+	entries, err := mockProductCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := entries[0].product
+	r := &catalogBrowseSpy{catalogRepository: newCatalogRepository(), page: &usecase.ProductPage{Items: []usecase.ProductCard{
+		{Product: product, BrandName: "Первый бренд"},
+		{Product: product, BrandName: "Другой бренд"},
+	}}}
+	response := catalogRequest(t, catalogHandlerWithSpy(r), http.MethodGet, "/products/suggestions?q=база", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d", response.Code)
+	}
+	var got []struct {
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		BrandName string `json:"brand_name"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != product.ID() || got[0].Name != product.Name() || got[0].BrandName != "Первый бренд" || got[1].Name != product.Name() || got[1].BrandName != "Другой бренд" {
+		t.Fatalf("suggestions: %s", response.Body.String())
 	}
 }

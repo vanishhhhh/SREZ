@@ -8,6 +8,7 @@
 
 ## Возможности
 
+- Главная `/`: фотография и быстрый вход в каталог для гостей, бренды и новые поступления для вошедших пользователей; обычная прокрутка, доступная навигация и публичный каталог.
 - Регистрация, подтверждение email, вход по email/username, профиль и managed avatar.
 - Восстановление пароля через одноразовую ссылку; отзыв всех прежних сессий и access JWT.
 - Каталог с фильтрами по категории, бренду, цене, размеру и цвету. В интеграционном окружении фильтрацию, сортировку и пагинацию выполняет Elasticsearch.
@@ -33,11 +34,11 @@ internal/config/         конфигурация и проверка секре
 internal/entities/       доменные сущности/инварианты
 internal/handler/        Gin, DTO, маршруты
 internal/usecase/        Auth, каталог, PVM, shopping, media, wishlists
-internal/storage/        PostgreSQL, SQL и транзакции
+internal/storage/postgresql/  PostgreSQL, SQL и транзакции
+internal/storage/s3/          приватный S3-совместимый SeaweedFS
 internal/catalogsearch/  индексация и поиск в Elasticsearch
 internal/security/       Argon2id, JWT/CSRF, share capabilities
 internal/mailer/         общий SMTP, HTML/text письма
-internal/objectstorage/  приватный S3-compatible SeaweedFS
 migrations/              append-only SQL 001–018 и migration runner
 frontend/src/            React UI, features, transport и auth state
 frontend/e2e/            настоящие API/Mailpit/browser сценарии
@@ -147,6 +148,8 @@ Elasticsearch подбирает товары по критериям, счит�
 
 Frontend сохраняет React/TS/Vite. Vite слушает localhost:5174, проксирует **только /api** к 127.0.0.1:8081 с удалением префикса и /media без изменения пути. /products и /brands принадлежат frontend routing и целиком не проксируются.
 
+Откройте `http://localhost:5174/`, чтобы увидеть главную. Гостя встречает пейзаж с кратким описанием SREZ. После входа появляются приветствие, действующие резервы и ссылка в Студию бренда. Обе версии показывают до четырёх поступлений и до пяти новых публичных брендов. Весь ассортимент и фильтры доступны на `/catalog`. [Навигация, доступность и режим без анимации](frontend/README.md#главная-srez).
+
 ```powershell
 # Если вместо Docker frontend нужен Vite:
 docker compose -p srez-integration -f compose.integration.yaml stop frontend
@@ -232,15 +235,17 @@ docker build --target build -t srez-mvp-go-check:local .
 node .\scripts\qa-go.mjs full
 node .\scripts\qa-go.mjs vet
 # Browser, только изолированный localhost:5175:
+$env:SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE = "5"
+$env:SREZ_CHECKOUT_DELIVERY_MODE = "compatibility"
 docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --build --wait
 node .\scripts\qa-browser.mjs all
 # Сервисная остановка не удаляет volumes:
 docker compose -p srez-mvp-qa -f compose.qa.yaml stop
 ```
 
-Обычные go build ./..., go vet ./..., go test ./... доступны на хосте. Без TEST_DATABASE_URL интеграционные tests явно skipped; такой прогон не доказывает работу PostgreSQL. Полный QA runner передаёт test DSN/S3/Mailpit через env без вывода секретов. Browser runner открывает отдельный процесс на spec, автоматически обнаруживает все tests, не исключает recovery и не повторяет упавшие автоматически. Требуется установленный Chrome; на новом компьютере `npm.cmd --prefix frontend exec -- playwright install chrome`.
+Обычные go build ./..., go vet ./..., go test ./... доступны на хосте. Без TEST_DATABASE_URL интеграционные tests явно skipped; такой прогон не доказывает работу PostgreSQL. Полный QA runner передаёт test DSN/S3/Mailpit через env без вывода секретов. Browser runner открывает отдельный процесс на spec, автоматически обнаруживает общие сценарии, включая recovery, и не повторяет упавшие автоматически. В CI набор `checkout-address` запускается отдельно с `SREZ_CHECKOUT_DELIVERY_MODE=strict`, а `inventory-reconciliation` использует отдельный одноразовый проект и `compose.inventory-qa.yaml`. Команды и порядок переключения описаны в [workflow](.github/workflows/ci.yml). V5 включается только для изолированного QA. Требуется установленный Chrome; на новом компьютере `npm.cmd --prefix frontend exec -- playwright install chrome`.
 
-Перед каждым browser spec runner проверяет Compose-метки и перезапускает только `srez-mvp-qa-app-1`, затем ждёт `/api/health` через frontend proxy. Это изолирует общий минутный auth/IP-бюджет между наборами: быстрый CI иначе превышает 100 запросов и получает 429 в последних tests. Backend-лимиты не меняются; PostgreSQL, постоянные email-квоты, сессии и volumes сохраняются.
+Перед каждым browser spec runner проверяет Compose-метки и перезапускает только контейнер приложения выбранного QA-проекта, затем ждёт `/api/health` через frontend proxy. Это изолирует общий минутный auth/IP-бюджет между наборами: быстрый CI иначе превышает 100 запросов и получает 429 в последних tests. Backend-лимиты не меняются; PostgreSQL, постоянные email-квоты, сессии и volumes сохраняются.
 
 CI проверяет Go format/build/vet/tidy и полный suite с реальной test инфраструктурой; отдельно npm ci/typecheck/Oxlint/format/unit/build и browser QA. Actions имеют contents:read, не используют production secrets и не выполняют deployment. Первый удалённый run нужно оценивать отдельно от локальных результатов.
 

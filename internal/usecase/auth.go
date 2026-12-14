@@ -10,6 +10,8 @@ import (
 	"srez/internal/security"
 )
 
+const CurrentAgreementVersion = "2026-12-07"
+
 var ErrAuth = errors.New("authentication failed")
 var ErrAccountExists = errors.New("account unavailable")
 var ErrRefreshRace = errors.New("refresh already rotated; obtain current cookie")
@@ -80,10 +82,13 @@ type AuthResult struct {
 	ExpiresAt   time.Time `json:"-"`
 }
 
-func (a *Auth) Register(ctx context.Context, email, username, name, password string) (*entities.User, error) {
-	return a.RegisterFrom(ctx, email, username, name, password, "")
+func (a *Auth) Register(ctx context.Context, email, username, name, password string, accepted bool, version string) (*entities.User, error) {
+	return a.RegisterFrom(ctx, email, username, name, password, "", accepted, version)
 }
-func (a *Auth) RegisterFrom(ctx context.Context, email, username, name, password, ip string) (*entities.User, error) {
+func (a *Auth) RegisterFrom(ctx context.Context, email, username, name, password, ip string, accepted bool, version string) (*entities.User, error) {
+	if !accepted || version != CurrentAgreementVersion {
+		return nil, entities.ErrInvalidValue
+	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	if len(email) > 254 {
 		return nil, entities.ErrInvalidValue
@@ -111,7 +116,7 @@ func (a *Auth) RegisterFrom(ctx context.Context, email, username, name, password
 	if a.email == nil {
 		return nil, ErrVerificationUnavailable
 	}
-	return a.email.register(ctx, *user, ip)
+	return a.email.register(ctx, *user, ip, version)
 }
 func (a *Auth) VerifyEmail(ctx context.Context, raw string) error {
 	if a.email == nil {

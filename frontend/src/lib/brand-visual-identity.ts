@@ -1,3 +1,5 @@
+import { buttonTokens } from './brand-global-style';
+import { typographyChoices } from './brand-visual-composition';
 import { isIdentityColor, validLogoStyle } from './brand-visual-composition';
 import type { BrandLogoStyle } from './brand-visual-composition';
 import type { BrandPageBlock, BrandPageCrop } from './brand-page';
@@ -15,7 +17,25 @@ export type BrandPageCatalog = IdentityColors & {
   heading?: 'standard' | 'custom' | 'hidden';
   title?: string;
 };
+export const heroTokens = {
+  horizontal: ['start', 'center', 'end'],
+  vertical: ['top', 'center', 'bottom'],
+  align: typographyChoices.align,
+  font: typographyChoices.heading_font,
+  size: typographyChoices.size,
+  weight: typographyChoices.weight,
+  tracking: typographyChoices.tracking,
+  cta_align: typographyChoices.align,
+  button: Object.keys(buttonTokens) as (keyof typeof buttonTokens)[],
+} as const;
+export type HeroTreatment = { [K in keyof typeof heroTokens]?: (typeof heroTokens)[K][number] } & {
+  overlay_color?: string;
+  overlay?: number;
+};
+export type HeroDirection = { desktop?: HeroTreatment; mobile?: HeroTreatment; cta?: string };
+
 export type BrandPageCampaign = {
+  direction?: HeroDirection;
   logo?: BrandLogoStyle;
   desktop_media_id?: number;
   mobile_media_id?: number;
@@ -81,11 +101,43 @@ const coordinate = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 1;
 const validCrop = (v: unknown) =>
   v === undefined || (object(v) && keys(v, ['x', 'y']) && coordinate(v.x) && coordinate(v.y));
 
-export function validCampaign(layout: unknown, v: unknown): v is BrandPageCampaign {
+function validDirection(v: unknown, layout: unknown) {
+  if (
+    !object(v) ||
+    !keys(v, ['desktop', 'mobile', 'cta']) ||
+    (!empty(v.cta) &&
+      (typeof v.cta !== 'string' ||
+        !v.cta.trim() ||
+        [...v.cta].length > 48 ||
+        /\p{Cc}/u.test(v.cta)))
+  )
+    return false;
+  return (['desktop', 'mobile'] as const).every((device) => {
+    const t = v[device];
+    if (t === undefined) return true;
+    if (!object(t) || !keys(t, [...Object.keys(heroTokens), 'overlay', 'overlay_color']))
+      return false;
+    return (
+      Object.entries(heroTokens).every(([key, values]) => empty(t[key]) || oneOf(t[key], values)) &&
+      (device === 'mobile' ||
+        (empty(t.horizontal) && empty(t.vertical) && t.overlay === undefined)) &&
+      (empty(t.overlay_color) || isIdentityColor(t.overlay_color)) &&
+      (t.overlay === undefined ||
+        (typeof t.overlay === 'number' &&
+          Number.isInteger(t.overlay) &&
+          t.overlay >= 0 &&
+          t.overlay <= 80)) &&
+      (layout !== 'typographic' || (empty(t.overlay_color) && t.overlay === undefined))
+    );
+  });
+}
+
+export function validCampaign(layout: unknown, v: unknown, v5 = false): v is BrandPageCampaign {
   if (
     !object(v) ||
     !keys(v, [
       'logo',
+      'direction',
       'desktop_media_id',
       'mobile_media_id',
       'desktop_crop',
@@ -96,12 +148,15 @@ export function validCampaign(layout: unknown, v: unknown): v is BrandPageCampai
       'horizontal',
       'vertical',
     ]) ||
+    (v.direction !== undefined && (!v5 || !validDirection(v.direction, layout))) ||
     !oneOf(v.heading, ['brand', 'logo', 'custom', 'hidden']) ||
     (v.logo !== undefined && (v.heading !== 'logo' || !validLogoStyle(v.logo))) ||
     !title(v.heading, v.title) ||
     (!empty(v.horizontal) && !oneOf(v.horizontal, ['start', 'center', 'end'])) ||
     (!empty(v.vertical) && !oneOf(v.vertical, ['top', 'center', 'bottom'])) ||
-    (v.heading === 'hidden' && (!empty(v.horizontal) || !empty(v.vertical)))
+    (v.heading === 'hidden' &&
+      !(object(v.direction) && v.direction.cta) &&
+      (!empty(v.horizontal) || !empty(v.vertical)))
   )
     return false;
   if (layout === 'typographic') {

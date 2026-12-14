@@ -56,22 +56,6 @@ func managedImageDTO(i entities.ProductImage) managedImageResponse {
 	return managedImageResponse{i.ID(), i.ProductColorID(), mediaURL(i.URL(), i.MediaID()), i.Position(), i.MediaID()}
 }
 
-func (h *Handler) variantRoutes(add func(string, string, gin.HandlerFunc)) {
-	add("POST", "/products/:id/colors", h.createColor)
-	add("GET", "/products/:id/colors", h.productColors)
-	add("PATCH", "/products/:id/colors/:color_id", h.renameColor)
-	add("DELETE", "/products/:id/colors/:color_id", h.deleteColor)
-	add("POST", "/products/:id/colors/:color_id/variants", h.createVariant)
-	add("GET", "/products/:id/colors/:color_id/variants", h.productVariants)
-	add("PATCH", "/products/:id/colors/:color_id/variants/:variant_id", h.patchVariant)
-	add("DELETE", "/products/:id/colors/:color_id/variants/:variant_id", h.deleteVariant)
-	add("POST", "/products/:id/colors/:color_id/images", h.createImage)
-	add("GET", "/products/:id/colors/:color_id/images", h.productImages)
-	add("PATCH", "/products/:id/colors/:color_id/images/:image_id", h.patchImage)
-	add("DELETE", "/products/:id/colors/:color_id/images/:image_id", h.deleteImage)
-	add("POST", "/products/:id/colors/:color_id/images/reorder", h.reorderImages)
-}
-
 // Parse every part of the hierarchy before consulting storage. Belonging is
 // checked from locked database state in the usecase, never inferred from IDs.
 func variantIDs(c *gin.Context, children ...string) ([]int64, bool) {

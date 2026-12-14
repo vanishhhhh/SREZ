@@ -1,3 +1,4 @@
+import type { DeliveryInput } from './DeliveryFields';
 import { buyerAPI, cartFingerprint } from './api';
 import type { Cart, Favorite } from './types';
 import { errorText } from '../../lib/format';
@@ -150,7 +151,7 @@ export class BuyerStore {
   setQuantity = (id: number, quantity: number) =>
     this.change(() => buyerAPI.setQuantity(id, quantity));
   removeCart = (id: number) => this.change(() => buyerAPI.removeCart(id));
-  checkout = () =>
+  checkout = (delivery?: DeliveryInput) =>
     this.change(async () => {
       const gen = this.generation;
       if (this.state.checkoutUncertain)
@@ -169,7 +170,7 @@ export class BuyerStore {
       if (!fresh.items.length || fresh.items.some((i) => i.availability !== 'available'))
         throw new Error('Для резерва нужны доступные позиции корзины.');
       try {
-        return await buyerAPI.checkout();
+        return await buyerAPI.checkout(delivery);
       } catch (e) {
         if (gen === this.generation && e instanceof ApiError && (e.status === 0 || e.status >= 500))
           this.emit({ checkoutUncertain: true });

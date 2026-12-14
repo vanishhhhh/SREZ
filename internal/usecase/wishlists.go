@@ -7,9 +7,11 @@ import (
 )
 
 var (
-	ErrWishlistLimit     = errors.New("wishlist limit reached")
-	ErrWishlistDuplicate = errors.New("product already in wishlist")
-	ErrWishlistChanged   = errors.New("wishlist changed; reload before reordering")
+	ErrGiftSelectionChanged = errors.New("gift selection changed")
+	ErrGiftReserved         = errors.New("gift already reserved")
+	ErrWishlistLimit        = errors.New("wishlist limit reached")
+	ErrWishlistDuplicate    = errors.New("product already in wishlist")
+	ErrWishlistChanged      = errors.New("wishlist changed; reload before reordering")
 )
 
 type WishlistVariant struct {
@@ -23,16 +25,20 @@ type WishlistItem struct {
 	Position      int
 	Product       *ProductCard
 	Variant       *WishlistVariant
+	Reservation   string
 }
 type WishlistDetail struct {
 	Wishlist  entities.Wishlist
 	Items     []WishlistItem
 	SharePath string
+	OwnerName string
+	IsOwner   bool
 }
 type WishlistRepository interface {
 	List(context.Context, int64) ([]entities.Wishlist, error)
 	Detail(context.Context, int64, int64) (*WishlistDetail, error)
-	Shared(context.Context, []byte) (*WishlistDetail, error)
+	Shared(context.Context, []byte, int64) (*WishlistDetail, error)
+	SetGiftReservation(context.Context, []byte, int64, int64, bool, *int64) error
 	Create(context.Context, int64, string, string) (int64, error)
 	Update(context.Context, int64, int64, *string, *string) error
 	Delete(context.Context, int64, int64) error
@@ -87,12 +93,12 @@ func (s *Wishlists) Detail(ctx context.Context, uid, id int64) (*WishlistDetail,
 	}
 	return d, nil
 }
-func (s *Wishlists) Shared(ctx context.Context, token string) (*WishlistDetail, error) {
+func (s *Wishlists) Shared(ctx context.Context, token string, viewer int64) (*WishlistDetail, error) {
 	hash, err := s.links.Hash(token)
 	if err != nil {
 		return nil, ErrResourceHidden
 	}
-	d, err := s.repo.Shared(ctx, hash)
+	d, err := s.repo.Shared(ctx, hash, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +107,14 @@ func (s *Wishlists) Shared(ctx context.Context, token string) (*WishlistDetail, 
 	}
 	return d, nil
 }
+func (s *Wishlists) SetGiftReservation(ctx context.Context, token string, viewer, item int64, reserve bool, variant *int64) error {
+	hash, err := s.links.Hash(token)
+	if err != nil || viewer <= 0 || item <= 0 {
+		return ErrResourceHidden
+	}
+	return s.repo.SetGiftReservation(ctx, hash, viewer, item, reserve, variant)
+}
+
 func (s *Wishlists) Create(ctx context.Context, uid int64, title, description string) (*WishlistDetail, error) {
 	if uid <= 0 {
 		return nil, entities.ErrInvalidValue

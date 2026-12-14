@@ -27,16 +27,16 @@ export TEST_S3_ENDPOINT="http://$("${compose[@]}" port seaweedfs 8333)"
 export TEST_DATABASE_URL="postgres://srez:${POSTGRES_PASSWORD}@$("${compose[@]}" port db 5432)/srez?sslmode=disable"
 go test ./... -count=1
 go test ./internal/handler -run 'Test(PostgresMediaSeaweedFlow|MediaSlowPublicTCP|MediaUploadAdmission|MediaConfiguredBucket|MediaGC)' -count=1 -v
-go test ./internal/objectstorage -run 'Test(SeaweedBucketPrivacyGuard|PrivacyInspectionFailure|PrivatePolicyPermissionAnalysis)' -count=1 -v
-go test ./internal/storage -run TestPersistenceRejectsTruncatedAndCorruptedHTTPBody -count=1 -v
-go test -race ./internal/usecase ./internal/handler ./internal/storage ./internal/objectstorage -count=1
+go test ./internal/storage/s3 -run 'Test(SeaweedBucketPrivacyGuard|PrivacyInspectionFailure|PrivatePolicyPermissionAnalysis)' -count=1 -v
+go test ./internal/storage/postgresql -run TestPersistenceRejectsTruncatedAndCorruptedHTTPBody -count=1 -v
+go test -race ./internal/usecase ./internal/handler ./internal/storage/postgresql ./internal/storage/s3 -count=1
 export TEST_MEDIA_PERSISTENCE_SCHEMA="media_restart_$(date +%s)_$$"
-TEST_S3_WRITE_RESTART=true go test ./internal/storage -run TestSeaweedPersistenceAfterRestart -count=1 -v
+TEST_S3_WRITE_RESTART=true go test ./internal/storage/postgresql -run TestSeaweedPersistenceAfterRestart -count=1 -v
 "${compose[@]}" restart seaweedfs
 # Wait for the restarted container without recreating unrelated services.
 "${compose[@]}" up -d --wait --wait-timeout 180 --no-recreate
 check_logs
 export TEST_S3_ENDPOINT="http://$("${compose[@]}" port seaweedfs 8333)"
 export TEST_DATABASE_URL="postgres://srez:${POSTGRES_PASSWORD}@$("${compose[@]}" port db 5432)/srez?sslmode=disable"
-TEST_S3_VERIFY_RESTART=true go test ./internal/storage -run TestSeaweedPersistenceAfterRestart -count=1 -v
+TEST_S3_VERIFY_RESTART=true go test ./internal/storage/postgresql -run TestSeaweedPersistenceAfterRestart -count=1 -v
 printf 'Isolated test project: %s (volumes retained)\n' "$project"

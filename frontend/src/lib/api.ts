@@ -40,6 +40,28 @@ export const api = {
     );
     return readProductPage(data, headers);
   },
+  async productSuggestions(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<{ id: number; name: string; brand_name?: string }[]> {
+    const params = new URLSearchParams({ q: query });
+    const value = await session.request<unknown>('/products/suggestions?' + params.toString(), {
+      signal,
+    });
+    if (
+      !Array.isArray(value) ||
+      !value.every(
+        (item) =>
+          item &&
+          Number.isSafeInteger(item.id) &&
+          item.id > 0 &&
+          typeof item.name === 'string' &&
+          (item.brand_name === undefined || typeof item.brand_name === 'string'),
+      )
+    )
+      throw new ApiError(502, 'invalid response');
+    return value;
+  },
   myBrands: (signal?: AbortSignal) => privateGet<MyBrand[]>('/me/brands', signal),
   invitations: (signal?: AbortSignal) => privateGet<MyBrand[]>('/me/brand-invitations', signal),
   manageBrand: (id: string, signal?: AbortSignal) =>
@@ -61,8 +83,10 @@ export const api = {
   brandAction: (id: number, action: 'publish' | 'unpublish') =>
     write<Brand>('POST', `/brands/${id}/${action}`, {}),
   members: (id: number) => privateGet<Membership[]>(`/brands/${id}/members`),
-  invite: (id: number, username: string) =>
-    write<Membership>('POST', `/brands/${id}/invitations`, { username }),
+  invite: (id: number, username: string, grants?: Membership['grants']) =>
+    write<Membership>('POST', `/brands/${id}/invitations`, { username, grants }),
+  setMemberGrants: (id: number, user: number, grants: Membership['grants']) =>
+    write<void>('PUT', `/brands/${id}/members/${user}/grants`, { grants }),
   invitation: (id: number, accept: boolean) =>
     write<Membership>('POST', `/brands/${id}/invitations/${accept ? 'accept' : 'decline'}`, {}),
   revoke: (brand: number, user: number) =>

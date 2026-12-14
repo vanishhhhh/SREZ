@@ -12,7 +12,7 @@ import (
 
 func parseProductQuery(values url.Values) (usecase.ProductQuery, error) {
 	q := usecase.ProductQuery{Page: 1, Limit: usecase.DefaultProductLimit}
-	for _, key := range []string{"category", "brand_id", "min_price", "max_price", "size", "color", "sort", "page", "limit"} {
+	for _, key := range []string{"q", "category", "brand_id", "min_price", "max_price", "size", "color", "sort", "page", "limit"} {
 		entries, exists := values[key]
 		if !exists {
 			continue
@@ -22,6 +22,8 @@ func parseProductQuery(values url.Values) (usecase.ProductQuery, error) {
 		}
 		value := entries[0]
 		switch key {
+		case "q":
+			q.Search = value
 		case "category":
 			q.Category = entities.ProductCategory(value)
 		case "size":

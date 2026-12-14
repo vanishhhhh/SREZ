@@ -1,3 +1,4 @@
+import { fillDelivery, syntheticDelivery } from './delivery-fixture';
 import { verifyFixtureAccount } from './verification-fixture';
 import { uploadInUI, qaProject } from './mvp-fixtures';
 import { expect, test } from '@playwright/test';
@@ -17,7 +18,14 @@ async function account(api: APIRequestContext, origin: string) {
     'buyer_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
   const registered = await api.post('/api/auth/register', {
     headers: { Origin: origin },
-    data: { username, email: username + '@example.com', display_name: 'Автор SREZ', password },
+    data: {
+      username,
+      email: username + '@example.com',
+      display_name: 'Автор SREZ',
+      password,
+      agreement_accepted: true,
+      agreement_version: '2026-12-07',
+    },
   });
   expect(registered.status()).toBe(201);
   await verifyFixtureAccount(api, username + '@example.com');
@@ -135,26 +143,28 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
     await page.getByRole('button', { name: 'Добавить в корзину', exact: false }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Добавлено в корзину' })).toBeVisible();
     await page.goto('/cart');
-    await expect(page.getByText(/Деньги не списываются/)).toBeVisible();
+    await fillDelivery(page);
+    const reserve = page.getByRole('button', { name: /Зарезервировать на 15 минут/ });
+    await expect(reserve).toBeEnabled();
     let ordersPosted = 0;
     page.on('request', (r) => {
       if (new URL(r.url()).pathname === '/api/orders' && r.method() === 'POST') {
         ordersPosted++;
-        expect(r.postDataJSON()).toEqual({});
+        expect(r.postDataJSON()).toMatchObject({ delivery: syntheticDelivery });
       }
     });
-    await page
-      .getByRole('button', { name: /Зарезервировать на 15 минут/ })
-      .click({ clickCount: 2 });
+    await reserve.click({ clickCount: 2 });
     await expect(page).toHaveURL(/\/orders\/\d+$/);
     expect(ordersPosted).toBe(1);
-    await expect(page.locator('.order-status')).toBeVisible();
+    await expect(page.locator('.order-status')).toHaveText('Неоплаченный резерв');
     expect(await stock(api, data.product.id)).toBe(6);
     const id = new URL(page.url()).pathname.split('/').at(-1)!;
     const actual = await (await api.get('/api/orders/' + id, { headers: data.headers })).json();
     expect(actual.status).toBe('unpaid');
     expect(Date.parse(actual.cancel_before) - Date.parse(actual.created_at)).toBe(15 * 60 * 1000);
-    await expect(page.getByText(/Деньги не списаны/)).toBeVisible();
+    const payment = await api.get('/api/orders/' + id + '/payment', { headers: data.headers });
+    expect(payment.status()).toBe(200);
+    expect(await payment.json()).toMatchObject({ enabled: false, can_pay: false });
     await page.getByRole('button', { name: 'Отменить резерв', exact: true }).click();
     await page
       .getByRole('dialog')
@@ -325,8 +335,8 @@ test('buyer API: concurrent last-stock reservations, ownership, invalid quantity
       data: { product_variant_id: data.variant.id, quantity: 1 },
     });
     const results = await Promise.all([
-      a.post('/api/orders', { headers: data.headers, data: {} }),
-      b.post('/api/orders', { headers: secondHeaders, data: {} }),
+      a.post('/api/orders', { headers: data.headers, data: { delivery: syntheticDelivery } }),
+      b.post('/api/orders', { headers: secondHeaders, data: { delivery: syntheticDelivery } }),
     ]);
     expect(results.map((r) => r.status()).sort()).toEqual([201, 409]);
     expect(await stock(a, data.product.id)).toBe(0);
@@ -374,6 +384,7 @@ test('buyer API: concurrent last-stock reservations, ownership, invalid quantity
     page.on('request', (r) => {
       if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/orders') posted++;
     });
+    await fillDelivery(page);
     await page.getByRole('button', { name: /Зарезервировать на 15 минут/ }).click();
     await expect(
       page
@@ -412,6 +423,7 @@ test('ambiguous checkout: committed reserve with lost response is discovered in 
       expect(response.status()).toBe(201);
       await route.abort();
     });
+    await fillDelivery(page);
     await page.getByRole('button', { name: /Зарезервировать на 15 минут/ }).click();
     await expect(
       page.locator('#main .notice--error').filter({ hasText: 'Резерв мог быть создан' }),
@@ -460,7 +472,10 @@ test('reservation expiry: server releases only a newly created isolated test ord
       headers: data.headers,
       data: { product_variant_id: data.variant.id, quantity: 2 },
     });
-    const created = await api.post('/api/orders', { headers: data.headers, data: {} });
+    const created = await api.post('/api/orders', {
+      headers: data.headers,
+      data: { delivery: syntheticDelivery },
+    });
     expect(created.status()).toBe(201);
     const order = await created.json();
     expect(Number.isSafeInteger(order.id) && Number.isSafeInteger(profile.id)).toBe(true);

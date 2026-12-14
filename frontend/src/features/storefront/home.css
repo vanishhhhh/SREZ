@@ -1,72 +1,112 @@
-.home-cover {
-  padding-top: 24px;
+html:has(.welcome) {
+  scroll-behavior: auto;
 }
-
-.home-cover picture {
-  display: block;
-  background: #c4c2bb;
+.welcome {
+  --home-paper: #f6f3ed;
+  --home-stone: #eeece4;
+  --home-olive: #e7e9df;
+  --home-rule: #cbcbbf;
+  --home-space: clamp(30px, 4.1vw, 64px);
+  background: var(--home-paper);
 }
-
-.home-cover img {
+.welcome [data-welcome-scene]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+.welcome :is(h1, h2, h3, p, strong, a) {
+  overflow-wrap: anywhere;
+}
+.home-landscape {
+  --landscape-fade: clamp(24px, 3.6vw, 52px);
+  position: relative;
+  background: #a6ad9d;
+}
+.home-landscape::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--landscape-fade);
+  background: linear-gradient(transparent, var(--home-stone));
+  pointer-events: none;
+}
+.home-landscape img {
   display: block;
   width: 100%;
-  height: clamp(460px, 73svh, 690px);
+  height: clamp(420px, 76svh, 700px);
   object-fit: cover;
-  object-position: center 61%;
+  object-position: center 53%;
 }
-
-.home-cover__links {
+.home-landscape__caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding-block: clamp(56px, 11svh, 108px) calc(var(--landscape-fade) + 10px);
+  color: #f7f5ee;
+  background: linear-gradient(
+    to top,
+    rgb(20 24 16 / 88%),
+    rgb(20 24 16 / 73%) 53%,
+    rgb(20 24 16 / 37%) 80%,
+    transparent
+  );
+}
+.welcome .home-landscape__caption:focus-visible {
+  outline-color: #f7f5ee;
+}
+.home-landscape h1 {
+  max-width: 29ch;
+  margin: 0;
+  font-size: clamp(24px, 3.05vw, 44px);
+  font-weight: 620;
+  letter-spacing: -0.036em;
+  line-height: 1.18;
+}
+.home-greeting,
+.home-section,
+.home-studio {
+  padding-block: var(--home-space);
+}
+.home-actions {
   display: flex;
-  gap: 30px;
   align-items: center;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 14px 28px;
 }
-
-.home-cover__links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 52px;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 5px;
+.home-arrivals {
+  background: linear-gradient(var(--home-paper), var(--home-stone) var(--home-space));
 }
-
-.home .section {
-  padding-block: clamp(38px, 5vw, 76px);
+.welcome--guest .home-arrivals {
+  background: var(--home-stone);
 }
-
-.home #latest {
-  padding-top: clamp(38px, 3.6vw, 58px);
+.home-empty {
+  color: var(--muted);
+  margin: 0;
 }
-
-.home .section + .section {
-  padding-top: 0;
+.home-brands {
+  background: linear-gradient(var(--home-stone), var(--home-olive) var(--home-space));
 }
-
-.home .section-heading {
+.home-section .section-heading {
   align-items: baseline;
 }
 
-.home .section-heading h2 {
+.home-section .section-heading h2 {
   font-size: clamp(23px, 2.45vw, 37px);
   font-weight: 650;
   letter-spacing: -0.045em;
 }
 
-.home .section-heading .text-link {
+.home-section .section-heading .text-link {
   font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-.home .category-links {
+.home-section .category-links {
   column-gap: 22px;
   padding: 5px 6px 6px;
   margin-inline: -6px;
 }
 
-.home .category-pill {
+.home-section .category-pill {
   align-items: center;
   min-height: 34px;
   padding: 0;
@@ -75,7 +115,7 @@
   font-size: 13px;
 }
 
-.home .category-pill:hover {
+.home-section .category-pill:hover {
   background: transparent;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -87,28 +127,23 @@
   background: none;
 }
 
-.home-brands .brand-skeleton {
-  min-height: 0;
-  aspect-ratio: 4 / 3;
-}
-
-.brand-tile {
+.home-brands .brand-tile {
   display: flex;
   flex-direction: column;
   min-width: 0;
   border-bottom: 1px solid var(--line);
 }
 
-.brand-tile__cover {
+.home-brands .brand-tile__cover {
   aspect-ratio: 4 / 3;
 }
 
-.brand-tile__cover--logo img {
+.home-brands .brand-tile__cover--logo img {
   object-fit: contain;
   padding: 12%;
 }
 
-.brand-tile__name {
+.home-brands .brand-tile__name {
   display: block;
   min-height: 44px;
   padding-block: 12px;
@@ -117,36 +152,143 @@
   overflow-wrap: anywhere;
 }
 
-.brand-tile:hover .brand-tile__name {
+.home-brands .brand-tile:hover .brand-tile__name {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-@media (max-width: 850px) {
-  .home-cover img {
-    height: clamp(420px, 67vw, 560px);
+.home-greeting {
+  background:
+    linear-gradient(to top, var(--home-paper), rgb(246 243 237 / 0%) 32px),
+    linear-gradient(90deg, #f6f3ed 30%, rgb(246 243 237 / 93%) 53%, rgb(227 230 217 / 48%)),
+    url('./editorial/fashion-cover.webp') right 32% / max(920px, 74%) auto no-repeat;
+}
+.home-orders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--home-rule);
+}
+.home-orders a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 22px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--home-rule);
+}
+.home-orders a:hover {
+  background: rgb(255 255 255 / 36%);
+}
+.home-orders a span {
+  color: #53564b;
+  font-size: 14px;
+}
+.home-account h1 {
+  font-size: clamp(32px, 4.4vw, 62px);
+  font-weight: 650;
+  line-height: 1.14;
+  letter-spacing: -0.05em;
+  margin: 0;
+}
+.home-account .notice,
+.home-account .page-loading,
+.home-orders {
+  margin-top: 0;
+  margin-bottom: clamp(22px, 2.5vw, 40px);
+}
+.home-orders {
+  max-width: 650px;
+}
+.home-orders h2 {
+  font-size: clamp(19px, 1.6vw, 24px);
+  font-weight: 650;
+  margin: 0 0 10px;
+}
+.home-studio h2 {
+  font-size: clamp(27px, 2.7vw, 40px);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.home-studio {
+  background:
+    linear-gradient(var(--home-olive), transparent var(--home-space)),
+    linear-gradient(90deg, #e2e4d8 25%, rgb(226 228 216 / 96%) 45%, rgb(226 228 216 / 38%)),
+    url('./editorial/guest-brands.webp') right 41% / cover no-repeat;
+}
+.home-studio__content {
+  max-width: 44ch;
+}
+.home-studio p {
+  color: #393d32;
+  margin: 10px 0 0;
+}
+.home-studio .button {
+  margin-top: 22px;
+}
+.home-session {
+  padding-block: clamp(44px, 9vw, 140px);
+  min-height: 65vh;
+}
+.home-session__status {
+  margin-block: 24px;
+}
+.home-session .home-actions {
+  margin-top: 20px;
+}
+#welcome-brands:empty + .home-studio {
+  --home-olive: var(--home-stone);
+}
+@media (min-width: 1600px) {
+  .welcome:not(.welcome--guest) .container {
+    margin-inline-start: max(24px, calc((100% - 1536px) / 2 - 40px));
   }
 }
-
 @media (max-width: 620px) {
-  .home-cover {
-    padding-top: 14px;
+  .home-landscape img {
+    height: clamp(320px, 58svh, 500px);
+    object-position: 50% 53%;
   }
-
-  .home-cover img {
-    height: clamp(300px, 102vw, 470px);
-    object-position: center 55%;
-  }
-
-  .home .section-heading h2 {
-    max-width: none;
-  }
-
-  .home .category-links {
+  .home-section .category-links {
     margin-bottom: 17px;
   }
-
-  .home .category-pill {
+  .home-section .category-pill {
     font-size: 12px;
+  }
+  .home-greeting {
+    background-image:
+      linear-gradient(to top, var(--home-paper), rgb(246 243 237 / 0%) 30px),
+      linear-gradient(90deg, rgb(246 243 237 / 97%), rgb(227 230 217 / 73%)),
+      url('./editorial/fashion-cover-mobile.webp');
+    background-size: auto, auto, cover;
+  }
+  .home-studio {
+    background-image:
+      linear-gradient(var(--home-olive), transparent var(--home-space)),
+      linear-gradient(90deg, rgb(226 228 216 / 97%), rgb(226 228 216 / 82%)),
+      url('./editorial/guest-brands.webp');
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-revealed > .home-reveal-content {
+    animation: home-reveal 360ms ease-out both;
+  }
+  @keyframes home-reveal {
+    from {
+      transform: translateY(7px);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome *,
+  .welcome *::before,
+  .welcome *::after {
+    animation: none;
+    transition: none;
   }
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"net/url"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"sync"
 )
@@ -72,7 +72,7 @@ func (i *Inbox) Verify(ctx context.Context, v *usecase.EmailVerification, email 
 	return v.Verify(ctx, raw)
 }
 func NewAuth(db *sqlx.DB, p *security.Passwords, t *security.Tokens) (*usecase.Auth, *usecase.EmailVerification, *Inbox) {
-	repo := storage.NewAuth(db)
+	repo := postgresql.NewAuth(db)
 	inbox := &Inbox{}
 	v := usecase.NewEmailVerification(repo, inbox, "http://127.0.0.1:8080", security.Digest("isolated-test-email-ip-key"), usecase.VerificationPolicy{IPMinute: 1000, IPHour: 10000, AccountHour: 5})
 	a := usecase.NewAuth(repo, p, t, v)

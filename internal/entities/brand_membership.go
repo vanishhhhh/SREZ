@@ -1,6 +1,9 @@
 package entities
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type BrandRole string
 
@@ -21,6 +24,7 @@ const (
 type BrandMembershipState struct {
 	UserID, BrandID      int64
 	Role                 BrandRole
+	Grants               []string
 	Status               MembershipStatus
 	InvitedByUserID      *int64
 	InvitedAt, JoinedAt  *time.Time
@@ -46,6 +50,7 @@ func NewEditorInvitation(userID, brandID, invitedByUserID int64, now time.Time) 
 }
 
 func cloneMembership(s BrandMembershipState) BrandMembershipState {
+	s.Grants = slices.Clone(s.Grants)
 	s.InvitedByUserID = copyID(s.InvitedByUserID)
 	s.InvitedAt = copyTime(s.InvitedAt)
 	s.JoinedAt = copyTime(s.JoinedAt)
@@ -177,3 +182,5 @@ func (m BrandMembership) InvitedAt() *time.Time       { return copyTime(m.state.
 func (m BrandMembership) JoinedAt() *time.Time        { return copyTime(m.state.JoinedAt) }
 func (m BrandMembership) CreatedAt() time.Time        { return m.state.CreatedAt }
 func (m BrandMembership) UpdatedAt() time.Time        { return m.state.UpdatedAt }
+
+func (m BrandMembership) Grants() []string { return slices.Clone(m.state.Grants) }

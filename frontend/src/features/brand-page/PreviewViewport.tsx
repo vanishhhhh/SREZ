@@ -32,6 +32,7 @@ export function PreviewViewport({
   device,
   fullscreen,
   focus,
+  selectedID,
   onSelect,
   onEscape,
   crop,
@@ -40,6 +41,7 @@ export function PreviewViewport({
   device: 'desktop' | 'mobile';
   fullscreen: boolean;
   focus?: { id: string; keyboard?: boolean };
+  selectedID?: string;
   onSelect?: (id: string) => void;
   onEscape?: () => void;
   crop?: CropSession;
@@ -126,6 +128,50 @@ export function PreviewViewport({
       }
     }
   }, [focus, viewport, available, parentInput]);
+  const cropping = !!crop;
+  const previousGeometry = useRef<{
+    device: typeof device;
+    fullscreen: boolean;
+    width: number;
+    height: number;
+  }>(null);
+  useLayoutEffect(() => {
+    if (!viewport || !available.width || !available.height) return;
+    const previous = previousGeometry.current;
+    const resized =
+      !!previous &&
+      (Math.abs(width - previous.width) >= 48 || Math.abs(height - previous.height) >= 48);
+    const changedDevice = previous?.device !== device;
+
+    if (!previous || previous.fullscreen !== fullscreen) {
+      // Opening/closing the dialog has its own scroll restoration.
+      previousGeometry.current = { device, fullscreen, width, height };
+      return;
+    }
+    if (!changedDevice && !resized) return;
+    previousGeometry.current = { device, fullscreen, width, height };
+
+    const section = [...viewport.querySelectorAll<HTMLElement>('[data-block-id]')].find(
+      (item) => item.dataset.blockId === selectedID,
+    );
+    const scrollingElement = viewport.scrollingElement;
+    if (!section || !scrollingElement || cropping) return;
+    const { top, bottom, height: blockHeight } = section.getBoundingClientRect();
+    const inset =
+      parseFloat(viewport.defaultView!.getComputedStyle(scrollingElement).scrollPaddingTop) || 0;
+    const visible = Math.min(bottom, scrollingElement.clientHeight) - Math.max(top, inset);
+    if (visible < Math.min(24, blockHeight)) revealInPreview(section, 'start');
+  }, [
+    viewport,
+    available.width,
+    available.height,
+    device,
+    fullscreen,
+    width,
+    height,
+    selectedID,
+    cropping,
+  ]);
   const blockID = crop?.target.blockID;
   const photoIndex = crop ? String(crop.target.index ?? 'hero') : undefined;
   useLayoutEffect(() => {

@@ -72,3 +72,39 @@ func TestBrandPageVisualIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestBrandPageGlobalStyleValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		version int
+		theme   *BrandGlobalStyle
+		hero    *BrandBlockStyle
+		catalog *BrandBlockStyle
+		valid   bool
+	}{
+		{name: "V4 intact", version: 4, valid: true},
+		{name: "V4 global style forbidden", version: 4, theme: &BrandGlobalStyle{Spacing: "compact"}},
+		{name: "V4 block override forbidden", version: 4, catalog: &BrandBlockStyle{Button: "soft"}},
+		{name: "V5 without edits", version: 5, valid: true},
+		{name: "V5 bounded overrides", version: 5, theme: &BrandGlobalStyle{Spacing: "spacious", Button: "filled"}, catalog: &BrandBlockStyle{Button: "outline", Mobile: &BrandGlobalStyle{Spacing: "default", Button: "soft"}}, valid: true},
+		{name: "CSS token rejected", version: 5, theme: &BrandGlobalStyle{Spacing: "100px"}},
+		{name: "custom button rejected", version: 5, catalog: &BrandBlockStyle{Button: "url(https://example.test)"}},
+		{name: "unsupported hero button", version: 5, hero: &BrandBlockStyle{Button: "soft"}},
+		{name: "unsupported mobile hero rhythm", version: 5, hero: &BrandBlockStyle{Mobile: &BrandGlobalStyle{Spacing: "compact"}}},
+		{name: "unsupported mobile hero button", version: 5, hero: &BrandBlockStyle{Mobile: &BrandGlobalStyle{Button: "outline"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := DefaultBrandPage(BrandAppearance{})
+			page.SchemaVersion = tc.version
+			page.Style = tc.theme
+			page.Blocks[0].Layout = "typographic"
+			page.Blocks[0].Content.Source = "campaign"
+			page.Blocks[0].Campaign = &BrandPageCampaign{Heading: "brand"}
+			page.Blocks[0].Style = tc.hero
+			page.Blocks[2].Style = tc.catalog
+			if err := page.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+		})
+	}
+}

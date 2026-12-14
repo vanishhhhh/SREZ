@@ -1,0 +1,129 @@
+.reviews {
+  border-top: 1px solid var(--border, #ddd);
+  margin-top: 4rem;
+  padding: 3rem 0;
+}
+.reviews__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem 5rem;
+  align-items: start;
+}
+.reviews__average {
+  font-size: 2.5rem;
+}
+.reviews__distribution {
+  width: min(100%, 22rem);
+}
+.reviews__distribution-row {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+.reviews__distribution-row meter {
+  width: 100%;
+}
+.reviews__sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 2rem 0 1rem;
+}
+.reviews__sort select {
+  min-height: 2.75rem;
+  max-width: 100%;
+  font: inherit;
+}
+.reviews__item {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--border, #ddd);
+}
+.reviews__item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}
+.reviews__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reviews__pagination,
+.reviews__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.reviews__action {
+  margin-top: 2rem;
+  max-width: 42rem;
+}
+.reviews__rating {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.reviews__rating legend {
+  margin-bottom: 0.5rem;
+}
+.reviews__rating label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.reviews__rating input[type='radio'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.reviews__rating input[type='radio']:focus {
+  box-shadow: none;
+}
+.reviews__star {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.reviews__star--selected {
+  fill: #f5c518;
+}
+.reviews__rating input[type='radio']:focus-visible + .reviews__star {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.reviews textarea {
+  width: 100%;
+  min-height: 8rem;
+  font-size: max(1rem, 1em);
+  resize: vertical;
+}
+.reviews--inline {
+  border-top: 0;
+  margin-top: 1rem;
+  padding: 0;
+}
+.reviews--inline .reviews__action {
+  margin-top: 1rem;
+}

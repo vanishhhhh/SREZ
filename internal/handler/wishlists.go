@@ -12,30 +12,17 @@ import (
 )
 
 func (h *Handler) SetWishlists(s *usecase.Wishlists) { h.wishlists = s }
-func (h *Handler) wishlistRoutes(auth *authHTTP) {
-	ready := func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.Header("Referrer-Policy", "no-referrer")
-		if h.wishlists == nil {
-			c.AbortWithStatusJSON(503, errorResponse{"wishlists unavailable"})
-			return
-		}
-		c.Next()
+
+func (h *Handler) wishlistsReady(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Referrer-Policy", "no-referrer")
+	if h.wishlists == nil {
+		c.AbortWithStatusJSON(503, errorResponse{"wishlists unavailable"})
+		return
 	}
-	h.router.GET("/wishlists/shared/:token", ready, h.sharedWishlist)
-	add := func(method, path string, fn gin.HandlerFunc) { h.router.Handle(method, path, auth.bearer, ready, fn) }
-	add("GET", "/wishlists", h.listWishlists)
-	add("POST", "/wishlists", h.createWishlist)
-	add("GET", "/wishlists/:id", h.getWishlist)
-	add("PATCH", "/wishlists/:id", h.patchWishlist)
-	add("DELETE", "/wishlists/:id", h.deleteWishlist)
-	add("POST", "/wishlists/:id/items", h.addWishlistItem)
-	add("PATCH", "/wishlists/:id/items/:item_id", h.patchWishlistItem)
-	add("DELETE", "/wishlists/:id/items/:item_id", h.deleteWishlistItem)
-	add("POST", "/wishlists/:id/items/reorder", h.reorderWishlist)
-	add("POST", "/wishlists/:id/share", h.shareWishlist)
-	add("DELETE", "/wishlists/:id/share", h.unshareWishlist)
+	c.Next()
 }
+
 func wishlistHTTPError(c *gin.Context, err error) {
 	status, message := 500, "wishlist operation failed"
 	switch {
@@ -47,6 +34,10 @@ func wishlistHTTPError(c *gin.Context, err error) {
 		status, message = 409, "wishlist limit reached"
 	case errors.Is(err, usecase.ErrWishlistDuplicate):
 		status, message = 409, "product already in wishlist"
+	case errors.Is(err, usecase.ErrGiftSelectionChanged):
+		status, message = 409, "gift selection changed"
+	case errors.Is(err, usecase.ErrGiftReserved):
+		status, message = 409, "gift already reserved"
 	case errors.Is(err, usecase.ErrWishlistChanged):
 		status, message = 409, "wishlist changed; reload before reordering"
 	}
@@ -83,12 +74,13 @@ type wishlistVariantResponse struct {
 	Stock int64  `json:"stock"`
 }
 type wishlistItemResponse struct {
-	ID        int64                    `json:"id"`
-	ProductID int64                    `json:"product_id"`
-	VariantID *int64                   `json:"product_variant_id"`
-	Position  int                      `json:"position"`
-	Product   *productCardResponse     `json:"product"`
-	Variant   *wishlistVariantResponse `json:"variant"`
+	ID          int64                    `json:"id"`
+	ProductID   int64                    `json:"product_id"`
+	VariantID   *int64                   `json:"product_variant_id"`
+	Position    int                      `json:"position"`
+	Product     *productCardResponse     `json:"product"`
+	Variant     *wishlistVariantResponse `json:"variant"`
+	Reservation string                   `json:"reservation,omitempty"`
 }
 type wishlistResponse struct {
 	wishlistSummaryResponse
@@ -99,7 +91,7 @@ type wishlistResponse struct {
 func wishlistItemsDTO(items []usecase.WishlistItem) []wishlistItemResponse {
 	result := make([]wishlistItemResponse, 0, len(items))
 	for _, i := range items {
-		r := wishlistItemResponse{ID: i.ID, ProductID: i.ProductID, VariantID: i.VariantID, Position: i.Position}
+		r := wishlistItemResponse{ID: i.ID, ProductID: i.ProductID, VariantID: i.VariantID, Position: i.Position, Reservation: i.Reservation}
 		if i.Product != nil {
 			card := productCardDTO(*i.Product)
 			r.Product = &card
@@ -307,17 +299,51 @@ func (h *Handler) unshareWishlist(c *gin.Context) {
 	wishlistResult(c, d, err, 200)
 }
 func (h *Handler) sharedWishlist(c *gin.Context) {
-	d, err := h.wishlists.Shared(c.Request.Context(), c.Param("token"))
+	c.Writer.Header().Add("Vary", "Authorization")
+	value, _ := c.Get("auth_user_id")
+	viewer, _ := value.(int64)
+	d, err := h.wishlists.Shared(c.Request.Context(), c.Param("token"), viewer)
 	if err != nil {
 		wishlistHTTPError(c, err)
 		return
 	}
-	// Deliberately separate from the owner DTO: no owner, share secret, private
-	// profile fields, hidden products or counts of omitted products.
 	c.JSON(200, struct {
 		Title       string                 `json:"title"`
 		Description string                 `json:"description"`
 		UpdatedAt   time.Time              `json:"updated_at"`
+		OwnerName   string                 `json:"owner_name"`
+		IsOwner     bool                   `json:"is_owner"`
+		ItemCount   int                    `json:"item_count"`
 		Items       []wishlistItemResponse `json:"items"`
-	}{d.Wishlist.Title, d.Wishlist.Description, d.Wishlist.UpdatedAt, wishlistItemsDTO(d.Items)})
+	}{d.Wishlist.Title, d.Wishlist.Description, d.Wishlist.UpdatedAt, d.OwnerName, d.IsOwner, len(d.Items), wishlistItemsDTO(d.Items)})
+}
+
+func (h *Handler) setGiftReservation(c *gin.Context) {
+	raw := c.Param("item_id")
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != raw {
+		wishlistHTTPError(c, usecase.ErrResourceHidden)
+		return
+	}
+	reserve := c.Request.Method == "PUT"
+	var variant *int64
+	if reserve {
+		var request struct {
+			Variant json.RawMessage `json:"product_variant_id"`
+		}
+		if !decodeUserRequest(c, &request) {
+			return
+		}
+		if len(request.Variant) == 0 || json.Unmarshal(request.Variant, &variant) != nil || (variant != nil && *variant <= 0) {
+			wishlistHTTPError(c, entities.ErrInvalidValue)
+			return
+		}
+	} else if !withoutRequestBody(c) {
+		return
+	}
+	if err = h.wishlists.SetGiftReservation(c.Request.Context(), c.Param("token"), actor(c), id, reserve, variant); err != nil {
+		wishlistHTTPError(c, err)
+		return
+	}
+	c.Status(204)
 }

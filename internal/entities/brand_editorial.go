@@ -79,7 +79,10 @@ func (i BrandPageImage) valid() bool {
 }
 
 func (b BrandPageBlock) validForVersion(version int) bool {
-	identity := version == BrandPageVisualIdentityVersion
+	identity := version >= BrandPageVisualIdentityVersion
+	if b.Style != nil && (version < BrandPageGlobalStyleVersion || !b.Style.validFor(b.Type)) {
+		return false
+	}
 	if b.PhotoGrid != nil && (!identity || b.Type != BrandPageGrid || !b.PhotoGrid.valid(b.Layout)) {
 		return false
 	}
@@ -90,7 +93,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 		return false
 	}
 	if identity && b.Type == BrandPageHero {
-		return b.validCampaign()
+		return b.validCampaign() && (b.Campaign.Direction == nil || version == BrandPageGlobalStyleVersion && b.Campaign.Direction.valid(b.Layout))
 	}
 	if b.Campaign != nil {
 		return false
@@ -137,10 +140,10 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 	gap := pagePreset(c.Gap, "", "tight", "normal", "loose")
 	switch b.Type {
 	case BrandPageImageBlock:
-		return n == 1 && pagePreset(string(b.Layout), "full-width", "contained", "portrait", "landscape") && align && size && c.Title == "" && c.Gap == "" && c.Columns == ""
+		return n == 1 && (pagePreset(string(b.Layout), "full-width", "contained", "portrait", "landscape") || version == BrandPageGlobalStyleVersion && b.Layout == "fullscreen") && align && size && c.Title == "" && c.Gap == "" && c.Columns == ""
 	case BrandPagePhotoText:
-		return n == 1 && (pagePreset(string(b.Layout), "photo-left", "photo-right", "stacked") || version >= BrandPageCompositionVersion && b.Layout == "text-first") && align && (pagePreset(c.Columns, "", "equal", "wide-photo", "wide-text") ||
-			version == BrandPageVisualIdentityVersion && pagePreset(string(b.Layout), "photo-left", "photo-right") &&
+		return n == 1 && (pagePreset(string(b.Layout), "photo-left", "photo-right", "stacked") || version >= BrandPageCompositionVersion && b.Layout == "text-first" || version == BrandPageGlobalStyleVersion && b.Layout == "alternating") && align && (pagePreset(c.Columns, "", "equal", "wide-photo", "wide-text") ||
+			identity && (pagePreset(string(b.Layout), "photo-left", "photo-right") || version == BrandPageGlobalStyleVersion && b.Layout == "alternating") &&
 				pagePreset(c.Columns, "photo-55", "photo-65", "photo-70", "text-55", "text-65", "text-70")) && c.Size == "" && c.Gap == ""
 	case BrandPageHorizontal:
 		return n >= 2 && pagePreset(string(b.Layout), "carousel") && c.Align == "" && pagePreset(c.Size, "", "compact", "medium", "large") && gap && c.Columns == "" && c.Text == ""
@@ -151,7 +154,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 		if b.Layout == "diptych" || b.Layout == "unequal" {
 			need = 2
 		}
-		return n == need && (pagePreset(string(b.Layout), "feature", "diptych", "wide-top", "asymmetric") || version >= BrandPageCompositionVersion && pagePreset(string(b.Layout), "unequal", "staggered")) && c.Align == "" && c.Size == "" && gap && c.Columns == "" && c.Text == ""
+		return n == need && (pagePreset(string(b.Layout), "feature", "diptych", "wide-top", "asymmetric") || version >= BrandPageCompositionVersion && pagePreset(string(b.Layout), "unequal", "staggered") || version == BrandPageGlobalStyleVersion && b.Layout == "lookbook") && c.Align == "" && c.Size == "" && gap && c.Columns == "" && c.Text == ""
 	case BrandPageText:
 		return n == 0 && b.Layout == "text" && align && (c.Title != "" || c.Text != "") && c.Size == "" && c.Gap == "" && c.Columns == ""
 	}

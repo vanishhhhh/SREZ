@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/Auth';
 import { ServerUnavailable } from '../components/ServerUnavailable';
-import { Icon, PageTitle, useAction } from '../components/ui';
+import { PageTitle, useAction } from '../components/ui';
 import { session } from '../lib/client';
 import { validReturnPath } from '../lib/format';
 
@@ -11,7 +11,7 @@ export function NotFoundPage() {
       <span className="not-found__number">404</span>
       <PageTitle eyebrow="НЕМНОГО ВНЕ МАРШРУТА" title="Здесь пока ничего нет." />
       <Link className="button button--solid" to="/">
-        На главную <Icon name="arrow" />
+        На главную
       </Link>
     </div>
   );

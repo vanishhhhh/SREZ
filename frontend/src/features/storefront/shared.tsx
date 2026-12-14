@@ -127,7 +127,6 @@ export function Missing({ brand = false }: { brand?: boolean }) {
         action={
           <Link className="button button--outline" to={brand ? '/brands' : '/catalog'}>
             {brand ? 'Все бренды' : 'В каталог'}
-            <Icon name="arrow" />
           </Link>
         }
       >

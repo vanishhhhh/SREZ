@@ -15,7 +15,7 @@ import (
 	"github.com/lib/pq"
 	"srez/internal/config"
 	"srez/internal/security"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"srez/migrations"
 )
@@ -75,7 +75,7 @@ func newPVMHTTP(t *testing.T) (*Handler, *sqlx.DB) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	q.Set("search_path", schema)
+	q.Set("search_path", schema+",public")
 	u.RawQuery = q.Encode()
 	db, err := sqlx.Connect("postgres", u.String())
 	if err != nil {
@@ -89,9 +89,9 @@ func newPVMHTTP(t *testing.T) (*Handler, *sqlx.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	brands := storage.NewBrands(db)
-	h := New(usecase.NewUsers(storage.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(storage.NewProducts(db), brands))
-	h.SetManagement(usecase.NewManagement(storage.NewManagement(db)))
+	brands := postgresql.NewBrands(db)
+	h := New(usecase.NewUsers(postgresql.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(postgresql.NewProducts(db), brands))
+	h.SetManagement(usecase.NewManagement(postgresql.NewManagement(db)))
 	if err = h.EnableAuth(authWithTestInbox(t, h, db, security.NewPasswords(2), tokens), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 50}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func newPVMHTTP(t *testing.T) (*Handler, *sqlx.DB) {
 func pvmAccount(t *testing.T, h *Handler, name string) (pvmHTTPClient, int64) {
 	t.Helper()
 	guest := pvmHTTPClient{t: t, h: h}
-	user := pvmDecode[publicUserResponse](t, guest.call("POST", "/auth/register", fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"local PVM test password 123"}`, name, name, name), 201))
+	user := pvmDecode[publicUserResponse](t, guest.call("POST", "/auth/register", fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"local PVM test password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, name, name, name), 201))
 	verifyTestAccount(t, h, name+"@example.com")
 	login := pvmDecode[usecase.AuthResult](t, guest.call("POST", "/auth/login", fmt.Sprintf(`{"identifier":"%s","password":"local PVM test password 123"}`, name), 200))
 	return pvmHTTPClient{t: t, h: h, token: login.AccessToken}, user.ID

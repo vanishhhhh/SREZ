@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"srez/internal/entities"
@@ -24,10 +25,16 @@ type ProductPatch struct {
 	Materials         *[]string
 }
 type ManagedBrand struct {
-	Brand entities.Brand
-	Role  entities.BrandRole
+	Brand  entities.Brand
+	Role   entities.BrandRole
+	Grants []string
 }
 type ManagementTx interface {
+	ListInventoryVariants(context.Context, InventoryQuery) ([]InventoryVariant, error)
+	ReadInventoryVariant(context.Context, int64) (InventoryVariant, error)
+	ListInventoryMovements(context.Context, int64, int64, int) ([]InventoryMovement, error)
+	ListBrandOrders(context.Context, BrandOrderQuery) ([]BrandOrder, error)
+	ReadBrandOrder(context.Context, int64, int64) (BrandOrder, []BrandOrderItem, error)
 	ProductVariantTx
 	BrandPage(context.Context) (*entities.BrandPageEditorState, error)
 	SaveBrandPage(context.Context, entities.BrandPageEditorState) error
@@ -35,6 +42,7 @@ type ManagementTx interface {
 	BindBrandEditorialMedia(context.Context, int64) error
 	Membership(context.Context, int64) (*entities.BrandMembership, error)
 	SaveMembership(context.Context, entities.BrandMembership) error
+	ReplaceGrants(context.Context, int64, entities.BrandMembership, []string) error
 	FindUser(context.Context, string) (int64, error)
 	Members(context.Context) ([]entities.BrandMembership, error)
 	SaveBrand(context.Context, entities.Brand) error
@@ -55,6 +63,7 @@ type ManagementRepository interface {
 type Management struct {
 	repo                  ManagementRepository
 	brandPageWriteVersion int
+	inventoryQA           bool
 }
 
 func NewManagement(repo ManagementRepository) *Management {
@@ -76,7 +85,7 @@ func (m *Management) MyBrands(ctx context.Context, uid int64, invitations bool) 
 	}
 	return m.repo.MyBrands(ctx, uid, invitations)
 }
-func authorize(ctx context.Context, tx ManagementTx, uid int64, owner bool) error {
+func authorize(ctx context.Context, tx ManagementTx, uid int64, permission BrandPermission) error {
 	if uid <= 0 {
 		return ErrForbidden
 	}
@@ -90,14 +99,14 @@ func authorize(ctx context.Context, tx ManagementTx, uid int64, owner bool) erro
 	if member.Role() != entities.BrandOwner && member.Role() != entities.BrandEditor {
 		return ErrResourceHidden
 	}
-	if owner && member.Role() != entities.BrandOwner {
+	if permission != "" && !slices.Contains(BrandPermissions(member.Role(), member.Grants()), permission) {
 		return ErrForbidden
 	}
 	return nil
 }
-func (m *Management) brand(ctx context.Context, uid, id int64, owner bool, fn func(ManagementTx, *entities.Brand) error) error {
+func (m *Management) brand(ctx context.Context, uid, id int64, permission BrandPermission, fn func(ManagementTx, *entities.Brand) error) error {
 	return m.repo.WithinBrand(ctx, id, func(tx ManagementTx, b *entities.Brand) error {
-		if e := authorize(ctx, tx, uid, owner); e != nil {
+		if e := authorize(ctx, tx, uid, permission); e != nil {
 			return e
 		}
 		return fn(tx, b)
@@ -105,12 +114,12 @@ func (m *Management) brand(ctx context.Context, uid, id int64, owner bool, fn fu
 }
 func (m *Management) GetBrand(ctx context.Context, uid, id int64) (*entities.Brand, error) {
 	var result *entities.Brand
-	e := m.brand(ctx, uid, id, false, func(_ ManagementTx, b *entities.Brand) error { result = b; return nil })
+	e := m.brand(ctx, uid, id, "", func(_ ManagementTx, b *entities.Brand) error { result = b; return nil })
 	return result, e
 }
 func (m *Management) ChangeBrand(ctx context.Context, uid, id int64, p BrandPatch, action string) (*entities.Brand, error) {
 	var result *entities.Brand
-	e := m.brand(ctx, uid, id, true, func(tx ManagementTx, b *entities.Brand) error {
+	e := m.brand(ctx, uid, id, brandEdit, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}
@@ -122,33 +131,7 @@ func (m *Management) ChangeBrand(ctx context.Context, uid, id int64, p BrandPatc
 		case "unpublish":
 			e = b.Unpublish(now)
 		case "patch":
-			count := 0
-			for _, v := range []struct {
-				value  *string
-				change func(string, time.Time) error
-			}{{p.Name, b.ChangeName}, {p.Slug, b.ChangeSlug}, {p.Description, b.ChangeDescription}, {p.LogoURL, b.ChangeLogo}, {p.BannerURL, b.ChangeBanner}} {
-				if v.value != nil {
-					count++
-					if e = v.change(*v.value, now); e != nil {
-						return e
-					}
-				}
-			}
-			if p.Contacts != nil {
-				count++
-				if e = b.ChangeContacts(*p.Contacts, now); e != nil {
-					return e
-				}
-			}
-			if p.Appearance != nil {
-				count++
-				if e = b.ChangeAppearance(*p.Appearance, now); e != nil {
-					return e
-				}
-			}
-			if count == 0 {
-				return entities.ErrInvalidValue
-			}
+			e = applyBrandPatch(b, p, now)
 		default:
 			return entities.ErrInvalidValue
 		}
@@ -163,14 +146,53 @@ func (m *Management) ChangeBrand(ctx context.Context, uid, id int64, p BrandPatc
 	})
 	return result, e
 }
+
+func applyBrandPatch(b *entities.Brand, p BrandPatch, now time.Time) error {
+	count := 0
+	for _, v := range []struct {
+		value  *string
+		change func(string, time.Time) error
+	}{{p.Name, b.ChangeName}, {p.Slug, b.ChangeSlug}, {p.Description, b.ChangeDescription}, {p.LogoURL, b.ChangeLogo}, {p.BannerURL, b.ChangeBanner}} {
+		if v.value == nil {
+			continue
+		}
+		count++
+		if err := v.change(*v.value, now); err != nil {
+			return err
+		}
+	}
+	if p.Contacts != nil {
+		count++
+		if err := b.ChangeContacts(*p.Contacts, now); err != nil {
+			return err
+		}
+	}
+	if p.Appearance != nil {
+		count++
+		if err := b.ChangeAppearance(*p.Appearance, now); err != nil {
+			return err
+		}
+	}
+	if count == 0 {
+		return entities.ErrInvalidValue
+	}
+	return nil
+}
 func (m *Management) Members(ctx context.Context, uid, id int64) ([]entities.BrandMembership, error) {
 	var result []entities.BrandMembership
-	e := m.brand(ctx, uid, id, true, func(tx ManagementTx, _ *entities.Brand) error { var e error; result, e = tx.Members(ctx); return e })
+	e := m.brand(ctx, uid, id, teamManage, func(tx ManagementTx, _ *entities.Brand) error { var e error; result, e = tx.Members(ctx); return e })
 	return result, e
 }
-func (m *Management) Invite(ctx context.Context, uid, id int64, username string) (*entities.BrandMembership, error) {
+func (m *Management) Invite(ctx context.Context, uid, id int64, username string, grants ...string) (*entities.BrandMembership, error) {
+	if grants == nil {
+		grants = []string{"editor"}
+	}
+	ordered, err := validateStaffGrants(grants)
+	if err != nil {
+		return nil, err
+	}
 	var result *entities.BrandMembership
-	e := m.brand(ctx, uid, id, true, func(tx ManagementTx, b *entities.Brand) error {
+	e := m.brand(ctx, uid, id, teamManage, func(tx ManagementTx, b *entities.Brand) error {
 		target, e := tx.FindUser(ctx, username)
 		if e != nil {
 			return e
@@ -198,8 +220,11 @@ func (m *Management) Invite(ctx context.Context, uid, id int64, username string)
 		if e = tx.SaveMembership(ctx, *member); e != nil {
 			return e
 		}
-		result = member
-		return nil
+		if e = tx.ReplaceGrants(ctx, uid, *member, ordered); e != nil {
+			return e
+		}
+		result, e = tx.Membership(ctx, target)
+		return e
 	})
 	return result, e
 }
@@ -233,7 +258,7 @@ func (m *Management) Invitation(ctx context.Context, uid, id int64, accept bool)
 	return result, e
 }
 func (m *Management) Revoke(ctx context.Context, uid, id, target int64) error {
-	return m.brand(ctx, uid, id, true, func(tx ManagementTx, _ *entities.Brand) error {
+	return m.brand(ctx, uid, id, teamManage, func(tx ManagementTx, _ *entities.Brand) error {
 		member, e := tx.Membership(ctx, target)
 		if e != nil {
 			return e
@@ -247,12 +272,15 @@ func (m *Management) Revoke(ctx context.Context, uid, id, target int64) error {
 		if e = member.Revoke(nondecreasingTime(time.Now().UTC(), member.UpdatedAt())); e != nil {
 			return e
 		}
-		return tx.SaveMembership(ctx, *member)
+		if e = tx.SaveMembership(ctx, *member); e != nil {
+			return e
+		}
+		return tx.ReplaceGrants(ctx, uid, *member, []string{})
 	})
 }
 func (m *Management) CreateProduct(ctx context.Context, uid int64, p entities.Product) (*entities.Product, error) {
 	var result *entities.Product
-	e := m.brand(ctx, uid, p.BrandID(), false, func(tx ManagementTx, b *entities.Brand) error {
+	e := m.brand(ctx, uid, p.BrandID(), productsManage, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}
@@ -267,7 +295,7 @@ func (m *Management) CreateProduct(ctx context.Context, uid int64, p entities.Pr
 }
 func (m *Management) Products(ctx context.Context, uid, id int64) ([]entities.Product, error) {
 	var result []entities.Product
-	e := m.brand(ctx, uid, id, false, func(tx ManagementTx, b *entities.Brand) error {
+	e := m.brand(ctx, uid, id, productsManage, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}
@@ -283,7 +311,7 @@ func (m *Management) ChangeProduct(ctx context.Context, uid, id int64, p Product
 		return nil, e
 	}
 	var result *entities.Product
-	e = m.brand(ctx, uid, brandID, false, func(tx ManagementTx, b *entities.Brand) error {
+	e = m.brand(ctx, uid, brandID, productsManage, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrForbidden
 		}
@@ -312,39 +340,7 @@ func (m *Management) ChangeProduct(ctx context.Context, uid, id int64, p Product
 		case "unpublish":
 			e = product.Unpublish(now)
 		case "patch":
-			count := 0
-			for _, v := range []struct {
-				value  *string
-				change func(string, time.Time) error
-			}{{p.Name, product.ChangeName}, {p.Description, product.ChangeDescription}} {
-				if v.value != nil {
-					count++
-					if e = v.change(*v.value, now); e != nil {
-						return e
-					}
-				}
-			}
-			if p.PriceKopecks != nil {
-				count++
-				if e = product.ChangePrice(*p.PriceKopecks, now); e != nil {
-					return e
-				}
-			}
-			if p.Category != nil {
-				count++
-				if e = product.ChangeCategory(*p.Category, now); e != nil {
-					return e
-				}
-			}
-			if p.Materials != nil {
-				count++
-				if e = product.ChangeMaterials(*p.Materials, now); e != nil {
-					return e
-				}
-			}
-			if count == 0 {
-				return entities.ErrInvalidValue
-			}
+			e = applyProductPatch(product, p, now)
 		default:
 			return entities.ErrInvalidValue
 		}
@@ -358,4 +354,42 @@ func (m *Management) ChangeProduct(ctx context.Context, uid, id int64, p Product
 		return nil
 	})
 	return result, e
+}
+
+func applyProductPatch(product *entities.Product, p ProductPatch, now time.Time) error {
+	count := 0
+	for _, v := range []struct {
+		value  *string
+		change func(string, time.Time) error
+	}{{p.Name, product.ChangeName}, {p.Description, product.ChangeDescription}} {
+		if v.value == nil {
+			continue
+		}
+		count++
+		if err := v.change(*v.value, now); err != nil {
+			return err
+		}
+	}
+	if p.PriceKopecks != nil {
+		count++
+		if err := product.ChangePrice(*p.PriceKopecks, now); err != nil {
+			return err
+		}
+	}
+	if p.Category != nil {
+		count++
+		if err := product.ChangeCategory(*p.Category, now); err != nil {
+			return err
+		}
+	}
+	if p.Materials != nil {
+		count++
+		if err := product.ChangeMaterials(*p.Materials, now); err != nil {
+			return err
+		}
+	}
+	if count == 0 {
+		return entities.ErrInvalidValue
+	}
+	return nil
 }

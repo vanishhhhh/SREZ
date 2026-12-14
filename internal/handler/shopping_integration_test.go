@@ -4,21 +4,21 @@ import (
 	"context"
 	"fmt"
 	"srez/internal/devseed"
-	"srez/internal/storage"
+	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"testing"
 )
 
 func TestPostgresHTTPShopping(t *testing.T) {
 	h, db := newPVMHTTP(t)
-	h.SetShopping(usecase.NewShopping(storage.NewShopping(db)))
+	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
 	buyer, _ := pvmAccount(t, h, "shop_buyer")
 	other, _ := pvmAccount(t, h, "shop_other")
 	if err := devseed.Apply(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
 	products := pvmDecode[[]productCardResponse](t, buyer.call("GET", "/products", "", 200))
-	detail, err := storage.NewProducts(db).GetPublic(context.Background(), products[0].ID)
+	detail, err := postgresql.NewProducts(db).GetPublic(context.Background(), products[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

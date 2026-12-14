@@ -1,0 +1,123 @@
+.qr-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  border: 1px solid #bec9e2;
+  border-radius: 28px;
+  background: linear-gradient(155deg, #fcfdfff5, #eaf0fbeb 70%, #f8fafff5);
+  color: #141824;
+  box-shadow: 0 24px 80px #16214055;
+  overflow: auto;
+}
+.qr-dialog::backdrop {
+  background: rgba(17, 24, 39, 0.32);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.qr-modal__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 12px;
+}
+.qr-modal__header .eyebrow {
+  margin: 0;
+  color: #465570;
+}
+.qr-modal__header h2 {
+  margin: 6px 0 0;
+  font-size: clamp(18px, 5vw, 24px);
+  line-height: 1.15;
+}
+.qr-close {
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 0;
+  background: #e7ecf6;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+}
+.qr-stage {
+  position: relative;
+  perspective: 1000px;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  place-items: center;
+  padding: 12px 0;
+  transform-style: preserve-3d;
+}
+.qr-stage__status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.qr-stage canvas {
+  width: min(100%, 370px, max(180px, calc((100dvh - 216px) * 0.709)));
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 14px 18px #16214026);
+  transform: var(--qr-tilt, none);
+  transition: transform 120ms ease;
+  touch-action: auto;
+}
+.qr-modal__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.qr-modal__actions .button {
+  padding-inline: 6px;
+  min-width: 0;
+}
+.qr-share-fallback {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fff;
+}
+.qr-share-fallback p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.qr-share-fallback .button-row {
+  gap: 8px;
+}
+.qr-share-fallback .button {
+  min-height: 38px;
+  font-size: 13px;
+}
+.qr-share-fallback label {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.qr-share-fallback textarea {
+  width: 100%;
+  margin-top: 6px;
+}
+@media (max-width: 600px) {
+  .qr-dialog {
+    padding: 14px;
+    border-radius: 22px;
+  }
+  .qr-modal__header .eyebrow {
+    letter-spacing: 0.06em;
+    font-size: 10px;
+  }
+  .qr-modal__actions .button {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qr-stage canvas {
+    transition: none;
+  }
+}

@@ -39,6 +39,58 @@ test.describe('auth UI and controlled failure responses', () => {
     await page.route('**/api/favorites', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/cart', (r) => r.fulfill({ json: { items: [], total_kopecks: 0 } }));
   });
+  test('registration requires agreement and preserves the form while reading it', async ({
+    page,
+  }) => {
+    await anonymous(page);
+    let registrations = 0;
+    let payload: Record<string, unknown> | undefined;
+    await page.route('**/api/auth/register', (route) => {
+      registrations++;
+      payload = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        status: 201,
+        json: {
+          ...fixtureProfile,
+          email_verification_required: true,
+          email_delivery_status: 'sent',
+          resend_after_seconds: 60,
+        },
+      });
+    });
+    await page.goto('/register');
+    await page.getByLabel('Как к вам обращаться', { exact: true }).fill('Участник SREZ');
+    await page.getByLabel('Имя пользователя', { exact: true }).fill('auth_reader');
+    await page.getByLabel('Email', { exact: true }).fill('reader@example.com');
+    await page.getByLabel('Пароль', { exact: true }).fill('test password 123');
+    const agreement = page.getByRole('checkbox', {
+      name: /Я принимаю пользовательское соглашение/,
+    });
+    await expect(agreement).not.toBeChecked();
+    await expect(agreement).toHaveAttribute('required', '');
+    await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
+    expect(registrations).toBe(0);
+    await expect(agreement).toBeFocused();
+
+    const [terms] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('link', { name: /Прочитать соглашение/ }).click(),
+    ]);
+    await expect(terms).toHaveURL(/\/agreement$/);
+    await expect(terms.getByRole('heading', { name: /Пользовательское соглашение/ })).toBeVisible();
+    await terms.close();
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('reader@example.com');
+    await expect(agreement).not.toBeChecked();
+    await agreement.check();
+    await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
+    await expect(page).toHaveURL(/\/verify-email\/pending$/);
+    expect(registrations).toBe(1);
+    expect(payload).toMatchObject({ agreement_accepted: true, agreement_version: '2026-12-07' });
+    await page.goto('/');
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: /соглашение/i }),
+    ).toHaveAttribute('href', '/agreement');
+  });
   test('private route waits for recovery after network loss and preserves its URL', async ({
     page,
   }) => {
@@ -86,12 +138,22 @@ test.describe('auth UI and controlled failure responses', () => {
     await anonymous(page);
     await page.route('**/api/auth/login', (route) => route.fulfill({ json: authFixture }));
     await page.route('**/api/profile', (route) => route.fulfill({ json: fixtureProfile }));
-    await page.goto('/account');
+    await page.goto('/account?source=auth-test');
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByRole('link', { name: 'Присоединиться' }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Войти', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.getByLabel('Email или имя пользователя', { exact: true }).fill('auth_reader');
-    await page.getByLabel('Пароль', { exact: true }).fill('test password');
+    const password = page.getByLabel('Пароль', { exact: true });
+    await password.fill('test password');
+    await page.getByRole('button', { name: 'Показать пароль' }).click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Скрыть пароль' }).click();
+    await expect(password).toHaveAttribute('type', 'password');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/account\?source=auth-test$/);
   });
   test('registration retains the pending account when SMTP fails and never auto logs in', async ({
     page,
@@ -120,6 +182,7 @@ test.describe('auth UI and controlled failure responses', () => {
     await page.getByLabel('Имя пользователя', { exact: true }).fill('auth_reader');
     await page.getByLabel('Email', { exact: true }).fill('reader@example.com');
     await page.getByLabel('Пароль', { exact: true }).fill('test password 123');
+    await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
     await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
     await expect(page).toHaveURL(/\/verify-email\/pending$/);
     await expect(page.getByText(/Аккаунт создан, но письмо отправить не удалось/)).toBeVisible();
@@ -251,6 +314,7 @@ test('real Go: registration, username/email login, profile, reload, concurrent t
   await page.getByLabel('Имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
   await expect(page).toHaveURL(/\/verify-email\/pending$/);
   const confirmation = await verificationMessage(context.request, email);

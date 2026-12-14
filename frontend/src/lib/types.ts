@@ -17,14 +17,18 @@ export interface Brand {
   created_at: string;
   updated_at: string;
 }
+export type StaffGrant = 'editor' | 'support';
 export interface MyBrand {
   brand: Brand;
   role: Role;
+  grants: StaffGrant[];
+  permissions: string[];
 }
 export interface Membership {
   user_id: number;
   brand_id: number;
   role: Role;
+  grants: StaffGrant[];
   status: 'invited' | 'active' | 'revoked' | 'declined';
 }
 export interface Product {
@@ -47,6 +51,8 @@ export interface CardColor {
   available_sizes: string[];
 }
 export interface ProductCard extends Product {
+  average_rating?: number;
+  review_count?: number;
   preview_image_url: string;
   brand_name: string;
   brand_slug: string;

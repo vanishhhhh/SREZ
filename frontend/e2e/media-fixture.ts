@@ -46,7 +46,15 @@ export async function uploadFixture(
   tone = 35,
   dimensions?: { width: number; height: number },
 ) {
-  const bytes = fixturePNG(tone, dimensions);
+  return uploadPNG(api, token, target, fixturePNG(tone, dimensions));
+}
+
+export async function uploadPNG(
+  api: APIRequestContext,
+  token: string,
+  target: Record<string, unknown>,
+  bytes: Buffer,
+) {
   const headers = { Authorization: 'Bearer ' + token };
   const create = await api.post('/api/media/uploads', {
     headers,

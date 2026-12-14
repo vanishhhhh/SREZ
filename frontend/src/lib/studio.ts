@@ -1,3 +1,4 @@
+import type { MyBrand } from './types';
 import { api } from './api';
 import { ApiError } from './client';
 // HTML patterns use Unicode Sets (/v); a literal hyphen must be escaped.
@@ -6,7 +7,7 @@ export async function loadBrandContext(id: string, signal?: AbortSignal) {
   const [brand, mine] = await Promise.all([api.manageBrand(id, signal), api.myBrands(signal)]);
   const membership = mine.find((item) => item.brand.id === brand.id);
   if (!membership) throw new ApiError(404, 'resource not found');
-  return { brand, role: membership.role };
+  return { brand, role: membership.role, permissions: membership.permissions ?? [], brands: mine };
 }
 export function slugFromName(value: string): string {
   const alphabet: Record<string, string> = {
@@ -52,4 +53,16 @@ export function slugFromName(value: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60);
+}
+
+export const staffRoles = {
+  editor: 'Редактор',
+  support: 'Поддержка',
+  'editor,support': 'Редактор и поддержка',
+};
+
+export function workspaceRoleLabel({ role, grants }: Pick<MyBrand, 'role' | 'grants'>): string {
+  return role === 'owner'
+    ? 'Владелец'
+    : staffRoles[grants?.join(',') as keyof typeof staffRoles] || 'Сотрудник';
 }

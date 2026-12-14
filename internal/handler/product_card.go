@@ -15,6 +15,8 @@ type productCardResponse struct {
 	AvailableColors []string                   `json:"available_colors"`
 	AvailableSizes  []string                   `json:"available_sizes"`
 	Colors          []productCardColorResponse `json:"colors"`
+	AverageRating   float64                    `json:"average_rating,omitempty"`
+	ReviewCount     int64                      `json:"review_count,omitempty"`
 }
 
 type productCardColorResponse struct {
@@ -29,6 +31,7 @@ func productCardDTO(card usecase.ProductCard) productCardResponse {
 	response := productCardResponse{
 		productResponse: productDTO(card.Product), PreviewImageURL: card.PreviewImageURL,
 		BrandName: card.BrandName, BrandSlug: card.BrandSlug,
+		AverageRating: card.AverageRating, ReviewCount: card.ReviewCount,
 		AvailableColors: []string{}, AvailableSizes: []string{}, Colors: []productCardColorResponse{},
 	}
 	allSizes := map[string]bool{}

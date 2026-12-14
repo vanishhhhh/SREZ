@@ -1,5 +1,13 @@
-import { validPhotoGrid, validSectionStyle, validTypography } from './brand-visual-composition';
+import { validBlockStyle, validGlobalStyle } from './brand-global-style';
+import type { BlockStyle, GlobalStyle } from './brand-global-style';
+import {
+  validPhotoGrid,
+  validSectionStyle,
+  validTypography,
+  validLogoIdentity,
+} from './brand-visual-composition';
 import type {
+  BrandLogoIdentity,
   BrandPhotoGrid,
   BrandSectionStyle,
   BrandTypography,
@@ -33,12 +41,12 @@ export const brandPageBlocks = {
   image: {
     label: 'Фотография',
     source: 'editorial',
-    layouts: ['full-width', 'contained', 'portrait', 'landscape'],
+    layouts: ['full-width', 'contained', 'portrait', 'landscape', 'fullscreen'],
   },
   'photo-text': {
     label: 'Фото и текст',
     source: 'editorial',
-    layouts: ['photo-left', 'photo-right', 'stacked', 'text-first'],
+    layouts: ['photo-left', 'photo-right', 'stacked', 'text-first', 'alternating'],
   },
   'horizontal-gallery': {
     label: 'Горизонтальная галерея',
@@ -49,10 +57,12 @@ export const brandPageBlocks = {
   'editorial-grid': {
     label: 'Редакционная сетка',
     source: 'editorial',
-    layouts: ['feature', 'diptych', 'wide-top', 'asymmetric', 'unequal', 'staggered'],
+    layouts: ['feature', 'diptych', 'wide-top', 'asymmetric', 'unequal', 'staggered', 'lookbook'],
   },
   text: { label: 'Текст', source: 'editorial', layouts: ['text'] },
 } as const;
+
+export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as const;
 
 export type BlockType = keyof typeof brandPageBlocks;
 export type EditorialBlock = Exclude<BlockType, 'hero' | 'story' | 'products' | 'contacts'>;
@@ -89,6 +99,7 @@ export type BrandComposition = {
   [K in keyof typeof compositionChoices]?: (typeof compositionChoices)[K][number];
 };
 export type BrandPageBlock = {
+  style?: BlockStyle;
   composition?: BrandComposition;
   campaign?: BrandPageCampaign;
   photo_grid?: BrandPhotoGrid;
@@ -109,7 +120,9 @@ export type BrandPageBlock = {
   };
 };
 export type BrandPageConfig = {
-  schema_version: 1 | 2 | 3 | 4;
+  logo?: BrandLogoIdentity;
+  schema_version: 1 | 2 | 3 | 4 | 5;
+  style?: GlobalStyle;
   header?: BrandPageHeader;
   typography?: BrandTypography;
   blocks: BrandPageBlock[];
@@ -199,7 +212,9 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
-  const identity = version === 4;
+  const identity = version >= 4;
+  if (v.style !== undefined && (version !== 5 || !validBlockStyle(v.style, v.type as BlockType)))
+    return false;
   if (
     v.photo_grid !== undefined &&
     (!identity ||
@@ -226,13 +241,14 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       v.composition === undefined &&
       Object.keys(c).every((key) => key === 'source' || key === 'size') &&
       optionalPreset(c.size, ['compact', 'medium', 'large', 'viewport']) &&
-      validCampaign(v.layout, v.campaign)
+      validCampaign(v.layout, v.campaign, version === 5)
     );
   }
   if (v.campaign !== undefined) return false;
   if (c.source !== definition.source || !definition.layouts.some((layout) => layout === v.layout))
     return false;
   if (definition.source === 'editorial' && version < 2) return false;
+  if (version !== 5 && v5EditorialLayouts.some((layout) => layout === v.layout)) return false;
   if (
     version < 3 &&
     ((v.type === 'story' &&
@@ -266,7 +282,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       !(
         identity &&
         v.type === 'photo-text' &&
-        (v.layout === 'photo-left' || v.layout === 'photo-right') &&
+        (v.layout === 'photo-left' || v.layout === 'photo-right' || v.layout === 'alternating') &&
         optionalPreset(c.columns, photoTextColumns)
       ))
   )
@@ -288,17 +304,20 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     (v.schema_version !== 1 &&
       v.schema_version !== 2 &&
       v.schema_version !== 3 &&
-      v.schema_version !== 4) ||
+      v.schema_version !== 4 &&
+      v.schema_version !== 5) ||
     !validBrandAppearance(v.appearance) ||
     !Array.isArray(v.blocks)
   )
     return;
   const version = v.schema_version;
-  if (v.header !== undefined && (version !== 4 || !validIdentityHeader(v.header))) return;
-  if (v.typography !== undefined && (version !== 4 || !validTypography(v.typography))) return;
+  if (v.logo !== undefined && (version !== 5 || !validLogoIdentity(v.logo))) return;
+  if (v.style !== undefined && (version !== 5 || !validGlobalStyle(v.style))) return;
+  if (v.header !== undefined && (version < 4 || !validIdentityHeader(v.header))) return;
+  if (v.typography !== undefined && (version < 4 || !validTypography(v.typography))) return;
   const blocks: unknown[] = v.blocks;
   if (
-    blocks.length < (version === 4 ? 1 : version === 3 ? 2 : 3) ||
+    blocks.length < (version >= 4 ? 1 : version === 3 ? 2 : 3) ||
     blocks.length > (version === 1 ? 4 : 20) ||
     !blocks.every((block) => validBlock(block, version))
   )
@@ -306,7 +325,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
   const system = blocks.filter((b) => b.content.source !== 'editorial').map((b) => b.type);
   if (
     system.length !== new Set(system).size ||
-    (version !== 4 && !system.includes('hero')) ||
+    (version < 4 && !system.includes('hero')) ||
     !system.includes('products') ||
     (version < 3 && !system.includes('story')) ||
     new Set(blocks.map((block) => block.id)).size !== blocks.length
@@ -314,6 +333,8 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     return;
   return {
     schema_version: version,
+    ...(v.logo && { logo: v.logo }),
+    ...(v.style && { style: v.style }),
     blocks,
     appearance: v.appearance,
     ...(v.header && { header: v.header }),
