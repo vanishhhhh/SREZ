@@ -1,4 +1,6 @@
-import { Media, ProductTile } from '../../components/ui';
+import { Link } from 'react-router-dom';
+import { money } from '../../lib/format';
+import { Media } from '../../components/ui';
 import type { ProductCard } from '../../lib/types';
 import css from './local-look.css?inline';
 export const lookID = 'local:look';
@@ -28,10 +30,19 @@ export function LookPreview({
             src={'/media/assets/' + value.photo + '/content'}
             alt="Фото образа"
           />
-          <div>
-            {items.map((product) => (
-              <ProductTile key={product.id} product={product} preview />
-            ))}
+          <div className="look-items">
+            <h2>Вещи в образе</h2>
+            <ul>
+              {items.map((product) => (
+                <li key={product.id}>
+                  <Link to={`/products/${product.id}`}>
+                    <Media className="look-thumb" src={product.preview_image_url} alt="" />
+                    <span>{product.name}</span>
+                    <strong>{money(product.price_kopecks)}</strong>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </>
       ) : (

@@ -145,7 +145,7 @@ function BrandPageForm({
   const [undo, setUndo] = useState<{
     before: BrandPageConfig;
     after: BrandPageBlock[];
-    deletedAt?: number;
+    deletion?: { index: number; previous?: string; next?: string };
   }>();
   const canvas = useRef<HTMLDialogElement>(null);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
@@ -481,7 +481,12 @@ function BrandPageForm({
     if (sectionMode) setPlacements(placementsFor(remaining));
     if (block) {
       const blocks = config.blocks.filter((item) => item.id !== id);
-      setUndo({ before: config, after: blocks, deletedAt: ids.indexOf(id) });
+      const i = config.blocks.indexOf(block);
+      setUndo({
+        before: config,
+        after: blocks,
+        deletion: { index: ids.indexOf(id), previous: blocks[i - 1]?.id, next: blocks[i]?.id },
+      });
       editConfig({
         ...config,
         blocks,
@@ -943,12 +948,16 @@ function BrandPageForm({
                   schema_version: undo.before.schema_version,
                   blocks: undo.before.blocks,
                 });
-                const at = undo.deletedAt;
-                setPlacements(
-                  at === undefined
-                    ? placements
-                    : placements.map((p) => (p.index >= at ? { ...p, index: p.index + 1 } : p)),
-                );
+                // Keep the original slot within the current gap between ordinary neighbors.
+                const gap = undo.deletion;
+                if (sectionMode && gap) {
+                  const start = gap.previous ? ids.indexOf(gap.previous) + 1 : 0;
+                  const end = gap.next ? ids.indexOf(gap.next) : ids.length;
+                  const at = Math.max(start, Math.min(gap.index, end));
+                  setPlacements(
+                    placements.map((p) => (p.index >= at ? { ...p, index: p.index + 1 } : p)),
+                  );
+                }
                 setUndo(undefined);
               }}
             >

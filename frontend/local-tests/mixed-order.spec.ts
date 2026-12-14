@@ -1,3 +1,4 @@
+import { money } from '../src/lib/format';
 import { chooseStudioPhoto } from '../e2e/studio-fixtures';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -244,23 +245,52 @@ for (const width of [1440, 390])
     await page.goto('/studio/brands/1?tab=page');
     await expect(row(page, products)).toHaveCount(1);
     const block = await addLook(page);
-    const names = block.locator('.product-tile h3');
+    const names = block.locator('a > span');
+    const links = block.locator('a');
+    async function verifyLook(ids: number[]) {
+      await panel(page, 'Открыть предпросмотр');
+      await expect(block.locator('h2')).toHaveText('Вещи в образе');
+      await expect(block.locator('.product-tile,button')).toHaveCount(0);
+      await expect(links).toHaveCount(ids.length);
+      for (const [i, id] of ids.entries()) {
+        const link = links.nth(i);
+        await expect(link).toHaveAttribute('href', '/products/' + id);
+        await expect(link).toHaveAttribute('inert', '');
+        await expect(link.locator('strong')).toHaveText(money(1890000 + (id - 1) * 200000));
+        expect(
+          await link.locator('.look-thumb').evaluate((el) => el.getBoundingClientRect().width),
+        ).toBeLessThanOrEqual(68);
+      }
+      const surface = page.locator('.studio-canvas__surface');
+      await surface.focus();
+      await expect(surface).toBeFocused();
+      await surface.press('Enter');
+      await expect(page).toHaveURL(/studio\/brands\/1/);
+      expect(await block.evaluate((el) => el.ownerDocument.documentElement.scrollWidth)).toBe(
+        width,
+      );
+      expect(
+        await block.evaluate((el) => {
+          const photo = el.querySelector('.look-photo')!.getBoundingClientRect();
+          const list = el.querySelector('.look-items')!.getBoundingClientRect();
+          return list.top >= photo.bottom
+            ? 'stack'
+            : list.left >= photo.right && Math.abs(list.top - photo.top) < 1
+              ? 'split'
+              : 'other';
+        }),
+      ).toBe(width === 390 ? 'stack' : 'split');
+      await panel(page, 'Свойства');
+    }
     await expect(names).toHaveText(['Парка «Лес»']);
+    await verifyLook([3]);
     for (const id of ['1', '2'])
       await page.getByLabel('Добавить товар', { exact: true }).selectOption(id);
     await button(page, 'Товар 1 ниже').tap();
+    await verifyLook([1, 3, 2]);
     await button(page, 'Убрать товар 3').tap();
     await expect(names).toHaveText(['Плащ «Север»', 'Парка «Лес»']);
     await panel(page, 'Открыть предпросмотр');
-    await expect(block).toBeVisible();
-    expect(await block.evaluate((el) => el.ownerDocument.documentElement.scrollWidth)).toBe(width);
-    expect(
-      await block.evaluate(
-        (el) =>
-          el.querySelector('.look-photo')!.getBoundingClientRect().bottom <=
-          el.querySelector('.product-tile')!.getBoundingClientRect().top,
-      ),
-    ).toBe(width === 390);
     const next = frame(page).getByRole('button', { name: 'Далее' });
     await next.scrollIntoViewIfNeeded();
     const box = (await next.boundingBox())!;
@@ -276,3 +306,22 @@ for (const width of [1440, 390])
       await check(page, dir === 'down' ? [products, look] : [look, products]);
     }
   });
+
+test('undo deletion follows Products after both previews move above it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/studio/brands/1?tab=page');
+  await insert(page, 'Контакты', products);
+  const id = (await page.locator('[data-editor-block="contacts"]').getAttribute('data-editor-id'))!;
+  await insert(page, 'Своя секция', id);
+  await insert(page, 'Подборка товаров', section);
+  await check(page, [products, id, section, collection]);
+  await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
+  for (const local of [section, collection]) {
+    const menu = await actions(page, local);
+    await menu.locator('[data-move="up"]').press('Enter');
+    await menu.locator('summary').click();
+  }
+  await check(page, [section, collection, products]);
+  await button(page, 'Отменить последнее действие').click();
+  await check(page, [section, collection, products, id]);
+});

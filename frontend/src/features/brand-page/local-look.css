@@ -1,7 +1,7 @@
 .local-look {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 4vw;
   padding-block: 4vw;
 }
@@ -13,20 +13,44 @@
   aspect-ratio: 4/5;
   object-fit: cover;
 }
-.local-look > div:last-child {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-  min-width: 0;
+
+.local-look .look-items h2 {
+  margin: 0 0 20px;
+  font-size: clamp(24px, 2.4vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
-.local-look > div:last-child:has(> :only-child) {
-  grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 380px);
-  justify-self: center;
+.local-look ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.local-look li {
+  border-top: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+.local-look a {
+  display: grid;
+  grid-template-columns: clamp(48px, 5vw, 68px) minmax(0, 1fr) auto;
+  gap: clamp(10px, 1.3vw, 20px);
+  align-items: center;
+  padding-block: 12px;
+  color: inherit;
+  text-decoration: none;
+  font-size: clamp(14px, 1.15vw, 17px);
+  overflow-wrap: anywhere;
+}
+.local-look .look-thumb {
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+}
+.local-look strong {
+  white-space: nowrap;
+  font-weight: 600;
 }
 @media (max-width: 700px) {
-  .local-look,
-  .local-look > div:last-child {
+  .local-look {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
