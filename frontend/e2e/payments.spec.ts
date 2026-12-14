@@ -1,3 +1,4 @@
+import { orderFixture, quoteFixture } from './commerce-v2-fixture';
 import { expect, test } from '@playwright/test';
 
 test('sandbox checkout retries after cancellation and waits for verified status on return', async ({
@@ -62,11 +63,13 @@ test('sandbox checkout retries after cancellation and waits for verified status 
             email_verification_required: false,
           },
         });
-      case '/cart':
-        return route.fulfill({ json: { items: [], total_kopecks: 0 } });
-      case '/orders/42':
+      case '/v2/cart':
+        return route.fulfill({ json: quoteFixture({ items: [], total_kopecks: 0 }) });
+      case '/v2/checkout-operation':
+        return route.fulfill({ json: { key: '' } });
+      case '/v2/orders/42':
         return route.fulfill({
-          json: { ...order, status: payment === 'succeeded' ? 'paid' : 'unpaid' },
+          json: orderFixture({ ...order, status: payment === 'succeeded' ? 'paid' : 'unpaid' }),
         });
       case '/orders/42/payment': {
         if (route.request().method() === 'POST') {

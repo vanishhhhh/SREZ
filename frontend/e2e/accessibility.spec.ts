@@ -87,6 +87,9 @@ test('keyboard navigation moves focus on route changes and preserves it on query
 test('skip link focuses main and the next Tab starts inside it', async ({ page }) => {
   await page.goto('/');
   const initialHistoryLength = await page.evaluate(() => history.length);
+  await expect(
+    page.locator('#welcome-things').getByRole('link', { name: 'Весь каталог', exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'К содержимому' })).toBeFocused();
   await page.keyboard.press('Enter');

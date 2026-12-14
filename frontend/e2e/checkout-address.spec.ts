@@ -37,7 +37,7 @@ test('strict checkout snapshots a manual address after suggestion timeout', asyn
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('checkout-address-desktop.png'), fullPage: true });
   const placed = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === '/api/orders' && r.request().method() === 'POST',
+    (r) => new URL(r.url()).pathname === '/api/v2/orders' && r.request().method() === 'POST',
   );
   await page.getByRole('button', { name: /Зарезервировать на 15 минут/ }).click();
   const response = await placed;

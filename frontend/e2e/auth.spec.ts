@@ -1,3 +1,4 @@
+import { quoteFixture } from './commerce-v2-fixture';
 import { verificationMessage } from './verification-fixture';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -37,7 +38,11 @@ async function anonymous(page: Page) {
 test.describe('auth UI and controlled failure responses', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/favorites', (r) => r.fulfill({ json: [] }));
-    await page.route('**/api/cart', (r) => r.fulfill({ json: { items: [], total_kopecks: 0 } }));
+    await page.route('**/api/v2/cart', (r) =>
+      r.fulfill({ json: quoteFixture({ items: [], total_kopecks: 0 }) }),
+    );
+    await page.route('**/api/v2/checkout-operation', (r) => r.fulfill({ json: { key: '' } }));
+    await page.route('**/api/v2/orders', (r) => r.fulfill({ json: [] }));
   });
   test('registration requires agreement and preserves the form while reading it', async ({
     page,

@@ -75,7 +75,7 @@ test('workspace stays readable across desktop, tablet and phone for current gran
     if (name === 'dashboard') {
       const nav = target.getByRole('navigation', { name: 'Разделы кабинета' });
       const overview = nav.getByRole('link', { name: 'Обзор' });
-      const next = nav.getByRole('link', { name: 'Заказы' });
+      const next = nav.getByRole('link', { name: 'Промокоды' });
       expect((await overview.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await overview.focus();
       await target.keyboard.press('Tab');

@@ -83,17 +83,28 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
             email_verification_required: false,
           },
         });
-      case '/cart':
+      case '/v2/checkout-operation':
+        return route.fulfill({ json: { key: '' } });
+      case '/v2/cart':
         return route.fulfill({
           json: {
-            total_kopecks: 2000,
+            gross_kopecks: '2000',
+            discount_kopecks: '0',
+            net_kopecks: '2000',
+            brands: { 1: { gross_kopecks: '2000', discount_kopecks: '0', net_kopecks: '2000' } },
+            promocodes: [],
+            quote_token: 'fixture',
+            block: '',
+            currency: 'RUB',
             items: [
               {
                 id: 1,
                 product_variant_id: 1,
                 quantity: 2,
                 availability: 'available',
-                subtotal_kopecks: 2000,
+                gross_kopecks: '2000',
+                discount_kopecks: '0',
+                net_kopecks: '2000',
                 product: {
                   product_id: 1,
                   brand_id: 1,
@@ -101,7 +112,7 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
                   preview_image_url: '',
                   color: 'Зелёный',
                   size: 'M',
-                  unit_price_kopecks: 1000,
+                  unit_price_kopecks: '1000',
                 },
               },
             ],
@@ -131,13 +142,17 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
             },
           ],
         });
-      case '/orders':
+      case '/v2/orders':
         return route.fulfill({
           json: [
             {
               id: 23,
               status: 'expired',
-              total_kopecks: 1000,
+              gross_kopecks: '1000',
+              discount_kopecks: '0',
+              net_kopecks: '1000',
+              currency: 'RUB',
+              brands: { 1: { gross_kopecks: '1000', discount_kopecks: '0', net_kopecks: '1000' } },
               created_at: timestamp,
               cancel_before: '2026-11-25T10:15:00Z',
               expired_at: '2026-11-25T10:15:00Z',
@@ -151,8 +166,10 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
                   size: 'M',
                   color: 'Зелёный',
                   quantity: 1,
-                  unit_price_kopecks: 1000,
-                  subtotal_kopecks: 1000,
+                  unit_price_kopecks: '1000',
+                  gross_kopecks: '1000',
+                  discount_kopecks: '0',
+                  net_kopecks: '1000',
                 },
               ],
             },
@@ -199,7 +216,9 @@ async function login(page: Page) {
 
 function privateRequests(requests: string[]) {
   return requests.filter((path) =>
-    /^\/(?:wishlists|orders|favorites|cart|me|profile)(?:\/|$)/.test(path),
+    /^\/(?:v2\/)?(?:wishlists|orders|favorites|cart|checkout-operation|me|profile)(?:\/|$)/.test(
+      path,
+    ),
   );
 }
 

@@ -1,3 +1,4 @@
+import { orderFixture, quoteFixture } from './commerce-v2-fixture';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { defaultBrandPage } from '../src/lib/brand-page';
@@ -151,8 +152,11 @@ async function fixtures(
           email_verified_at: timestamp,
         },
       });
-    if (path === '/api/cart')
-      return route.fulfill({ json: identity.personal ? cart : { items: [], total_kopecks: 0 } });
+    if (path === '/api/v2/cart')
+      return route.fulfill({
+        json: quoteFixture(identity.personal ? cart : { items: [], total_kopecks: 0 }),
+      });
+    if (path === '/api/v2/checkout-operation') return route.fulfill({ json: { key: '' } });
     if (path === '/api/favorites')
       return route.fulfill({
         json: identity.favorite ? [{ product_id: card.id, product: card }] : [],
@@ -161,10 +165,11 @@ async function fixtures(
       identity.favorite = request.method() === 'POST';
       return route.fulfill({ status: 204 });
     }
-    if (path === '/api/orders') return route.fulfill({ json: identity.orders || [] });
-    if (path.startsWith('/api/orders/')) {
-      const match = identity.orders?.find(({ id }) => path === '/api/orders/' + id);
-      return match ? route.fulfill({ json: match }) : route.fulfill({ status: 404 });
+    if (path === '/api/v2/orders')
+      return route.fulfill({ json: (identity.orders || []).map(orderFixture) });
+    if (path.startsWith('/api/v2/orders/')) {
+      const match = identity.orders?.find(({ id }) => path === '/api/v2/orders/' + id);
+      return match ? route.fulfill({ json: orderFixture(match) }) : route.fulfill({ status: 404 });
     }
     if (path === '/api/wishlists') return route.fulfill({ json: [] });
     if (path === '/api/me/brands') return route.fulfill({ json: identity.brands || [] });
@@ -541,7 +546,8 @@ for (const width of [390, 1440]) {
     const unauthenticatedReads: string[] = [];
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname;
-      if (!identity.signedIn && path.startsWith('/api/orders')) unauthenticatedReads.push(path);
+      if (!identity.signedIn && /^\/api\/(?:v2\/)?orders(?:\/|$)/.test(path))
+        unauthenticatedReads.push(path);
     });
     await page.route('**/api/orders/32/payment', (route) => {
       expect(route.request().method()).toBe('GET');
@@ -590,7 +596,7 @@ for (const width of [390, 1440]) {
 
     const header = page.getByRole('banner');
     const ordersOnHome = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/api/orders' && response.ok(),
+      (response) => new URL(response.url()).pathname === '/api/v2/orders' && response.ok(),
     );
     await header.getByRole('link', { name: 'SREZ — главная' }).click();
     await ordersOnHome;
@@ -625,7 +631,7 @@ test('order retry, countdown expiry and shopping refresh reuse the existing beha
     release = resolve;
   });
   let fail = true;
-  await page.route('**/api/orders', async (route) => {
+  await page.route('**/api/v2/orders', async (route) => {
     await waiting;
     return fail ? route.fulfill({ status: 503 }) : route.fallback();
   });
