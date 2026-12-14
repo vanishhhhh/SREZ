@@ -1,0 +1,144 @@
+.promos,
+.promo-editor,
+.promo-products {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.promos :is(header, footer, .promo-tools, dl) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.promos header {
+  justify-content: space-between;
+}
+.promos article,
+.promos fieldset {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 2fr 2fr;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line, #ddd);
+  padding: 12px 0;
+  font-size: 14px;
+  min-width: 0;
+}
+.promos fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.promos label {
+  display: block;
+  font-size: 14px;
+}
+.promos input:not([type='checkbox']),
+.promos select {
+  display: block;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  padding: 10px;
+  border: 1px solid var(--line, #ccc);
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+.promos [data-state='active'] {
+  color: #226746;
+}
+.promos dd {
+  margin: 8px 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.promos dl {
+  justify-content: space-between;
+}
+.promo-products {
+  max-height: 240px;
+  overflow: auto;
+}
+@media (max-width: 850px) {
+  .promos article {
+    grid-template-columns: 1fr 1fr;
+  }
+  .promos article div {
+    grid-column: 1/-1;
+  }
+  .promos fieldset {
+    grid-template-columns: 1fr;
+  }
+}
+.promos .promo-tools > :is(input, select, label) {
+  flex: 1 1 155px;
+}
+.promos .promo-tools > input {
+  flex-grow: 2;
+}
+.promos article button,
+.promos > button {
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: start;
+  padding: 5px 0;
+  cursor: pointer;
+  font: inherit;
+  width: fit-content;
+}
+.promos article button:first-child {
+  font-weight: 650;
+}
+.promos article button:last-child {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.promos article button:hover {
+  text-decoration: underline;
+}
+.promos :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.promos :disabled {
+  cursor: default;
+}
+.promos .promo-tools {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line, #ddd);
+}
+.promos [role='status']:empty {
+  display: none;
+}
+.promos dl {
+  border-block: 1px solid var(--line, #ddd);
+  padding: 18px 0;
+}
+@media (max-width: 520px) {
+  .promos .promo-tools > :is(input, select, label) {
+    flex-basis: 100%;
+  }
+}
+
+.promos label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.promos input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+}
+.promo-editor + section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line, #ddd);
+}

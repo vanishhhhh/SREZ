@@ -39,6 +39,7 @@ test('workspace switches brands and shows the effective sections for all staff s
   const nav = page.getByRole('navigation', { name: 'Разделы кабинета' });
   await expect(nav.getByRole('link')).toHaveText([
     'Обзор',
+    'Промокоды',
     'Заказы',
     'Склад',
     'Товары',

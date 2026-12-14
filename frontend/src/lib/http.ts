@@ -3,6 +3,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     public retryAfterMs?: number,
+    public quote?: unknown,
   ) {
     super(friendlyError(status, code));
     this.name = 'ApiError';
@@ -11,6 +12,9 @@ export class ApiError extends Error {
 
 function friendlyError(status: number, code: string): string {
   const messages: Record<string, string> = {
+    cart_pricing_version_required: 'Обновите страницу для нового расчёта стоимости.',
+    'promocode checkout unavailable': 'Оформление с промокодами недоступно.',
+    'promocode rate limit': 'Слишком много попыток. Повторите через минуту.',
     'email verification required':
       'Подтвердите email перед входом. Откройте письмо или запросите новую ссылку.',
     'invalid or expired verification link':
@@ -164,7 +168,12 @@ export async function jsonRequest<T>(
           : /^\d+$/.test(retryAfter)
             ? Number(retryAfter) * 1000
             : Math.max(0, Date.parse(retryAfter) - Date.now());
-      throw new ApiError(response.status, code, Number.isFinite(delay) ? delay : undefined);
+      throw new ApiError(
+        response.status,
+        code,
+        Number.isFinite(delay) ? delay : undefined,
+        code === 'quote_changed' ? (data as { quote: unknown }).quote : undefined,
+      );
     }
     return { data: data as T, headers: response.headers };
   } catch (error) {

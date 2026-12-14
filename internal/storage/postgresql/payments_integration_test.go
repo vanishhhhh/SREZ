@@ -279,14 +279,19 @@ func TestPostgresSandboxLateSuccessCreatesOneRefund(t *testing.T) {
 }
 
 func TestPostgresPaymentRacesReservationRelease(t *testing.T) {
-	testPaymentRacesReservationRelease(t, false)
+	testPaymentRacesReservationRelease(t, false, false)
 }
 
 func TestPostgresOrderInventoryPaymentRaces(t *testing.T) {
-	testPaymentRacesReservationRelease(t, true)
+	testPaymentRacesReservationRelease(t, true, false)
 }
 
-func testPaymentRacesReservationRelease(t *testing.T, active bool) {
+func TestPostgresPromocodeCommercePaymentRaces(t *testing.T) {
+	t.Run("legacy_inventory", func(t *testing.T) { testPaymentRacesReservationRelease(t, false, true) })
+	t.Run("active_inventory", func(t *testing.T) { testPaymentRacesReservationRelease(t, true, true) })
+}
+
+func testPaymentRacesReservationRelease(t *testing.T, active, withPromo bool) {
 	for _, expiry := range []bool{false, true} {
 		for _, paymentFirst := range []bool{false, true} {
 			t.Run(fmt.Sprintf("expiry_%t_payment_first_%t", expiry, paymentFirst), func(t *testing.T) {
@@ -303,9 +308,18 @@ func testPaymentRacesReservationRelease(t *testing.T, active bool) {
 				orders := usecase.NewOrders(orderStore)
 				buyer := usecase.NewShopping(postgresql.NewShopping(f.db))
 				repository := postgresql.NewPayments(f.db)
-				_, err := buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
-				pvmCheck(t, err)
-				order, err := orders.Checkout(ctx, f.owner)
+				var order *entities.Order
+				var err error
+				if withPromo {
+					orders, buyer = commerceFixture(t, f)
+					promo := commerceCampaign(t, f, "RACE-CAPTURE", 100, nil, false)
+					q := pickCommerce(t, orders, buyer, f.owner, f.variant, promo.Campaign.Code)
+					order, err = orders.CheckoutWithQuote(ctx, f.owner, nil, q.Token, "promo-payment-race-request")
+				} else {
+					_, err = buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
+					pvmCheck(t, err)
+					order, err = orders.Checkout(ctx, f.owner)
+				}
 				pvmCheck(t, err)
 				a, err := repository.Begin(ctx, f.owner, order.ID(), strings.Repeat("c", 32), "return")
 				pvmCheck(t, err)
@@ -377,6 +391,13 @@ func testPaymentRacesReservationRelease(t *testing.T, active bool) {
 				pvmCheck(t, err)
 				current, err := repository.Current(ctx, f.owner, order.ID())
 				pvmCheck(t, err)
+				if withPromo {
+					want := "released"
+					if paymentFirst {
+						want = "consumed"
+					}
+					redemptionState(t, f, order.ID(), want)
+				}
 				if active {
 					if paymentFirst {
 						assertOrderInventory(t, f, f.variant, 1, 0, 1, 2, "allocated")
@@ -416,6 +437,14 @@ func testPaymentRacesReservationRelease(t *testing.T, active bool) {
 }
 
 func TestPostgresPaymentRecoveryAudit(t *testing.T) {
+	testPaymentRecoveryAudit(t, false)
+}
+
+func TestPostgresPromocodeCommerceRecovery(t *testing.T) {
+	testPaymentRecoveryAudit(t, true)
+}
+
+func testPaymentRecoveryAudit(t *testing.T, withPromo bool) {
 	if os.Getenv("TEST_DISPOSABLE_PAYMENT_ROLES") != "1" {
 		t.Skip("requires a disposable PostgreSQL cluster for role provisioning")
 	}
@@ -424,9 +453,18 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 	admin := postgresql.NewPayments(f.db)
 	buyer := usecase.NewShopping(postgresql.NewShopping(f.db))
 	orders := usecase.NewOrders(postgresql.NewSandboxOrders(f.db))
-	_, err := buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
-	pvmCheck(t, err)
-	order, err := orders.Checkout(ctx, f.owner)
+	var order *entities.Order
+	var err error
+	if withPromo {
+		orders, buyer = commerceFixture(t, f)
+		promo := commerceCampaign(t, f, "PROMO-RECOVERY", 100, nil, false)
+		q := pickCommerce(t, orders, buyer, f.owner, f.variant, promo.Campaign.Code)
+		order, err = orders.CheckoutWithQuote(ctx, f.owner, nil, q.Token, "promo-recovery-request")
+	} else {
+		_, err = buyer.ChangeCart(ctx, f.owner, f.variant, 1, true)
+		pvmCheck(t, err)
+		order, err = orders.Checkout(ctx, f.owner)
+	}
 	pvmCheck(t, err)
 	a, err := admin.Begin(ctx, f.owner, order.ID(), strings.Repeat("d", 32), "return")
 	pvmCheck(t, err)
@@ -435,7 +473,9 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 		t.Fatal("superuser unexpectedly authorized to submit")
 	}
 
-	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
+	if !withPromo {
+		exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
+	}
 	var schema string
 	pvmCheck(t, f.db.Get(&schema, "SELECT current_schema()"))
 	const login = "payment_qa_operator"
@@ -552,6 +592,9 @@ func TestPostgresPaymentRecoveryAudit(t *testing.T) {
 		active, err := admin.Current(ctx, f.owner, order.ID())
 		pvmCheck(t, err)
 		if active.Status == "succeeded" {
+			if withPromo {
+				redemptionState(t, f, order.ID(), "consumed")
+			}
 			break
 		}
 	}

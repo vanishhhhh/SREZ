@@ -54,7 +54,8 @@ VALUES(repeat('e',32),$1,'succeeded',10000,'legacy-capture','https://qa.example.
 			dumpSQL := `SELECT jsonb_build_object(
  'users',(SELECT jsonb_agg(jsonb_build_array(id,agreement_version,agreement_accepted_at,avatar_media_id) ORDER BY id) FROM users),
  'products',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM products p),
- 'orders',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM orders o),
+ 'orders',(SELECT jsonb_agg(to_jsonb(o)-'promo_discount_kopecks' ORDER BY id) FROM orders o),
+ 'order_items',(SELECT jsonb_agg(to_jsonb(i)-'discount_kopecks'-'snapshot_media_id' ORDER BY id) FROM order_items i),
  'reviews',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM product_reviews r),
  'gift',(SELECT jsonb_agg(to_jsonb(g) ORDER BY item_id) FROM wishlist_gift_reservations g),
  'media',(SELECT to_jsonb(m) FROM media_assets m WHERE m.id=$1),
@@ -66,6 +67,18 @@ VALUES(repeat('e',32),$1,'succeeded',10000,'legacy-capture','https://qa.example.
 			migrate(t, db)
 			assertCurrentMigrationJournal(t, db)
 			pvmCheck(t, db.Get(&after, dumpSQL, media))
+			var discounts int64
+			pvmCheck(t, db.Get(&discounts, `SELECT
+			   (SELECT promo_discount_kopecks FROM orders WHERE id=$1) +
+			   (SELECT SUM(discount_kopecks) FROM order_items WHERE order_id=$1)`, order))
+			var legacyMedia int
+			pvmCheck(t, db.Get(&legacyMedia, "SELECT count(*) FROM order_items WHERE order_id=$1 AND snapshot_media_id IS NOT NULL", order))
+			if legacyMedia != 0 {
+				t.Fatal("historical lines acquired a media reference", legacyMedia)
+			}
+			if discounts != 0 {
+				t.Fatal("historical order received a discount", discounts)
+			}
 			if before != after {
 				t.Fatal("canonical upgrade changed preserved domain records")
 			}

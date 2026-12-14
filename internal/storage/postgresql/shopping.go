@@ -114,6 +114,7 @@ func (s *Shopping) WithinCart(ctx context.Context, uid int64, fn func(usecase.Ca
 
 type cartTx struct {
 	paymentSandbox bool
+	promoSandbox   bool
 	tx             *sqlx.Tx
 	userID         int64
 }
@@ -156,7 +157,7 @@ func (t *cartTx) LockVariant(ctx context.Context, variantID int64) (*usecase.Car
 		return nil, err
 	}
 	var row cartProductRow
-	err = t.tx.GetContext(ctx, &row, `SELECT p.id AS product_id,p.brand_id,v.id AS variant_id,p.name,c.color,v.size,
+	err = t.tx.GetContext(ctx, &row, `SELECT p.id AS product_id,p.brand_id,b.name AS brand_name,v.id AS variant_id,p.name,c.color,v.size,
  p.price_kopecks AS unit_price_kopecks,v.stock,COALESCE((SELECT COALESCE(url,'/media/assets/'||media_id::text||'/content') AS url FROM product_color_images WHERE product_color_id=c.id ORDER BY position LIMIT 1),'') AS preview_image_url
  FROM product_variants v JOIN product_colors c ON c.id=v.product_color_id JOIN products p ON p.id=c.product_id JOIN brands b ON b.id=p.brand_id
  WHERE v.id=$1 AND p.id=$2 AND p.brand_id=$3 AND p.status='published' AND b.status='active' FOR UPDATE OF c,v`, variantID, ref.ProductID, ref.BrandID)
@@ -189,6 +190,7 @@ func (t *cartTx) Remove(ctx context.Context, id int64) error {
 }
 
 type cartProductRow struct {
+	BrandName        string `db:"brand_name"`
 	ProductID        int64  `db:"product_id"`
 	BrandID          int64  `db:"brand_id"`
 	VariantID        int64  `db:"variant_id"`
@@ -201,7 +203,7 @@ type cartProductRow struct {
 }
 
 func (r cartProductRow) product() *usecase.CartProduct {
-	return &usecase.CartProduct{ProductID: r.ProductID, BrandID: r.BrandID, VariantID: r.VariantID, Name: r.Name, Color: r.Color, Size: r.Size, PreviewImageURL: r.PreviewImageURL, UnitPriceKopecks: r.UnitPriceKopecks, Stock: r.Stock}
+	return &usecase.CartProduct{ProductID: r.ProductID, BrandID: r.BrandID, BrandName: r.BrandName, VariantID: r.VariantID, Name: r.Name, Color: r.Color, Size: r.Size, PreviewImageURL: r.PreviewImageURL, UnitPriceKopecks: r.UnitPriceKopecks, Stock: r.Stock}
 }
 func cartLines(ctx context.Context, db sqlx.QueryerContext, uid int64) ([]usecase.CartLine, error) {
 	var rows []struct {
@@ -213,7 +215,7 @@ func cartLines(ctx context.Context, db sqlx.QueryerContext, uid int64) ([]usecas
 	// Private catalog values are redacted in SQL, not just in the HTTP projection.
 	err := sqlx.SelectContext(ctx, db, &rows, `SELECT ci.id,ci.product_variant_id,ci.quantity,
  CASE WHEN b.id IS NOT NULL THEN p.id ELSE 0 END AS product_id,
- COALESCE(b.id,0) AS brand_id,COALESCE(v.id,0) AS variant_id,
+ COALESCE(b.id,0) AS brand_id,COALESCE(b.name,'') AS brand_name,COALESCE(v.id,0) AS variant_id,
  CASE WHEN b.id IS NOT NULL THEN p.name ELSE '' END AS name,
  CASE WHEN b.id IS NOT NULL THEN c.color ELSE '' END AS color,
  CASE WHEN b.id IS NOT NULL THEN v.size ELSE '' END AS size,
@@ -243,4 +245,32 @@ func (s *Shopping) Cart(ctx context.Context, uid int64) ([]usecase.CartLine, err
 }
 func (t *cartTx) Lines(ctx context.Context) ([]usecase.CartLine, error) {
 	return cartLines(ctx, t.tx, t.userID)
+}
+
+func (s *Shopping) LegacyCart(ctx context.Context, uid int64) ([]usecase.CartLine, error) {
+	tx, err := s.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	cart := &cartTx{tx: tx, userID: uid}
+	if err = cart.GuardLegacyCart(ctx); err != nil {
+		return nil, err
+	}
+	lines, err := cart.Lines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return lines, tx.Commit()
+}
+
+func (t *cartTx) GuardLegacyCart(ctx context.Context) error {
+	var selected bool
+	if err := t.tx.GetContext(ctx, &selected, "SELECT EXISTS(SELECT 1 FROM cart_promocodes WHERE user_id=$1)", t.userID); err != nil {
+		return err
+	}
+	if selected {
+		return usecase.ErrPricingVersion
+	}
+	return nil
 }

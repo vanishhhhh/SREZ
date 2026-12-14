@@ -45,19 +45,29 @@ func (t *managementTx) ListBrandOrders(ctx context.Context, q usecase.BrandOrder
   ) projected WHERE $9='' OR payment_state=$9
   ORDER BY created_at DESC, id DESC LIMIT $10
  )
- SELECT page.*, (SELECT SUM(i.subtotal_kopecks)::bigint FROM order_items i
-   WHERE i.order_id=bo.order_id AND i.brand_id=bo.brand_id) AS total_kopecks
+ SELECT page.*, amounts.total_kopecks, amounts.discount_kopecks, COALESCE(r.code,'') AS promo_code
  FROM page JOIN brand_orders bo ON bo.id=page.id AND bo.brand_id=$1
+ CROSS JOIN LATERAL (
+  SELECT SUM(i.subtotal_kopecks-i.discount_kopecks)::bigint AS total_kopecks,
+    SUM(i.discount_kopecks)::bigint AS discount_kopecks
+  FROM order_items i WHERE i.order_id=bo.order_id AND i.brand_id=bo.brand_id
+ ) amounts
+ LEFT JOIN order_promocode_redemptions r ON r.order_id=bo.order_id AND r.brand_id=bo.brand_id
  ORDER BY page.created_at DESC,page.id DESC`, t.brandID, q.Number, q.From, q.Until, anchor, q.AfterID, q.Lifecycle, q.Search, q.PaymentState, q.Limit+1)
 	return result, err
 }
 
 func (t *managementTx) ReadBrandOrder(ctx context.Context, id, afterItem int64) (order usecase.BrandOrder, items []usecase.BrandOrderItem, err error) {
 	err = t.tx.GetContext(ctx, &order, `
- SELECT projected.*, (SELECT SUM(i.subtotal_kopecks)::bigint FROM order_items i
-   WHERE i.order_id=bo.order_id AND i.brand_id=bo.brand_id) AS total_kopecks
+ SELECT projected.*, amounts.total_kopecks, amounts.discount_kopecks, COALESCE(r.code,'') AS promo_code
  FROM (`+brandOrderProjection+` WHERE bo.brand_id=$1 AND bo.id=$2) projected
- JOIN brand_orders bo ON bo.id=projected.id AND bo.brand_id=$1`, t.brandID, id)
+ JOIN brand_orders bo ON bo.id=projected.id AND bo.brand_id=$1
+ CROSS JOIN LATERAL (
+  SELECT SUM(i.subtotal_kopecks-i.discount_kopecks)::bigint AS total_kopecks,
+    SUM(i.discount_kopecks)::bigint AS discount_kopecks
+  FROM order_items i WHERE i.order_id=bo.order_id AND i.brand_id=bo.brand_id
+ ) amounts
+ LEFT JOIN order_promocode_redemptions r ON r.order_id=bo.order_id AND r.brand_id=bo.brand_id`, t.brandID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = usecase.ErrResourceHidden
 	}
@@ -66,7 +76,7 @@ func (t *managementTx) ReadBrandOrder(ctx context.Context, id, afterItem int64) 
 	}
 	items = make([]usecase.BrandOrderItem, 0)
 	err = t.tx.SelectContext(ctx, &items, `
- SELECT i.id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks,i.subtotal_kopecks,
+ SELECT i.id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks,i.subtotal_kopecks,i.discount_kopecks,
  CASE WHEN EXISTS (
   SELECT 1 FROM media_references r
   JOIN products p ON p.id=r.product_id AND p.brand_id=bo.brand_id AND p.status='published'

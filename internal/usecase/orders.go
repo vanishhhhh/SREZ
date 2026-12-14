@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -32,6 +34,7 @@ type OrderRepository interface {
 type Orders struct {
 	repo            OrderRepository
 	requireDelivery bool
+	quoteKey        []byte
 }
 
 func NewOrders(repo OrderRepository) *Orders { return &Orders{repo: repo} }
@@ -42,6 +45,20 @@ func (o *Orders) Checkout(ctx context.Context, uid int64) (*entities.Order, erro
 }
 
 func (o *Orders) CheckoutWithDelivery(ctx context.Context, uid int64, delivery *entities.Delivery) (*entities.Order, error) {
+	return o.checkout(ctx, uid, delivery, "", "")
+}
+
+func (o *Orders) CheckoutWithQuote(ctx context.Context, uid int64, delivery *entities.Delivery, token, key string) (*entities.Order, error) {
+	if len(o.quoteKey) == 0 {
+		return nil, ErrPromoCheckoutDisabled
+	}
+	if len(token) < 1 || len(token) > 150 || !promoRequestKey.MatchString(key) {
+		return nil, entities.ErrInvalidValue
+	}
+	return o.checkout(ctx, uid, delivery, token, key)
+}
+
+func (o *Orders) checkout(ctx context.Context, uid int64, delivery *entities.Delivery, token, key string) (*entities.Order, error) {
 	var snapshot entities.Delivery
 	if delivery == nil && o.requireDelivery {
 		return nil, ErrDeliveryRequired
@@ -57,20 +74,79 @@ func (o *Orders) CheckoutWithDelivery(ctx context.Context, uid int64, delivery *
 		return nil, err
 	}
 	var saved *entities.Order
+	var replay int64
+	var hash [32]byte
+	if key != "" {
+		body, err := json.Marshal(struct {
+			Delivery *entities.Delivery
+			Quote    string
+		}{Quote: token, Delivery: normalizedDelivery(delivery, snapshot)})
+		if err != nil {
+			return nil, err
+		}
+		hash = sha256.Sum256(body)
+	}
 	err := o.repo.WithinCheckout(ctx, uid, func(tx CheckoutTx) error {
+		commerce, supportsCommerce := tx.(CommerceTx)
+		if key != "" {
+			if !supportsCommerce {
+				return ErrPromoCheckoutDisabled
+			}
+			var err error
+			replay, err = commerce.CheckoutReplay(ctx, key, hash)
+			if err != nil || replay != 0 {
+				return err
+			}
+		}
+		if err := guardPromoOperation(ctx, tx, uid, key); err != nil {
+			return err
+		}
 		if err := tx.LockCatalog(ctx); err != nil {
 			return err
 		}
-		lines, err := tx.Lines(ctx)
-		if err != nil {
-			return err
+		var cart *Cart
+		var q *Quote
+		now := time.Now().UTC()
+		if key != "" {
+			var err error
+			q, _, now, err = o.calculateQuote(ctx, commerce, uid, "", 0)
+			if err != nil {
+				return err
+			}
+			ok, err := o.quoteMatches(uid, token, now, q)
+			if err != nil {
+				return err
+			}
+			if !ok || q.Block != "" {
+				return &QuoteChanged{Quote: q}
+			}
+			if len(q.Promotions) > 0 {
+				allowed, err := commerce.PromoCheckoutAllowed(ctx)
+				if err != nil {
+					return err
+				}
+				if !allowed {
+					return ErrPromoCheckoutDisabled
+				}
+			}
+			cart = q.Cart
+		} else {
+			if guard, ok := tx.(interface{ GuardLegacyCheckout(context.Context) error }); ok {
+				if err := guard.GuardLegacyCheckout(ctx); err != nil {
+					return err
+				}
+			}
+			lines, err := tx.Lines(ctx)
+			if err != nil {
+				return err
+			}
+			cart, err = CalculateCart(lines)
+			if err != nil {
+				return err
+			}
 		}
-		if len(lines) == 0 {
+		if len(cart.Items) == 0 {
 			return ErrEmptyCart
-		}
-		cart, err := CalculateCart(lines)
-		if err != nil {
-			return err
 		}
 		snapshots := make([]entities.OrderLineState, 0, len(cart.Items))
 		for _, line := range cart.Items {
@@ -81,9 +157,13 @@ func (o *Orders) CheckoutWithDelivery(ctx context.Context, uid int64, delivery *
 				return ErrInsufficientStock
 			}
 			p := line.Product
-			snapshots = append(snapshots, entities.OrderLineState{ProductVariantID: p.VariantID, ProductID: p.ProductID, BrandID: p.BrandID, ProductName: p.Name, Color: p.Color, Size: p.Size, Quantity: line.Quantity, UnitPriceKopecks: p.UnitPriceKopecks})
+			discount := int64(0)
+			if q != nil {
+				discount = q.Discounts[p.VariantID]
+			}
+			snapshots = append(snapshots, entities.OrderLineState{DiscountKopecks: discount, ProductVariantID: p.VariantID, ProductID: p.ProductID, BrandID: p.BrandID, BrandName: p.BrandName, ProductName: p.Name, Color: p.Color, Size: p.Size, Quantity: line.Quantity, UnitPriceKopecks: p.UnitPriceKopecks})
 		}
-		order, err := entities.NewOrder(uid, snapshots, time.Now().UTC())
+		order, err := entities.NewOrder(uid, snapshots, now)
 		if err != nil {
 			return err
 		}
@@ -92,14 +172,32 @@ func (o *Orders) CheckoutWithDelivery(ctx context.Context, uid int64, delivery *
 			return err
 		}
 		if delivery != nil {
-			return tx.SaveDelivery(ctx, saved.ID(), snapshot)
+			if err := tx.SaveDelivery(ctx, saved.ID(), snapshot); err != nil {
+				return err
+			}
+		}
+		if q != nil {
+			if err := commerce.ReservePromotions(ctx, saved.ID(), q.Promotions, now); err != nil {
+				return err
+			}
+			return commerce.RecordCheckout(ctx, key, hash, saved.ID())
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	if replay != 0 {
+		return o.Get(ctx, uid, replay)
+	}
 	return saved, nil
+}
+
+func normalizedDelivery(original *entities.Delivery, normalized entities.Delivery) *entities.Delivery {
+	if original == nil {
+		return nil
+	}
+	return &normalized
 }
 func (o *Orders) List(ctx context.Context, uid int64) ([]entities.Order, error) {
 	if err := buyerID(uid); err != nil {
@@ -122,10 +220,17 @@ func (o *Orders) Get(ctx context.Context, uid, id int64) (*entities.Order, error
 }
 
 func (o *Orders) Cancel(ctx context.Context, uid, id int64) (*entities.Order, error) {
+	return o.CancelWithPricingVersion(ctx, uid, id, true)
+}
+
+func (o *Orders) CancelWithPricingVersion(ctx context.Context, uid, id int64, v2 bool) (*entities.Order, error) {
 	if uid <= 0 || id <= 0 {
 		return nil, entities.ErrInvalidValue
 	}
 	return o.repo.WithinOrder(ctx, uid, id, func(order *entities.Order) error {
+		if !v2 && order.DiscountKopecks() != 0 {
+			return ErrPricingVersion
+		}
 		return order.Cancel(time.Now().UTC().Truncate(time.Microsecond))
 	})
 }

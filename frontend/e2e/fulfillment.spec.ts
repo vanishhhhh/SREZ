@@ -9,10 +9,14 @@ test('Delivery shares the order detail, retries the same command, and clears rev
     created_at: '2026-10-01T10:00:00Z',
     lifecycle: 'paid',
     payment_state: 'paid',
-    total_kopecks: 10000,
+    gross_kopecks: '10000',
+    discount_kopecks: '0',
+    net_kopecks: '10000',
   };
   const orders = '**/api/workspace/brands/12/orders';
   const detail = orders + '/31';
+  const v2Orders = '**/api/v2/workspace/brands/12/orders';
+  const v2Detail = v2Orders + '/31';
   const keys: string[] = [];
   let shipped = false;
   let revoked = false;
@@ -48,10 +52,12 @@ test('Delivery shares the order detail, retries the same command, and clears rev
       ],
     }),
   );
-  await page.route(orders + '*', (route) =>
+  await page.route(v2Orders + '*', (route) =>
     route.fulfill({ json: { orders: [order], next_cursor: '' } }),
   );
-  await page.route(detail, (route) => route.fulfill({ json: { order, items: [], next_item: 0 } }));
+  await page.route(v2Detail, (route) =>
+    route.fulfill({ json: { order, items: [], next_item: 0 } }),
+  );
   await page.route(detail + '/fulfillment', (route) =>
     route.fulfill({
       json: {

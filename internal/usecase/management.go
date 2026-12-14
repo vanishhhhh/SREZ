@@ -53,6 +53,7 @@ type ManagementTx interface {
 	InsertProduct(context.Context, entities.Product) (*entities.Product, error)
 }
 type ManagementRepository interface {
+	HasActiveBrandMembership(context.Context, int64, int64) (bool, error)
 	CreateBrand(context.Context, int64, entities.Brand) (*entities.Brand, error)
 	MyBrands(context.Context, int64, bool) ([]ManagedBrand, error)
 	// WithinBrand locks the brand before memberships/products and keeps the lock
@@ -105,6 +106,17 @@ func authorize(ctx context.Context, tx ManagementTx, uid int64, permission Brand
 	return nil
 }
 func (m *Management) brand(ctx context.Context, uid, id int64, permission BrandPermission, fn func(ManagementTx, *entities.Brand) error) error {
+	if uid <= 0 {
+		return ErrForbidden
+	}
+	member, err := m.repo.HasActiveBrandMembership(ctx, uid, id)
+	if err != nil {
+		return err
+	}
+	if !member {
+		return ErrResourceHidden
+	}
+	// The preflight takes no row locks. Recheck under brand -> membership.
 	return m.repo.WithinBrand(ctx, id, func(tx ManagementTx, b *entities.Brand) error {
 		if e := authorize(ctx, tx, uid, permission); e != nil {
 			return e

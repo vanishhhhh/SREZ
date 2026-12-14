@@ -63,3 +63,35 @@
   padding: 0;
   accent-color: var(--ink);
 }
+.cart-codes,
+.promo-totals {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cart-codes form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cart-codes input {
+  min-width: 0;
+  width: 110px;
+  flex: 1;
+  padding: 10px;
+  border: 1px solid currentColor;
+  font: inherit;
+}
+.cart-codes button {
+  margin-inline-start: 6px;
+}
+
+.cart-codes button.text-link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 5px 0;
+}

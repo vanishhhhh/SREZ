@@ -189,6 +189,7 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 			result, err := tx.ExecContext(ctx, `
    UPDATE orders SET status='paid',paid_at=$2
    WHERE id=$1 AND status='unpaid' AND $2>=created_at AND $2<cancel_before
+   AND promo_order_balanced($1,'held') IS TRUE
    AND EXISTS(SELECT 1 FROM order_items WHERE order_id=$1)
    AND NOT EXISTS(
     SELECT 1 FROM order_items i
@@ -208,6 +209,10 @@ func (s *Payments) Apply(ctx context.Context, initial payments.Attempt, observed
 				return err
 			}
 			if affected == 1 {
+				if _, err = tx.ExecContext(ctx, `UPDATE order_promocode_redemptions SET state='consumed',
+   settled_at=GREATEST(held_at,$2),settlement_reason='capture' WHERE order_id=$1 AND state='held'`, a.OrderID, observed.CapturedAt); err != nil {
+					return err
+				}
 				if err = transitionOrderInventory(ctx, tx, a.OrderID, entities.InventoryAllocate, "payment_allocated"); err != nil {
 					return err
 				}

@@ -75,7 +75,7 @@ export function PaymentPanel({
       <div role="status">
         {statuses[state.status] && <p>{statuses[state.status]}</p>}
         {state.refund_pending && <p>Возврат обрабатывается.</p>}
-        {state.refund_failed && state.refunded_kopecks < order.total_kopecks && (
+        {state.refund_failed && BigInt(state.refunded_kopecks) < BigInt(order.total_kopecks) && (
           <p>Возврат требует проверки.</p>
         )}
         {state.refunded_kopecks > 0 && <p>Возвращено {money(state.refunded_kopecks)}.</p>}

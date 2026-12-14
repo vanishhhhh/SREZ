@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ type BrandOrder struct {
 	ID           int64      `db:"id" json:"id"`
 	CreatedAt    time.Time  `db:"created_at" json:"created_at"`
 	Total        int64      `db:"total_kopecks" json:"total_kopecks"`
+	Discount     int64      `db:"discount_kopecks" json:"-"`
+	PromoCode    string     `db:"promo_code" json:"-"`
 	Lifecycle    string     `db:"lifecycle" json:"lifecycle"`
 	PaymentState string     `db:"payment_state" json:"payment_state"`
 	Sandbox      bool       `db:"sandbox" json:"sandbox"`
@@ -40,6 +43,7 @@ type BrandOrderItem struct {
 	Quantity  int64   `db:"quantity" json:"quantity"`
 	UnitPrice int64   `db:"unit_price_kopecks" json:"unit_price_kopecks"`
 	Subtotal  int64   `db:"subtotal_kopecks" json:"subtotal_kopecks"`
+	Discount  int64   `db:"discount_kopecks" json:"-"`
 	ImageURL  *string `db:"image_url" json:"image_url,omitempty"`
 }
 
@@ -60,7 +64,21 @@ func (m *Management) BrandOrders(ctx context.Context, uid, brand int64, q BrandO
 	}
 	err = m.brand(ctx, uid, brand, ordersRead, func(tx ManagementTx, _ *entities.Brand) error {
 		orders, err = tx.ListBrandOrders(ctx, q)
-		return err
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(orders, func(order BrandOrder) bool { return order.PromoCode != "" }) {
+			canRead, err := promoOrderAttribution(ctx, tx, uid)
+			if err != nil {
+				return err
+			}
+			if !canRead {
+				for i := range orders {
+					orders[i].PromoCode = ""
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, "", err
@@ -75,7 +93,27 @@ func (m *Management) BrandOrders(ctx context.Context, uid, brand int64, q BrandO
 func (m *Management) BrandOrder(ctx context.Context, uid, brand, id, afterItem int64) (order BrandOrder, items []BrandOrderItem, err error) {
 	err = m.brand(ctx, uid, brand, ordersRead, func(tx ManagementTx, _ *entities.Brand) error {
 		order, items, err = tx.ReadBrandOrder(ctx, id, afterItem)
-		return err
+		if err != nil {
+			return err
+		}
+		if order.PromoCode != "" {
+			canRead, err := promoOrderAttribution(ctx, tx, uid)
+			if err != nil {
+				return err
+			}
+			if !canRead {
+				order.PromoCode = ""
+			}
+		}
+		return nil
 	})
 	return
+}
+
+func promoOrderAttribution(ctx context.Context, tx ManagementTx, uid int64) (bool, error) {
+	member, err := tx.Membership(ctx, uid)
+	if err != nil || member == nil {
+		return false, err
+	}
+	return slices.Contains(BrandPermissions(member.Role(), member.Grants()), promocodesManage), nil
 }

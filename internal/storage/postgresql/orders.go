@@ -14,8 +14,9 @@ import (
 )
 
 type Orders struct {
-	db      *sqlx.DB
-	sandbox bool
+	db           *sqlx.DB
+	sandbox      bool
+	promoSandbox bool
 }
 
 func NewOrders(db *sqlx.DB) *Orders        { return &Orders{db: db} }
@@ -28,6 +29,7 @@ func (s *Orders) WithinCheckout(ctx context.Context, uid int64, fn func(usecase.
 	return NewShopping(s.db).WithinCart(ctx, uid, func(tx usecase.CartTx) error {
 		cart := tx.(*cartTx)
 		cart.paymentSandbox = s.sandbox
+		cart.promoSandbox = s.promoSandbox
 		return fn(cart)
 	})
 }
@@ -76,7 +78,7 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	}
 	state := order.State()
 	var saved orderRow
-	if err := t.tx.GetContext(ctx, &saved, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox) VALUES($1,'unpaid',$2,$3,$4,$5) RETURNING id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at`, t.userID, order.TotalKopecks(), order.CreatedAt(), order.CancelBefore(), t.paymentSandbox); err != nil {
+	if err := t.tx.GetContext(ctx, &saved, `INSERT INTO orders(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox,promo_discount_kopecks) VALUES($1,'unpaid',$2,$3,$4,$5,$6) RETURNING id,user_id,status,total_kopecks,created_at,cancel_before,cancelled_at,expired_at,paid_at`, t.userID, order.TotalKopecks(), order.CreatedAt(), order.CancelBefore(), t.paymentSandbox, order.DiscountKopecks()); err != nil {
 		return nil, err
 	}
 	state.ID, state.CreatedAt, state.CancelBefore = saved.ID, saved.CreatedAt, saved.CancelBefore
@@ -85,7 +87,7 @@ func (t *cartTx) Purchase(ctx context.Context, order entities.Order) (*entities.
 	sort.Slice(lines, func(i, j int) bool { return lines[i].ProductVariantID < lines[j].ProductVariantID })
 	for _, line := range lines {
 		if !seenBrands[line.BrandID] {
-			if _, err := t.tx.ExecContext(ctx, `INSERT INTO brand_orders(order_id,brand_id,created_at) VALUES($1,$2,$3)`, saved.ID, line.BrandID, saved.CreatedAt); err != nil {
+			if _, err := t.tx.ExecContext(ctx, `INSERT INTO brand_orders(order_id,brand_id,created_at,snapshot_brand_name) VALUES($1,$2,$3,NULLIF($4,''))`, saved.ID, line.BrandID, saved.CreatedAt, line.BrandName); err != nil {
 				return nil, err
 			}
 			seenBrands[line.BrandID] = true
@@ -110,14 +112,14 @@ func (t *cartTx) reserveOrderLine(ctx context.Context, orderID int64, line entit
 		return err
 	}
 	var itemID int64
-	err = t.tx.GetContext(ctx, &itemID, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks,snapshot_media_id)
- SELECT o.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+	err = t.tx.GetContext(ctx, &itemID, `INSERT INTO order_items(order_id,product_variant_id,product_id,brand_id,product_name,color,size,quantity,unit_price_kopecks,subtotal_kopecks,discount_kopecks,snapshot_media_id)
+ SELECT o.id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
  (SELECT i.media_id FROM product_variants v JOIN product_color_images i ON i.product_color_id=v.product_color_id
   JOIN media_assets a ON a.id=i.media_id AND a.state='ready' AND a.purpose='product_image'
   WHERE v.id=$3 ORDER BY i.position LIMIT 1)
  FROM orders o JOIN cart_items ci ON ci.user_id=o.user_id AND ci.product_variant_id=$3 AND ci.quantity=$9
  WHERE o.id=$1 AND o.user_id=$2 RETURNING id`,
-		orderID, t.userID, line.ProductVariantID, line.ProductID, line.BrandID, line.ProductName, line.Color, line.Size, line.Quantity, line.UnitPriceKopecks, amount)
+		orderID, t.userID, line.ProductVariantID, line.ProductID, line.BrandID, line.ProductName, line.Color, line.Size, line.Quantity, line.UnitPriceKopecks, amount, line.DiscountKopecks)
 	if errors.Is(err, sql.ErrNoRows) {
 		return usecase.ErrInsufficientStock
 	}
@@ -217,6 +219,7 @@ func (s *Orders) FindOrder(ctx context.Context, uid, id int64) (*entities.Order,
 
 func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64][]entities.OrderLineState, error) {
 	var lines []struct {
+		BrandName string `db:"brand_name"`
 		OrderID   int64  `db:"order_id"`
 		VariantID int64  `db:"product_variant_id"`
 		ProductID int64  `db:"product_id"`
@@ -226,14 +229,15 @@ func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64]
 		Size      string `db:"size"`
 		Quantity  int64  `db:"quantity"`
 		Price     int64  `db:"unit_price_kopecks"`
+		Discount  int64  `db:"discount_kopecks"`
 	}
-	if err := tx.SelectContext(ctx, &lines, `SELECT i.order_id,i.product_variant_id,i.product_id,i.brand_id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks
- FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.user_id=$1 AND ($2::bigint=0 OR o.id=$2) ORDER BY i.order_id DESC,i.id`, uid, id); err != nil {
+	if err := tx.SelectContext(ctx, &lines, `SELECT i.order_id,i.product_variant_id,i.product_id,i.brand_id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks,i.discount_kopecks,COALESCE(bo.snapshot_brand_name,'') AS brand_name
+ FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN brand_orders bo ON bo.order_id=i.order_id AND bo.brand_id=i.brand_id WHERE o.user_id=$1 AND ($2::bigint=0 OR o.id=$2) ORDER BY i.order_id DESC,i.id`, uid, id); err != nil {
 		return nil, err
 	}
 	byOrder := map[int64][]entities.OrderLineState{}
 	for _, line := range lines {
-		byOrder[line.OrderID] = append(byOrder[line.OrderID], entities.OrderLineState{ProductVariantID: line.VariantID, ProductID: line.ProductID, BrandID: line.BrandID, ProductName: line.Name, Color: line.Color, Size: line.Size, Quantity: line.Quantity, UnitPriceKopecks: line.Price})
+		byOrder[line.OrderID] = append(byOrder[line.OrderID], entities.OrderLineState{ProductVariantID: line.VariantID, ProductID: line.ProductID, BrandID: line.BrandID, BrandName: line.BrandName, ProductName: line.Name, Color: line.Color, Size: line.Size, Quantity: line.Quantity, UnitPriceKopecks: line.Price, DiscountKopecks: line.Discount})
 	}
 	return byOrder, nil
 }
@@ -276,10 +280,22 @@ func (s *Orders) WithinOrder(ctx context.Context, uid, id int64, fn func(*entiti
 		if at == nil {
 			return nil, entities.ErrInvalidTransition
 		}
+		if order.DiscountKopecks() > 0 {
+			// Snapshot an invalid ledger before any hold is released. The
+			// deferred checks allow only the matching terminal transition.
+			if _, err = tx.ExecContext(ctx, `INSERT INTO order_promocode_recoveries(order_id,terminal_status)
+ SELECT $1,$2 WHERE promo_order_balanced($1,'held') IS DISTINCT FROM TRUE`, id, order.Status()); err != nil {
+				return nil, err
+			}
+		}
 		if err = transitionOrderInventory(ctx, tx, id, entities.InventoryRelease, "order_"+order.Status()); err != nil {
 			return nil, err
 		}
 		if err = releaseOrderReservations(ctx, tx, uid, id, *at); err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE order_promocode_redemptions
+ SET state='released',settled_at=GREATEST(held_at,$2),settlement_reason=$3 WHERE order_id=$1 AND state='held'`, id, *at, "order_"+order.Status()); err != nil {
 			return nil, err
 		}
 		if err = changedRow(tx.ExecContext(ctx, `UPDATE orders SET status=$3,cancelled_at=$4,expired_at=$5 WHERE id=$1 AND user_id=$2 AND status='unpaid'`, id, uid, order.Status(), order.CancelledAt(), order.ExpiredAt())); err != nil {

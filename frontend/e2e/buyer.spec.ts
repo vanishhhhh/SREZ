@@ -36,7 +36,7 @@ async function account(api: APIRequestContext, origin: string) {
   expect(logged.status()).toBe(200);
   return { username, token: (await logged.json()).access_token as string };
 }
-async function seed(api: APIRequestContext, token: string) {
+async function seed(api: APIRequestContext, token: string, brandName = 'Городская форма') {
   const headers = { Authorization: 'Bearer ' + token };
   const write = async (path: string, data: unknown, method = 'POST') => {
     const r = await api.fetch('/api' + path, { method, headers, data });
@@ -44,7 +44,7 @@ async function seed(api: APIRequestContext, token: string) {
     return r.json();
   };
   const brand = await write('/brands', {
-    name: 'Городская форма',
+    name: brandName,
     slug: 'city-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
   });
   await write(
@@ -125,7 +125,7 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
     const updateResponse = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' &&
-        /^\/api\/cart\/items\/\d+$/.test(new URL(response.url()).pathname),
+        /^\/api\/v2\/cart\/items\/\d+$/.test(new URL(response.url()).pathname),
     );
     await page.getByRole('button', { name: 'Обновить', exact: true }).click();
     const updated = await updateResponse;
@@ -148,7 +148,7 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
     await expect(reserve).toBeEnabled();
     let ordersPosted = 0;
     page.on('request', (r) => {
-      if (new URL(r.url()).pathname === '/api/orders' && r.method() === 'POST') {
+      if (new URL(r.url()).pathname === '/api/v2/orders' && r.method() === 'POST') {
         ordersPosted++;
         expect(r.postDataJSON()).toMatchObject({ delivery: syntheticDelivery });
       }
@@ -382,7 +382,7 @@ test('buyer API: concurrent last-stock reservations, ownership, invalid quantity
     expect(patch.status()).toBe(200);
     let posted = 0;
     page.on('request', (r) => {
-      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/orders') posted++;
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v2/orders') posted++;
     });
     await fillDelivery(page);
     await page.getByRole('button', { name: /Зарезервировать на 15 минут/ }).click();
@@ -416,7 +416,7 @@ test('ambiguous checkout: committed reserve with lost response is discovered in 
     await page.goto('/cart');
     await expect(page.locator('.cart-line')).toHaveCount(1);
     let attempts = 0;
-    await page.route('**/api/orders', async (route) => {
+    await page.route('**/api/v2/orders', async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
       attempts++;
       const response = await route.fetch();
@@ -587,6 +587,329 @@ test('hidden product remains removable in favorites/cart and buyer pages stay re
     await expect(page.locator('.cart-total strong')).toContainText('0');
     await page.getByRole('button', { name: 'Удалить позицию', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Пока ни одной вещи' })).toBeVisible();
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('promo sandbox: owner lifecycle, buyer quote, replay and locked terms', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(process.env.SREZ_PROMO_E2E_LIVE !== '1', 'Requires isolated payments sandbox');
+  const api = await playwright.request.newContext({ baseURL });
+  const capture = async (name: string) => {
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.scrollTo(0, 0);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      if (process.env.SREZ_PROMO_SHOTS)
+        await page.screenshot({
+          path:
+            process.env.SREZ_PROMO_SHOTS + '/' + browserName + '-' + name + '-' + width + '.png',
+          fullPage: true,
+        });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+  try {
+    const user = await account(api, new URL(baseURL!).origin);
+    const data = await seed(api, user.token);
+    const path = '/studio/brands/' + data.brand.id + '?tab=promocodes';
+    const code = 'CITY-' + Date.now().toString(36).toUpperCase();
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await login(page, user.username);
+    await page.goto(path);
+    await expect(page.getByText('Кампаний не найдено')).toBeVisible();
+    await button('Создать промокод').click();
+    const form = page.locator('.promo-editor');
+    await form.locator('[name=name]').fill('Городская коллекция');
+    await form.locator('[name=code]').fill(code);
+    await form.locator('[name=amount]').fill('15');
+    await form.locator('[name=starts]').fill('2025-01-01T10:00');
+    await form.locator('[name=ends]').fill('2030-01-01T10:00');
+    await form.locator('[name=total]').fill('100');
+    await form.locator('select').last().selectOption('selected_products');
+    await form.getByLabel('Худи Точка').check();
+    await form.locator('[name=minimum]').fill('3000');
+    const creationKeys: string[] = [];
+    await page.route('**/api/workspace/brands/*/promocodes', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      creationKeys.push(route.request().headers()['idempotency-key']);
+      if (creationKeys.length > 1) return route.continue();
+      const created = await route.fetch();
+      expect(created.status()).toBe(201);
+      await route.abort();
+    });
+    await button('Создать').click();
+    await expect(form.getByRole('alert')).toContainText('Повторите запрос');
+
+    await page.reload();
+    await button('Открыть кампанию').click();
+    expect(creationKeys).toHaveLength(1);
+    expect(creationKeys[0]).toMatch(/^srez-op:/);
+    await form.locator('[name=name]').fill('Новая коллекция');
+    await button('Сохранить').click();
+    await button('Новая коллекция').click();
+    await button('Включить').click();
+    await expect(page.locator('.promos article')).toContainText('Действует');
+    await capture('workspace');
+    await page.getByLabel('Поиск промокодов').fill(code);
+    await page.locator('.promo-tools select').first().selectOption('active');
+    await button('Найти').click();
+    await expect(page.locator('.promos article')).toHaveCount(1);
+    const add = await api.post('/api/v2/cart/items', {
+      headers: data.headers,
+      data: { product_variant_id: data.variant.id, quantity: 1 },
+    });
+    expect(add.ok()).toBeTruthy();
+    await page.goto('/cart');
+    await page.getByPlaceholder('Промокод').fill(code);
+    await button('Применить').click();
+    await expect(page.locator('.cart-codes strong')).toHaveText(code);
+    const apply = async (value: string) => {
+      await page.getByPlaceholder('Промокод').fill(value);
+      await button('Применить').click();
+    };
+    async function reprice(price_kopecks: number) {
+      const result = await api.patch('/api/products/' + data.product.id, {
+        headers: data.headers,
+        data: { price_kopecks },
+      });
+      expect(result.ok()).toBeTruthy();
+      await page.reload();
+    }
+    await reprice(200000);
+    await expect(page.locator('.cart-codes')).toContainText('Не достигнут минимум покупки');
+    await expect(page.locator('.cart-codes strong')).toHaveText(code);
+    await expect(button('Зарезервировать на 15 минут')).toBeDisabled();
+    await reprice(355050);
+    await expect(button('Зарезервировать на 15 минут')).toBeEnabled();
+    const other = await seed(api, user.token, 'Линия Севера');
+    async function fixed(brand: number, suffix: string) {
+      const path = '/api/workspace/brands/' + brand + '/promocodes';
+      const headers = { ...data.headers, 'Idempotency-Key': crypto.randomUUID() };
+      const res = await api.post(path, {
+        headers,
+        data: {
+          code: code + suffix,
+          name: 'Город',
+          terms: {
+            kind: 'fixed',
+            fixed_kopecks: '10000',
+            starts_at: '2025-01-01T10:00:00Z',
+            ends_at: '2030-01-01T10:00:00Z',
+            scope: 'all_products',
+          },
+        },
+      });
+      expect(res.status()).toBe(201);
+      const active = await api.put(path + '/' + (await res.json()).id + '/activation', {
+        headers: { ...data.headers, 'If-Match': res.headers().etag },
+        data: { enabled: true },
+      });
+      expect(active.ok()).toBeTruthy();
+    }
+    await fixed(data.brand.id, 'A');
+    await fixed(other.brand.id, 'B');
+    await apply(code + 'A');
+    await button('Заменить ' + code).click();
+    await expect(page.locator('.cart-codes strong')).toHaveText(code + 'A');
+    await apply(code);
+    await button('Заменить ' + code + 'A').click();
+    await expect(page.locator('.cart-codes strong')).toHaveText(code);
+    await api.post('/api/v2/cart/items', {
+      headers: data.headers,
+      data: { product_variant_id: other.variant.id, quantity: 1 },
+    });
+    await page.reload();
+    await apply(code + 'B');
+    await expect(page.locator('.cart-codes strong')).toHaveCount(2);
+    await page
+      .locator('.cart-codes div')
+      .filter({ hasText: code + 'B' })
+      .getByRole('button', { name: 'Убрать' })
+      .click();
+    await expect(page.locator('.cart-codes strong')).toHaveCount(1);
+    await apply(code + 'B');
+    await expect(page.locator('.cart-codes strong')).toHaveCount(2);
+    await expect(page.locator('.cart-codes')).toContainText('Линия Севера');
+    await capture('cart');
+    await fillDelivery(page);
+    await capture('checkout');
+    let changed = false;
+    let confirmedDelivery: unknown;
+    const requests: { key: string; body: string | null }[] = [];
+    await page.route('**/api/v2/orders', async (route) => {
+      const req = route.request();
+      if (req.method() !== 'POST') return route.continue();
+      const delivery: unknown = req.postDataJSON().delivery;
+      expect(delivery).toMatchObject(syntheticDelivery);
+      if (confirmedDelivery) expect(delivery).toEqual(confirmedDelivery);
+      else confirmedDelivery = delivery;
+      if (!changed) {
+        changed = true;
+        const update = await api.patch('/api/products/' + data.product.id, {
+          headers: data.headers,
+          data: { price_kopecks: 400000 },
+        });
+        expect(update.ok()).toBeTruthy();
+        return route.continue();
+      }
+      requests.push({ key: req.headers()['idempotency-key'], body: req.postData() });
+      if (requests.length > 1) return route.continue();
+      const r = await route.fetch();
+      expect(r.status()).toBe(201);
+      await route.abort();
+    });
+    await button('Зарезервировать на 15 минут').click();
+    await expect(page.locator('#main').getByText(/Расчёт обновлён/)).toBeVisible();
+    expect(requests).toHaveLength(0);
+    await button('Зарезервировать на 15 минут').click();
+    await expect(button('Повторить запрос')).toBeVisible();
+    await page.reload();
+    await button('Открыть созданный заказ').click();
+    await expect(page).toHaveURL(/\/orders\/\d+$/);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].key).toMatch(/^srez-op:/);
+    await expect(page.locator('.promo-totals')).toContainText(code);
+    await page.goto('/orders');
+    await expect(page.locator('.order-card')).toHaveCount(1);
+    await expect(page.locator('.promo-totals')).toContainText(code);
+    await expect(page.locator('.order-card')).toContainText(/6\s?850,50/);
+    await expect(page.locator('.promo-totals')).toContainText(code + 'B');
+    await capture('history');
+    await page.goto(path);
+    await button('Новая коллекция').click();
+    await expect(form.locator('[name=amount]')).toBeDisabled();
+    await expect(page.locator('.promos dl')).toContainText('В резерве сейчас1');
+    const from = await page.locator('.promos input[name=from]').inputValue();
+    const until = await page.locator('.promos input[name=until]').inputValue();
+    expect(Date.parse(until) - Date.parse(from)).toBe(30 * 24 * 60 * 60 * 1000);
+    await capture('analytics');
+    await button('Выключить').click();
+    await expect(
+      page.locator('.promos article').filter({ hasText: 'Новая коллекция' }),
+    ).toContainText('Выключен');
+    await page.route('**/api/workspace/brands/*/promocodes?*', (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.set('limit', '1');
+      return route.continue({ url: url.href });
+    });
+    await page.reload();
+    await button('Далее').click();
+    await expect(page.locator('.promos article')).toContainText('Новая коллекция');
+    await button('Назад').click();
+    await expect(page.locator('.promos article')).toContainText(code + 'A');
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('checkout recovery survives tabs and account changes when the request never commits', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const api = await playwright.request.newContext({ baseURL });
+  try {
+    const origin = new URL(baseURL!).origin;
+    const user = await account(api, origin);
+    const other = await account(api, origin);
+    const data = await seed(api, user.token);
+    const operation = '/api/v2/checkout-operation';
+    const attempts = await Promise.all(
+      [0, 1].map(() => api.post(operation, { headers: data.headers })),
+    );
+    expect(attempts.map((r) => r.status()).sort()).toEqual([200, 409]);
+    const initial = await attempts.find((r) => r.ok())!.json();
+    await api.delete(operation, { headers: { ...data.headers, 'Idempotency-Key': initial.key } });
+    await api.post('/api/v2/cart/items', {
+      headers: data.headers,
+      data: { product_variant_id: data.variant.id, quantity: 1 },
+    });
+    await login(page, user.username);
+    await page.goto('/cart');
+    await fillDelivery(page);
+    await page.route('**/api/v2/orders', (route) =>
+      route.request().method() === 'POST' ? route.abort() : route.continue(),
+    );
+    await page.getByRole('button', { name: 'Зарезервировать на 15 минут' }).click();
+    await expect(page.getByRole('button', { name: 'Повторить запрос' })).toBeVisible();
+    const tab = await page.context().newPage();
+    await tab.goto('/cart');
+    await expect(tab.getByRole('button', { name: 'Проверить и закрыть попытку' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Проверить и закрыть попытку' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Повторить запрос' })).toHaveCount(0);
+    async function signOut() {
+      await page.goto('/account');
+      await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
+      await expect(page).toHaveURL(/\/$/);
+    }
+    await signOut();
+    await login(page, other.username);
+    await page.goto('/cart');
+    await expect(page.getByText('Пока ни одной вещи')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Проверить и закрыть попытку' })).toHaveCount(0);
+    await signOut();
+    await login(page, user.username);
+    await page.goto('/cart');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Проверить и закрыть попытку' }).click();
+    await expect(page.getByRole('button', { name: 'Зарезервировать на 15 минут' })).toBeVisible();
+    const orders = await api.get('/api/v2/orders', { headers: data.headers });
+    expect(await orders.json()).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('reload after checkout acknowledgement preserves the single committed order', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const api = await playwright.request.newContext({ baseURL });
+  try {
+    const user = await account(api, new URL(baseURL!).origin);
+    const data = await seed(api, user.token);
+    await api.post('/api/v2/cart/items', {
+      headers: data.headers,
+      data: { product_variant_id: data.variant.id, quantity: 1 },
+    });
+    await login(page, user.username);
+    await page.goto('/cart');
+    await fillDelivery(page);
+    let acknowledged = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/v2/checkout-operation', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.continue();
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      acknowledged = true;
+      await gate;
+      await route.abort().catch(() => {});
+    });
+    await page.getByRole('button', { name: 'Зарезервировать на 15 минут' }).click();
+    await expect.poll(() => acknowledged).toBe(true);
+    await page.reload();
+    release();
+    await page.goto('/orders');
+    await expect(page.locator('.order-card')).toHaveCount(1);
+    const response = await api.get('/api/v2/orders', { headers: data.headers });
+    expect(await response.json()).toHaveLength(1);
   } finally {
     await api.dispose();
   }

@@ -5,7 +5,14 @@ import { session } from '../../lib/client';
 import { useLoad } from '../../lib/hooks';
 import './dashboard.css';
 
-type SalesDay = { day: string; orders: number; paid: number; gross_kopecks: string };
+type SalesDay = {
+  day: string;
+  orders: number;
+  paid: number;
+  discount_kopecks: string;
+  net_kopecks: string;
+  gross_kopecks: string;
+};
 type Sales = Omit<SalesDay, 'day'> & { unallocated_refund_orders: number; trend: SalesDay[] };
 type Workload = { demo: boolean; state: string; orders: number };
 type Overview = {
@@ -60,7 +67,9 @@ function SalesSummary({ sales }: { sales: Sales }) {
         entries={[
           ['Заказы бренда', sales.orders],
           ['Подтверждённая оплата', sales.paid],
-          ['Сумма позиций бренда до возвратов', amount(sales.gross_kopecks)],
+          ['До скидок', amount(sales.gross_kopecks)],
+          ['Выданные скидки', amount(sales.discount_kopecks)],
+          ['Оплачено до возвратов', amount(sales.net_kopecks)],
         ]}
       />
       {sales.unallocated_refund_orders > 0 && (
@@ -78,6 +87,8 @@ function SalesSummary({ sales }: { sales: Sales }) {
                 <th scope="col">Дата</th>
                 <th scope="col">Заказы</th>
                 <th scope="col">Оплачены</th>
+                <th scope="col">До скидок</th>
+                <th scope="col">Скидки</th>
                 <th scope="col">До возвратов</th>
               </tr>
             </thead>
@@ -97,6 +108,8 @@ function SalesSummary({ sales }: { sales: Sales }) {
                   </td>
                   <td>{day.paid}</td>
                   <td>{amount(day.gross_kopecks)}</td>
+                  <td>{amount(day.discount_kopecks)}</td>
+                  <td>{amount(day.net_kopecks)}</td>
                 </tr>
               ))}
             </tbody>

@@ -10,9 +10,11 @@ const OrderCancellationWindow = 15 * time.Minute
 var ErrOrderCancellationClosed = errors.New("order cancellation window closed")
 
 type OrderLineState struct {
+	BrandName                            string
 	ProductVariantID, ProductID, BrandID int64
 	ProductName, Color, Size             string
 	Quantity, UnitPriceKopecks           int64
+	DiscountKopecks                      int64
 }
 
 type OrderState struct {
@@ -35,7 +37,7 @@ func orderTotal(lines []OrderLineState) (int64, error) {
 	if len(lines) == 0 {
 		return 0, invalid("order lines")
 	}
-	total := int64(0)
+	gross, discount := int64(0), int64(0)
 	seen := make(map[int64]bool, len(lines))
 	for _, line := range lines {
 		if seen[line.ProductVariantID] {
@@ -55,12 +57,19 @@ func orderTotal(lines []OrderLineState) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		total, err = AddMoney(total, amount)
+		if line.DiscountKopecks < 0 || line.DiscountKopecks > amount {
+			return 0, invalid("order line discount")
+		}
+		gross, err = AddMoney(gross, amount)
+		discount += line.DiscountKopecks
 		if err != nil {
 			return 0, err
 		}
 	}
-	return total, nil
+	if gross == discount {
+		return 0, invalid("order payable amount")
+	}
+	return gross - discount, nil
 }
 func NewOrder(uid int64, lines []OrderLineState, now time.Time) (*Order, error) {
 	if uid <= 0 || now.IsZero() {
@@ -156,4 +165,12 @@ func (o *Order) Expire(now time.Time) error {
 	o.state.Status = "expired"
 	o.state.ExpiredAt = copyTime(&now)
 	return nil
+}
+
+func (o Order) DiscountKopecks() int64 {
+	var discount int64
+	for _, line := range o.state.Lines {
+		discount += line.DiscountKopecks
+	}
+	return discount
 }

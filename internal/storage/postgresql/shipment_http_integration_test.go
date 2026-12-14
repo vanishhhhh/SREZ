@@ -79,7 +79,16 @@ func TestPostgresFulfillmentUpgradeFrom031(t *testing.T) {
 	db := testDB(t)
 	applyMigrationPrefix(t, db, "032_")
 	f := seedPVMFixture(t, db, true)
-	order, bo := checkoutFulfillment(t, f, f.variant)
+	// Seed using the 031 schema. The current checkout requires the 040 ledger.
+	item := seedInventoryOrderItem(t, f, true)
+	var order, bo int64
+	pvmCheck(t, db.Get(&order, "SELECT order_id FROM order_items WHERE id=$1", item))
+	pvmCheck(t, db.Get(&bo, "SELECT id FROM brand_orders WHERE order_id=$1 AND brand_id=$2", order, f.brand))
+	exec(t, db, `INSERT INTO order_reservations(order_id,product_variant_id,quantity,reserved_at)
+	 SELECT id,$2,1,created_at FROM orders WHERE id=$1`, order, f.variant)
+	exec(t, db, "UPDATE product_variants SET stock=stock-1 WHERE id=$1", f.variant)
+	exec(t, db, `INSERT INTO order_delivery_snapshots(order_id,region,city,street,no_street,house,building,structure,apartment,postal_code,recipient_name,phone,comment)
+	 VALUES($1,'','Тестовый город','',true,'1','','','','123456','Тестовый получатель','+70000000000','')`, order)
 	var before int64
 	pvmCheck(t, db.Get(&before, "SELECT count(*) FROM order_delivery_snapshots WHERE order_id=$1", order))
 	if before != 1 || count(t, db, "schema_migrations") != 33 {

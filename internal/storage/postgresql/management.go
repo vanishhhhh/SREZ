@@ -29,6 +29,13 @@ func managementError(e error) error {
 	}
 	return e
 }
+func (s *Management) HasActiveBrandMembership(ctx context.Context, actor, brand int64) (bool, error) {
+	var member bool
+	err := s.db.GetContext(ctx, &member, `SELECT EXISTS (
+ SELECT 1 FROM brand_memberships WHERE brand_id=$1 AND user_id=$2 AND status='active')`, brand, actor)
+	return member, err
+}
+
 func (s *Management) WithinBrand(ctx context.Context, id int64, fn func(usecase.ManagementTx, *entities.Brand) error) error {
 	tx, e := s.db.BeginTxx(ctx, nil)
 	if e != nil {

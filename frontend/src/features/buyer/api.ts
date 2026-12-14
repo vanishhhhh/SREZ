@@ -1,3 +1,4 @@
+import { promoOperation } from '../../lib/promo-operation';
 import type { DeliveryInput } from './DeliveryFields';
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
@@ -129,32 +130,140 @@ const get = <T>(path: string, read: (v: unknown) => T, signal?: AbortSignal) =>
 const write = <T>(path: string, method: string, body: unknown, read: (v: unknown) => T) =>
   session.request<unknown>(path, { auth: true, method, body }).then(read);
 export const buyerAPI = {
+  operation: (method?: 'GET' | 'POST' | 'DELETE', key?: string, resultID?: number) =>
+    promoOperation('/v2/checkout-operation', method, key, resultID),
   payment: (id: number, signal?: AbortSignal) =>
     get('/orders/' + id + '/payment', readPayment, signal),
   pay: (id: number) => write('/orders/' + id + '/payment', 'POST', {}, readPayment),
   favorites: (signal?: AbortSignal) => get('/favorites', readFavorites, signal),
   favorite: (id: number, add: boolean) =>
     session.request<void>(`/favorites/${id}`, { method: add ? 'POST' : 'DELETE', auth: true }),
-  cart: (signal?: AbortSignal) => get('/cart', readCart, signal),
-  addCart: (variant: number, quantity: number) =>
-    write('/cart/items', 'POST', { product_variant_id: variant, quantity }, readCart),
+  cart: (signal?: AbortSignal) => get('/v2/cart', readQuote, signal),
+  apply: (code: string, replace_promocode_id?: number) =>
+    write('/v2/cart/promocodes', 'PUT', { code, replace_promocode_id }, readQuote),
+  removeCode: (brand: number) =>
+    write('/v2/cart/promocodes/' + brand, 'DELETE', undefined, readQuote),
+  addCart: (product_variant_id: number, quantity: number) =>
+    write('/v2/cart/items', 'POST', { product_variant_id, quantity }, readQuote),
   setQuantity: (id: number, quantity: number) =>
-    write(`/cart/items/${id}`, 'PATCH', { quantity }, readCart),
-  removeCart: (id: number) =>
-    session.request<void>(`/cart/items/${id}`, { method: 'DELETE', auth: true }),
-  checkout: (delivery?: DeliveryInput) =>
-    write('/orders', 'POST', delivery ? { delivery } : {}, readOrder),
+    write('/v2/cart/items/' + id, 'PATCH', { quantity }, readQuote),
+  removeCart: (id: number) => write('/v2/cart/items/' + id, 'DELETE', undefined, readQuote),
+  checkout: (key: string, body: { delivery?: DeliveryInput; quote_token: string }) =>
+    session
+      .request('/v2/orders', {
+        auth: true,
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+        body,
+      })
+      .then(snapshot),
   orders: (signal?: AbortSignal) =>
     get(
-      '/orders',
+      '/v2/orders',
       (v) => {
         ensure(Array.isArray(v));
-        return v.map(readOrder);
+        return v.map(snapshot);
       },
       signal,
     ),
   order: (id: string, signal?: AbortSignal) =>
-    get('/orders/' + encodeURIComponent(id), readOrder, signal),
-  cancel: (id: number) => write(`/orders/${id}/cancel`, 'POST', {}, readOrder),
+    get('/v2/orders/' + encodeURIComponent(id), snapshot, signal),
+  cancel: (id: number) => write(`/v2/orders/${id}/cancel`, 'POST', {}, snapshot),
 };
-export const cartFingerprint = (cart: Cart) => JSON.stringify(cart);
+export const cartFingerprint = (cart: Cart) => JSON.stringify({ ...cart, quote_token: undefined });
+import { validPrice, decimal } from '../../lib/pricing';
+function readV2(v: unknown, cart: boolean) {
+  ensure(
+    obj(v) && validPrice(v) && v.currency === 'RUB' && Array.isArray(v.items) && obj(v.brands),
+  );
+  const sums = new Map<number, bigint[]>();
+  let gross = 0n,
+    discount = 0n;
+  for (const l of v.items) {
+    ensure(obj(l) && validPrice(l) && quantity(l.quantity));
+    const p = cart ? l.product : l;
+    if (cart) {
+      ensure(
+        num(l.id, 1) &&
+          ['available', 'insufficient_stock', 'unavailable'].includes(String(l.availability)) &&
+          (l.product_variant_id === null || num(l.product_variant_id, 1)),
+      );
+      if (l.availability === 'unavailable') {
+        ensure(p === null && l.gross_kopecks === '0');
+        continue;
+      }
+    }
+    ensure(
+      obj(p) &&
+        num(l.product_variant_id, 1) &&
+        num(p.product_id, 1) &&
+        num(p.brand_id, 1) &&
+        decimal(p.unit_price_kopecks) &&
+        text(p.color) &&
+        text(p.size) &&
+        (cart ? text(p.name) && text(p.preview_image_url) : text(p.product_name)),
+    );
+    const g = BigInt(l.gross_kopecks),
+      d = BigInt(l.discount_kopecks);
+    ensure(
+      g ===
+        (cart && l.availability !== 'available'
+          ? 0n
+          : BigInt(p.unit_price_kopecks) * BigInt(l.quantity as number)),
+    );
+    gross += g;
+    discount += d;
+    const sum = sums.get(p.brand_id) || [0n, 0n];
+    sums.set(p.brand_id, [sum[0] + g, sum[1] + d]);
+  }
+  ensure(
+    gross === BigInt(v.gross_kopecks) &&
+      discount === BigInt(v.discount_kopecks) &&
+      Object.keys(v.brands).length === sums.size,
+  );
+  for (const [id, [g, d]] of sums) {
+    const b = v.brands[id];
+    ensure(
+      validPrice(b) &&
+        BigInt(b.gross_kopecks) === g &&
+        BigInt(b.discount_kopecks) === d &&
+        (b.code === undefined || text(b.code)) &&
+        (b.name === undefined || text(b.name)),
+    );
+  }
+  if (cart) {
+    ensure(
+      text(v.quote_token) &&
+        text(v.block) &&
+        Array.isArray(v.promocodes) &&
+        v.promocodes.every(
+          (p) =>
+            validPrice(p) &&
+            obj(p) &&
+            num(p.id, 1) &&
+            num(p.brand_id, 1) &&
+            text(p.code) &&
+            text(p.reason) &&
+            (p.brand_name === undefined || text(p.brand_name)),
+        ),
+    );
+  } else {
+    ensure(
+      num(v.id, 1) &&
+        ['unpaid', 'cancelled', 'expired', 'paid'].includes(String(v.status)) &&
+        v.items.length &&
+        date(v.created_at) &&
+        date(v.cancel_before) &&
+        Date.parse(String(v.cancel_before)) > Date.parse(String(v.created_at)) &&
+        (v.cancelled_at === null || date(v.cancelled_at)) &&
+        (v.expired_at === null || date(v.expired_at)),
+    );
+  }
+  return {
+    ...v,
+    total_kopecks: v.net_kopecks,
+    items: v.items.map((l) => ({ ...l, subtotal_kopecks: l.net_kopecks })),
+  };
+}
+export const readQuote = (v: unknown) => readV2(v, true) as unknown as Cart;
+const snapshot = (v: unknown) => readV2(v, false) as unknown as Order;

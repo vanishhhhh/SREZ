@@ -1,5 +1,5 @@
 import type { DeliveryInput } from './DeliveryFields';
-import { buyerAPI, cartFingerprint } from './api';
+import { buyerAPI, cartFingerprint, readQuote } from './api';
 import type { Cart, Favorite } from './types';
 import { errorText } from '../../lib/format';
 import { ApiError } from '../../lib/http';
@@ -13,6 +13,7 @@ type State = {
   cartError: string;
   busy: boolean;
   checkoutUncertain: boolean;
+  operation?: Awaited<ReturnType<typeof buyerAPI.operation>>;
 };
 const empty = (owner = 0): State => ({
   owner,
@@ -53,6 +54,7 @@ export class BuyerStore {
     this.requests.clear();
     this.favoritesFlight = null;
     this.cartFlight = null;
+    this.pending = undefined;
     this.state = empty(owner);
     this.emit({});
     if (owner) void this.refresh();
@@ -110,11 +112,47 @@ export class BuyerStore {
   refreshFavorites = () => this.load('favorites', true);
   refreshCart = () => this.load('cart', true);
   refresh = () =>
-    Promise.all([this.load('favorites', true), this.load('cart', true)]).then(() => {});
-  acknowledgeCheckout = async () => {
-    await this.refreshCart();
-    if (!this.state.cartError) this.emit({ checkoutUncertain: false });
-  };
+    Promise.all([
+      this.load('favorites', true),
+      this.load('cart', true),
+      this.refreshOperation(),
+    ]).then(() => {});
+  private async refreshOperation() {
+    if (!this.state.owner) return;
+    const generation = this.generation;
+    const revision = this.revision;
+    try {
+      const operation = await buyerAPI.operation();
+      if (generation === this.generation && revision === this.revision) {
+        this.emit({ operation, checkoutUncertain: !!operation.key });
+      }
+    } catch {
+      // A failed status lookup cannot resolve an earlier submission.
+    }
+  }
+  resolveCheckout = (expectedKey: string) =>
+    this.change(async () => {
+      const operation = await buyerAPI.operation();
+      if (!operation.key || operation.key !== expectedKey)
+        throw new Error('Попытка изменилась. Проверьте актуальное состояние и историю заказов.');
+      if (operation.result_id) {
+        // The order ID is already known before acknowledgement. A failed
+        // acknowledgement can leave the recovery link available for another read.
+        try {
+          await buyerAPI.operation('DELETE', operation.key, operation.result_id);
+        } catch {
+          // The acknowledged order remains available in history.
+        }
+        return operation.result_id;
+      }
+      const result = await buyerAPI.operation('DELETE', operation.key);
+      this.pending = undefined;
+      this.emit({ checkoutUncertain: false, operation: undefined });
+      return result.result_id;
+    });
+  private pending?: { key: string; body: { delivery?: DeliveryInput; quote_token: string } };
+  apply = (code: string, id?: number) => this.change(() => buyerAPI.apply(code, id));
+  removeCode = (brand: number) => this.change(() => buyerAPI.removeCode(brand));
   private async change<T>(operation: () => Promise<T>): Promise<T> {
     if (this.state.busy) throw new Error('Дождитесь завершения предыдущего действия.');
     const gen = this.generation;
@@ -150,7 +188,10 @@ export class BuyerStore {
     });
   setQuantity = (id: number, quantity: number) =>
     this.change(() => buyerAPI.setQuantity(id, quantity));
-  removeCart = (id: number) => this.change(() => buyerAPI.removeCart(id));
+  removeCart = (id: number) =>
+    this.change(async () => {
+      await buyerAPI.removeCart(id);
+    });
   checkout = (delivery?: DeliveryInput) =>
     this.change(async () => {
       const gen = this.generation;
@@ -169,14 +210,44 @@ export class BuyerStore {
         );
       if (!fresh.items.length || fresh.items.some((i) => i.availability !== 'available'))
         throw new Error('Для резерва нужны доступные позиции корзины.');
-      try {
-        return await buyerAPI.checkout(delivery);
-      } catch (e) {
-        if (gen === this.generation && e instanceof ApiError && (e.status === 0 || e.status >= 500))
-          this.emit({ checkoutUncertain: true });
-        throw e;
-      }
+      if (fresh.block) throw new Error('Проверьте условия промокода и сумму.');
+      const operation = await buyerAPI.operation('POST');
+      this.current(gen);
+      this.pending = {
+        key: operation.key,
+        body: { delivery, quote_token: before.quote_token ?? '' },
+      };
+      return this.submit(gen);
     });
+  canRetry = () => !!this.pending;
+  retry = () => this.change(() => this.submit(this.generation));
+  private async submit(gen: number) {
+    const attempt = this.pending;
+    if (!attempt) throw new Error('Нет запроса для повтора.');
+    try {
+      const result = await buyerAPI.checkout(attempt.key, attempt.body);
+      this.current(gen);
+      this.pending = undefined;
+      try {
+        await buyerAPI.operation('DELETE', attempt.key, result.id);
+      } catch {
+        // The committed order is already known. The slot can still be recovered.
+      }
+      this.current(gen);
+      return result;
+    } catch (e) {
+      if (gen !== this.generation) throw e;
+      if (e instanceof ApiError && e.code === 'quote_changed') {
+        await buyerAPI.operation('DELETE', attempt.key);
+        this.current(gen);
+        this.pending = undefined;
+        this.emit({ cart: readQuote(e.quote), checkoutUncertain: false });
+        throw new Error('Расчёт обновлён. Проверьте сумму и подтвердите заказ ещё раз.');
+      }
+      this.emit({ checkoutUncertain: true });
+      throw e;
+    }
+  }
   cancel = (id: number) => this.change(() => buyerAPI.cancel(id));
 }
 export const buyerStore = new BuyerStore();

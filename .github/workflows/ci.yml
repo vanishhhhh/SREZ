@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [payment, inventory, inventory-ordinary, activation, recovery]
+        lane: [payment, inventory, inventory-ordinary, activation, recovery, commerce]
     steps:
       - uses: actions/checkout@v6
         with:

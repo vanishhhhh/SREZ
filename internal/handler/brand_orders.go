@@ -99,6 +99,20 @@ func (h *Handler) brandOrders(c *gin.Context) {
 		managementHTTPError(c, err)
 		return
 	}
+	if commerceV2(c) {
+		out := make([]gin.H, 0, len(items))
+		for _, order := range items {
+			out = append(out, brandOrderV2(order))
+		}
+		c.JSON(200, gin.H{"orders": out, "next_cursor": cursor})
+		return
+	}
+	for _, order := range items {
+		if order.Discount != 0 {
+			commerceError(c, usecase.ErrPricingVersion)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"orders": items, "next_cursor": cursor})
 }
 
@@ -137,5 +151,31 @@ func (h *Handler) brandOrder(c *gin.Context) {
 		items = items[:100]
 		next = items[len(items)-1].ID
 	}
+	if commerceV2(c) {
+		out := make([]gin.H, 0, len(items))
+		for _, item := range items {
+			dto := pricing(item.Subtotal, item.Discount)
+			dto["id"], dto["product_name"], dto["color"], dto["size"] = item.ID, item.Name, item.Color, item.Size
+			dto["quantity"], dto["unit_price_kopecks"], dto["image_url"] = item.Quantity, moneyText(item.UnitPrice), item.ImageURL
+			out = append(out, dto)
+		}
+		c.JSON(200, gin.H{"order": brandOrderV2(order), "items": out, "next_item": next})
+		return
+	}
+	if order.Discount != 0 {
+		commerceError(c, usecase.ErrPricingVersion)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"order": order, "items": items, "next_item": next})
+}
+
+func brandOrderV2(order usecase.BrandOrder) gin.H {
+	dto := pricing(order.Total+order.Discount, order.Discount)
+	dto["id"], dto["created_at"], dto["lifecycle"] = order.ID, order.CreatedAt, order.Lifecycle
+	dto["payment_state"], dto["sandbox"] = order.PaymentState, order.Sandbox
+	dto["cancelled_at"], dto["expired_at"], dto["paid_recorded_at"] = order.CancelledAt, order.ExpiredAt, order.PaidAt
+	if order.PromoCode != "" {
+		dto["promo_code"] = order.PromoCode
+	}
+	return dto
 }
