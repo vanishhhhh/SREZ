@@ -51,7 +51,7 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   await page.goto(studio);
   await page.getByRole('button', { name: 'Начать сверку' }).click();
   const approval = page.getByRole('dialog');
-  await approval.getByLabel('Физический остаток', { exact: true }).fill('7');
+  await approval.getByLabel('На складе', { exact: true }).fill('7');
   await approval.getByLabel('Причина', { exact: true }).selectOption('opening_adjustment');
   const firstConfirmation = approval.getByRole('checkbox', {
     name: 'Нет действующих старых резервов',
@@ -108,7 +108,7 @@ test('Owner activates an isolated variant, Editor adjusts stock, Support reads m
   });
 
   await editorPage.getByRole('button', { name: 'Скорректировать остаток' }).click();
-  await adjustment.getByLabel('Физический остаток', { exact: true }).fill('7');
+  await adjustment.getByLabel('На складе', { exact: true }).fill('7');
   await adjustment.getByLabel('Причина', { exact: true }).selectOption('physical_count');
   const concurrent = await request.post(path + '/adjustments', {
     headers: { ...owner.headers, 'Idempotency-Key': randomUUID() },

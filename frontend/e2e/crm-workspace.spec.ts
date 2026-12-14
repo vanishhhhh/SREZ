@@ -1,3 +1,4 @@
+import { expectIdentity } from './mvp-fixtures';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -62,7 +63,7 @@ async function loginToCRMFixture(page: Page, username: string) {
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   const response = await session;
   expect(response.status()).toBe(200);
-  await expect(page.locator('.account-link')).toContainText(username);
+  await expectIdentity(page, username);
   return { Authorization: 'Bearer ' + (await response.json()).access_token };
 }
 

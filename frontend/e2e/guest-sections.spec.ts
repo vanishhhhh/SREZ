@@ -452,11 +452,11 @@ test('guest Studio keeps its public content and auth return', async ({ page, con
   await login(page);
   await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === destination);
   await expect(page.locator('.guest-section')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Студия бренда', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Мои бренды', exact: true })).toBeVisible();
 });
 
 for (const [path, title] of [
-  ['/studio', 'Студия бренда'],
+  ['/studio', 'Мои бренды'],
   ['/cart', 'Корзина'],
 ]) {
   test(`registration preserves the ${path} destination through email confirmation`, async ({

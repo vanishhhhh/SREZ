@@ -78,17 +78,17 @@ test('overview updates the period and renders only returned permission sections'
 
   await page.goto('/studio/brands/12?tab=overview');
   await expect(page.getByText(/Коммерческие продажи недоступны/)).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Динамика по дате создания (UTC)' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Заказы по дням' })).toBeVisible();
   await expect(page.getByText(/Суммы возвратов по брендам недоступны/)).toBeVisible();
-  await page.getByLabel('Дата с (UTC)', { exact: true }).fill('2026-01-01');
-  await page.getByRole('button', { name: 'Показать период' }).click();
+  await page.getByLabel('Начало периода', { exact: true }).fill('2026-01-01');
+  await page.getByRole('button', { name: 'Применить' }).click();
   await expect(page.getByText('Укажите период от 1 до 90 дней.')).toBeVisible();
   await page.getByRole('link', { name: 'Сбросить' }).click();
   await expect(page.getByRole('heading', { name: 'Продажи и заказы' })).toBeVisible();
 
   staff = true;
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Исполнение заказов' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Обработка заказов' })).toBeVisible();
   await expect(page.getByText('Проблемы доставки')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Продажи и заказы' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'К доставке' })).toHaveAttribute(

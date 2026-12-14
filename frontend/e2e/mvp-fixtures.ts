@@ -97,12 +97,19 @@ export async function registerInUI(
   return { username, password: mvpPassword, token, headers: { Authorization: 'Bearer ' + token } };
 }
 
+export async function expectIdentity(page: Page, username: string) {
+  await expect(
+    page.locator(
+      '.account-link[href="/account"] > span:last-child, .workspace-header summary[aria-label="Меню аккаунта"] > span',
+    ),
+  ).toHaveText(username);
+}
 export async function login(page: Page, user: Account) {
   await page.goto('/login');
   await page.getByLabel('Email или имя пользователя', { exact: true }).fill(user.username);
   await page.getByLabel('Пароль', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.locator('.account-link')).toContainText(user.username);
+  await expectIdentity(page, user.username);
 }
 export async function seedCatalog(api: APIRequestContext, user: Account, count = 2) {
   const tag = suffix(),
