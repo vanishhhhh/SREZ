@@ -407,12 +407,7 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
     setAngles((items) => items?.filter((item) => item !== src) ?? null);
   }, []);
   useEffect(() => {
-    if (
-      !visual.current ||
-      !window.matchMedia('(pointer: coarse)').matches ||
-      typeof IntersectionObserver === 'undefined'
-    )
-      return;
+    if (!visual.current || typeof IntersectionObserver === 'undefined') return;
     let timer: ReturnType<typeof setTimeout>;
     const observer = new IntersectionObserver(
       ([entry]) => {
