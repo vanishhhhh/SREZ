@@ -141,9 +141,13 @@ func cartDTO(cart *usecase.Cart) cartResponse {
 	return r
 }
 func (h *Handler) cart(c *gin.Context) {
-	cart, err := h.shopping.Cart(c.Request.Context(), actor(c))
+	cart, err := h.shopping.CartWithPricingVersion(c.Request.Context(), actor(c), false)
 	if err != nil {
-		shoppingHTTPError(c, err)
+		commerceError(c, err)
+		return
+	}
+	if commerceV2(c) {
+		h.commerceCart(c)
 		return
 	}
 	c.JSON(200, cartDTO(cart))
@@ -156,9 +160,13 @@ func (h *Handler) addCartItem(c *gin.Context) {
 	if !decodeUserRequest(c, &r) {
 		return
 	}
-	cart, err := h.shopping.ChangeCart(c.Request.Context(), actor(c), r.VariantID, r.Quantity, true)
+	cart, err := h.shopping.ChangeCartWithPricingVersion(c.Request.Context(), actor(c), r.VariantID, r.Quantity, true, commerceV2(c))
 	if err != nil {
-		shoppingHTTPError(c, err)
+		commerceError(c, err)
+		return
+	}
+	if commerceV2(c) {
+		h.commerceCart(c)
 		return
 	}
 	c.JSON(200, cartDTO(cart))
@@ -174,9 +182,13 @@ func (h *Handler) setCartItem(c *gin.Context) {
 	if !decodeUserRequest(c, &r) {
 		return
 	}
-	cart, err := h.shopping.ChangeCart(c.Request.Context(), actor(c), id, r.Quantity, false)
+	cart, err := h.shopping.ChangeCartWithPricingVersion(c.Request.Context(), actor(c), id, r.Quantity, false, commerceV2(c))
 	if err != nil {
-		shoppingHTTPError(c, err)
+		commerceError(c, err)
+		return
+	}
+	if commerceV2(c) {
+		h.commerceCart(c)
 		return
 	}
 	c.JSON(200, cartDTO(cart))
@@ -189,8 +201,12 @@ func (h *Handler) removeCartItem(c *gin.Context) {
 	if !withoutRequestBody(c) {
 		return
 	}
-	if err := h.shopping.RemoveCartItem(c.Request.Context(), actor(c), id); err != nil {
-		shoppingHTTPError(c, err)
+	if err := h.shopping.RemoveCartItemWithPricingVersion(c.Request.Context(), actor(c), id, commerceV2(c)); err != nil {
+		commerceError(c, err)
+		return
+	}
+	if commerceV2(c) {
+		h.commerceCart(c)
 		return
 	}
 	c.Status(204)

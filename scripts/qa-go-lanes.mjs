@@ -18,11 +18,12 @@ const activation = [
   'InventoryReconciliationDemoGate', 'FulfillmentLegacyResolutionUnlocksReconciliation',
 ];
 const plan = {
+  commerce: { database: 'srez_payments_sandbox', tests: ['PromocodeCommerceSettlement', 'PromocodeCommerceTerminalRecovery', 'PromocodeCommerceUpgradeFrom040', 'PromocodeCommerceQuotaRollbackAndLate', 'PromocodeCommerceFirstOnlyAndStale', 'PromocodeCommerceFirstOnlyConcurrentLegacy', 'PromocodeCommerceDeactivationWait', 'PromocodeCommercePersonalLimitAndMissingHold', 'PromocodeCommercePaymentRaces', 'HTTPPromocodeCommerceMultiBrand'], packages: ['./internal/storage/postgresql', './internal/handler'], flags: { TEST_DISPOSABLE_ACTIVE_INVENTORY: '1' } },
   payment: { database: 'srez_payments_sandbox', tests: ['SandboxPaymentLifecycle', 'SandboxLateSuccessCreatesOneRefund', 'PaymentRacesReservationRelease', 'RefundOperatorAudit', 'PaymentClaimsOnlyNextOperation'] },
   inventory: { database: 'srez_payments_sandbox', tests: sandboxInventory, flags: { TEST_DISPOSABLE_ACTIVE_INVENTORY: '1' } },
   'inventory-ordinary': { database: 'postgres', tests: ['OrderInventoryOrdinaryExecutionBoundary'], flags: { TEST_DISPOSABLE_ACTIVE_INVENTORY: '1', TEST_DISPOSABLE_ORDINARY_INVENTORY: '1' } },
   activation: { database: 'srez_inventory_qa', tests: activation, flags: { TEST_INVENTORY_QA_ROLE: '1' } },
-  recovery: { database: 'srez_payments_sandbox', tests: ['PaymentRecoveryAudit', 'FulfillmentEvidenceVerifierPrivileges'], flags: { TEST_DISPOSABLE_PAYMENT_ROLES: '1' } },
+  recovery: { database: 'srez_payments_sandbox', tests: ['PaymentRecoveryAudit', 'PromocodeCommerceRecovery', 'FulfillmentEvidenceVerifierPrivileges'], flags: { TEST_DISPOSABLE_PAYMENT_ROLES: '1' } },
 };
 
 if (process.argv[2] === 'exclude') {
@@ -62,7 +63,7 @@ if (process.argv[2] === 'exclude') {
     const tests = lane.tests.map((test) => 'TestPostgres' + test);
     const output = spawnSync('go', [
       'test', '-race', '-json', '-count=1', '-timeout=180s',
-      './internal/storage/postgresql', '-run', '^(' + tests.join('|') + ')$',
+      ...(lane.packages || ['./internal/storage/postgresql']), '-run', '^(' + tests.join('|') + ')$',
     ], {
       env: { ...process.env, ...lane.flags, TEST_DATABASE_URL: `postgres://${user}:${password}@127.0.0.1:${port}/${lane.database}?sslmode=disable` },
       encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,

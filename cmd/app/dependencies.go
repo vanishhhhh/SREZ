@@ -67,7 +67,11 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if (paymentService != nil && paymentService.CreationEnabled()) || demo {
 		orderRepo = postgresql.NewSandboxOrders(db)
 	}
+	if os.Getenv("SREZ_PROMOCODE_SANDBOX_CHECKOUT") == "true" && !demo && paymentService != nil && paymentService.CreationEnabled() {
+		orderRepo.EnablePromoSandbox()
+	}
 	orders := usecase.NewOrders(orderRepo)
+	orders.ConfigureCommerce(authCfg.CSRFKey)
 	switch os.Getenv("SREZ_CHECKOUT_DELIVERY_MODE") {
 	case "", "compatibility":
 	case "strict":

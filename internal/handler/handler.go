@@ -97,6 +97,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)
 	h.orderRoutes(x)
+	h.commerceRoutes(x)
 	h.router.POST("/checkout/address-suggestions", x.bearer, h.suggestAddress)
 	h.reviewRoutes(x)
 	h.mediaRoutes(x)

@@ -57,9 +57,16 @@ func (h *Handler) checkout(c *gin.Context) {
 		return
 	}
 	var input struct {
-		Delivery *entities.Delivery `json:"delivery"`
+		Delivery   *entities.Delivery `json:"delivery"`
+		QuoteToken string             `json:"quote_token"`
 	}
-	if !bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) || checkCanonicalJSON(body, input) != nil || json.Unmarshal(body, &input) != nil {
+	shape := any(input)
+	if !commerceV2(c) {
+		shape = struct {
+			Delivery *entities.Delivery `json:"delivery"`
+		}{}
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) || checkCanonicalJSON(body, shape) != nil || json.Unmarshal(body, &input) != nil {
 		shoppingHTTPError(c, usecase.ErrDeliveryInvalid)
 		return
 	}
@@ -88,21 +95,50 @@ func (h *Handler) checkout(c *gin.Context) {
 			}
 		}
 	}
-	order, err := h.orders.CheckoutWithDelivery(c.Request.Context(), actor(c), input.Delivery)
+	var order *entities.Order
+	var err error
+	if commerceV2(c) {
+		headers := c.Request.Header.Values("Idempotency-Key")
+		if len(headers) != 1 {
+			commerceError(c, entities.ErrInvalidValue)
+			return
+		}
+		order, err = h.orders.CheckoutWithQuote(c.Request.Context(), actor(c), input.Delivery, input.QuoteToken, headers[0])
+	} else {
+		order, err = h.orders.CheckoutWithDelivery(c.Request.Context(), actor(c), input.Delivery)
+	}
 	if err != nil {
-		shoppingHTTPError(c, err)
+		commerceError(c, err)
 		return
 	}
-	c.JSON(201, orderDTO(*order))
+	h.writeBuyerOrder(c, 201, *order)
 }
+
 func (h *Handler) ordersList(c *gin.Context) {
 	orders, err := h.orders.List(c.Request.Context(), actor(c))
 	if err != nil {
 		shoppingHTTPError(c, err)
 		return
 	}
+	if commerceV2(c) {
+		codes, err := h.orders.PromotionCodes(c.Request.Context(), actor(c), 0)
+		if err != nil {
+			commerceError(c, err)
+			return
+		}
+		result := make([]gin.H, 0, len(orders))
+		for _, order := range orders {
+			result = append(result, buyerOrderV2(order, codes[order.ID()]))
+		}
+		c.JSON(200, result)
+		return
+	}
 	result := make([]orderResponse, 0, len(orders))
 	for _, order := range orders {
+		if order.DiscountKopecks() != 0 {
+			commerceError(c, usecase.ErrPricingVersion)
+			return
+		}
 		result = append(result, orderDTO(order))
 	}
 	c.JSON(200, result)
@@ -117,7 +153,7 @@ func (h *Handler) order(c *gin.Context) {
 		shoppingHTTPError(c, err)
 		return
 	}
-	c.JSON(200, orderDTO(*order))
+	h.writeBuyerOrder(c, 200, *order)
 }
 
 func (h *Handler) cancelOrder(c *gin.Context) {
@@ -125,10 +161,10 @@ func (h *Handler) cancelOrder(c *gin.Context) {
 	if !ok || !emptyAction(c) {
 		return
 	}
-	order, err := h.orders.Cancel(c.Request.Context(), actor(c), id)
+	order, err := h.orders.CancelWithPricingVersion(c.Request.Context(), actor(c), id, commerceV2(c))
 	if err != nil {
-		shoppingHTTPError(c, err)
+		commerceError(c, err)
 		return
 	}
-	c.JSON(200, orderDTO(*order))
+	h.writeBuyerOrder(c, 200, *order)
 }

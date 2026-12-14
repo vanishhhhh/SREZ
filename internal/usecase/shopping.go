@@ -115,16 +115,30 @@ func CalculateCart(lines []CartLine) (*Cart, error) {
 	return cart, nil
 }
 func (s *Shopping) Cart(ctx context.Context, uid int64) (*Cart, error) {
+	return s.CartWithPricingVersion(ctx, uid, true)
+}
+
+func (s *Shopping) CartWithPricingVersion(ctx context.Context, uid int64, v2 bool) (*Cart, error) {
 	if err := buyerID(uid); err != nil {
 		return nil, err
 	}
-	lines, err := s.repo.Cart(ctx, uid)
+	read := s.repo.Cart
+	if legacy, ok := s.repo.(interface {
+		LegacyCart(context.Context, int64) ([]CartLine, error)
+	}); !v2 && ok {
+		read = legacy.LegacyCart
+	}
+	lines, err := read(ctx, uid)
 	if err != nil {
 		return nil, err
 	}
 	return CalculateCart(lines)
 }
 func (s *Shopping) ChangeCart(ctx context.Context, uid, id, quantity int64, add bool) (*Cart, error) {
+	return s.ChangeCartWithPricingVersion(ctx, uid, id, quantity, add, true)
+}
+
+func (s *Shopping) ChangeCartWithPricingVersion(ctx context.Context, uid, id, quantity int64, add, v2 bool) (*Cart, error) {
 	if uid <= 0 || id <= 0 {
 		return nil, entities.ErrInvalidValue
 	}
@@ -133,6 +147,9 @@ func (s *Shopping) ChangeCart(ctx context.Context, uid, id, quantity int64, add 
 	}
 	var cart *Cart
 	err := s.repo.WithinCart(ctx, uid, func(tx CartTx) error {
+		if err := guardShoppingPricing(ctx, tx, v2); err != nil {
+			return err
+		}
 		variantID := id
 		if !add {
 			line, err := tx.Item(ctx, id)
@@ -190,8 +207,24 @@ func (s *Shopping) ChangeCart(ctx context.Context, uid, id, quantity int64, add 
 	return cart, err
 }
 func (s *Shopping) RemoveCartItem(ctx context.Context, uid, id int64) error {
+	return s.RemoveCartItemWithPricingVersion(ctx, uid, id, true)
+}
+
+func (s *Shopping) RemoveCartItemWithPricingVersion(ctx context.Context, uid, id int64, v2 bool) error {
 	if uid <= 0 || id <= 0 {
 		return entities.ErrInvalidValue
 	}
-	return s.repo.WithinCart(ctx, uid, func(tx CartTx) error { return tx.Remove(ctx, id) })
+	return s.repo.WithinCart(ctx, uid, func(tx CartTx) error {
+		if err := guardShoppingPricing(ctx, tx, v2); err != nil {
+			return err
+		}
+		return tx.Remove(ctx, id)
+	})
+}
+
+func guardShoppingPricing(ctx context.Context, tx CartTx, v2 bool) error {
+	if checkout, ok := tx.(interface{ GuardLegacyCart(context.Context) error }); !v2 && ok {
+		return checkout.GuardLegacyCart(ctx)
+	}
+	return nil
 }

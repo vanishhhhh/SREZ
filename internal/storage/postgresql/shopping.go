@@ -114,6 +114,7 @@ func (s *Shopping) WithinCart(ctx context.Context, uid int64, fn func(usecase.Ca
 
 type cartTx struct {
 	paymentSandbox bool
+	promoSandbox   bool
 	tx             *sqlx.Tx
 	userID         int64
 }
@@ -243,4 +244,32 @@ func (s *Shopping) Cart(ctx context.Context, uid int64) ([]usecase.CartLine, err
 }
 func (t *cartTx) Lines(ctx context.Context) ([]usecase.CartLine, error) {
 	return cartLines(ctx, t.tx, t.userID)
+}
+
+func (s *Shopping) LegacyCart(ctx context.Context, uid int64) ([]usecase.CartLine, error) {
+	tx, err := s.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	cart := &cartTx{tx: tx, userID: uid}
+	if err = cart.GuardLegacyCart(ctx); err != nil {
+		return nil, err
+	}
+	lines, err := cart.Lines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return lines, tx.Commit()
+}
+
+func (t *cartTx) GuardLegacyCart(ctx context.Context) error {
+	var selected bool
+	if err := t.tx.GetContext(ctx, &selected, "SELECT EXISTS(SELECT 1 FROM cart_promocodes WHERE user_id=$1)", t.userID); err != nil {
+		return err
+	}
+	if selected {
+		return usecase.ErrPricingVersion
+	}
+	return nil
 }
