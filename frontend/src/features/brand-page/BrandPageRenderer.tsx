@@ -39,6 +39,7 @@ export function BrandPageRenderer({
   config,
   products,
   onPage,
+  actions,
   preview,
   selectedID,
 }: {
@@ -46,6 +47,7 @@ export function BrandPageRenderer({
   config: BrandPageConfig;
   products: ReturnType<typeof useBrandPageProducts>;
   onPage: (page: number) => void;
+  actions?: ReactNode;
   preview?: 'desktop' | 'mobile';
   selectedID?: string;
 }) {
@@ -72,6 +74,7 @@ export function BrandPageRenderer({
   }
   return (
     <div className="brand-page-content" style={style} {...typographyAttributes(config.typography)}>
+      {actions}
       {config.schema_version >= 4 && (
         <div className="brand-page-return">
           <div className="container">

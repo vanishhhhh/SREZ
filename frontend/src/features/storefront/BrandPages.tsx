@@ -36,8 +36,8 @@ function BrandContent({ brand }: { brand: Brand }) {
   const [showQR, setShowQR] = useState(false);
   const [params, setParams] = useSearchParams();
   const products = useBrandPageProducts(brand.id, params.get('page') || '1');
-  return (
-    <>
+  const actions = (
+    <div className="storefront-actions-bar">
       <div className="container storefront-actions">
         <StoreFollow id={brand.id} />
         <Button
@@ -61,9 +61,14 @@ function BrandContent({ brand }: { brand: Brand }) {
           </svg>
           QR-код бренда
         </Button>
-        {showQR && <QRModal brand={brand} onClose={() => setShowQR(false)} />}
       </div>
+    </div>
+  );
+  return (
+    <>
+      {showQR && <QRModal brand={brand} onClose={() => setShowQR(false)} />}
       <BrandPageRenderer
+        actions={actions}
         brand={brand}
         config={brand.page ?? defaultBrandPage()}
         products={products}
