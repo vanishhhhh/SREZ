@@ -381,48 +381,84 @@ function CardAngle({ src, active }: { src: string; active: boolean }) {
 function CatalogPhoto({ product }: { product: ProductCard }) {
   const [position, setPosition] = useState<number | null>(null);
   const [angles, setAngles] = useState<string[] | null>(null);
-  const hovered = position !== null;
+  const [swipes, setSwipes] = useState<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const suppressClick = useRef(false);
+  const touching = swipes !== null;
+  const engaged = position !== null || touching;
   const cover = product.preview_image_url;
   const colorId = product.colors.find((c) => c.preview_image_url === cover)?.id;
   useEffect(() => {
-    if (!hovered || angles || !cover || !colorId) return;
+    if (!engaged || angles || !cover || !colorId) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void api
-        .product(String(product.id), controller.signal)
-        .then((detail) => {
-          if (controller.signal.aborted || detail.id !== product.id) return;
-          const images = detail.colors.find((c) => c.id === colorId)?.images || [];
-          setAngles([...new Set(images.filter((src) => src && src !== cover))]);
-        })
-        .catch(() => {
-          /* Keep the cover and retry on the next visit. */
-        });
-    }, 100);
+    const timer = setTimeout(
+      () => {
+        void api
+          .product(String(product.id), controller.signal)
+          .then((detail) => {
+            if (controller.signal.aborted || detail.id !== product.id) return;
+            const images = detail.colors.find((c) => c.id === colorId)?.images || [];
+            setAngles([...new Set(images.filter((src) => src && src !== cover))]);
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) setSwipes(null);
+          });
+      },
+      touching ? 0 : 100,
+    );
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [hovered, angles, cover, colorId, product.id]);
+  }, [engaged, angles, cover, colorId, product.id, touching]);
   const count = 1 + (angles?.length ?? 0);
-  const index = Math.min(count - 1, Math.floor((position ?? 0) * count));
+  const index =
+    position === null
+      ? (((swipes ?? 0) % count) + count) % count
+      : Math.min(count - 1, Math.floor(position * count));
   function point(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse') return;
+    setSwipes(null);
     const { left, width } = event.currentTarget.getBoundingClientRect();
     if (width) setPosition(Math.max(0, Math.min(1, (event.clientX - left) / width)));
   }
   return (
     <div
-      className="product-tile__visual"
+      className="product-tile__visual product-tile__visual--gallery"
+      onPointerDown={(event) => {
+        suppressClick.current = false;
+        start.current =
+          event.pointerType === 'touch' && event.isPrimary
+            ? { x: event.clientX, y: event.clientY }
+            : null;
+      }}
+      onPointerUp={(event) => {
+        const origin = start.current;
+        start.current = null;
+        if (!origin || event.pointerType !== 'touch') return;
+        const dx = event.clientX - origin.x;
+        const dy = event.clientY - origin.y;
+        if (Math.abs(dx) < 24 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        suppressClick.current = true;
+        setPosition(null);
+        setSwipes((previous) => (previous ?? 0) + (dx < 0 ? 1 : -1));
+      }}
+      onClickCapture={(event) => {
+        if (suppressClick.current && event.detail > 0) event.preventDefault();
+        suppressClick.current = false;
+      }}
       onPointerEnter={point}
       onPointerMove={point}
       onPointerLeave={() => setPosition(null)}
-      onPointerCancel={() => setPosition(null)}
+      onPointerCancel={() => {
+        start.current = null;
+        setPosition(null);
+      }}
     >
       <Media src={cover} alt={product.name} />
-      {hovered &&
+      {engaged &&
         angles?.map((src, i) => <CardAngle key={src} src={src} active={i + 1 === index} />)}
-      {hovered && count > 1 && (
+      {engaged && count > 1 && (
         <span className="product-tile__photo-indicator" aria-hidden="true">
           {Array.from({ length: count }, (_, i) => (
             <i key={i} className={index === i ? 'is-active' : ''} />
