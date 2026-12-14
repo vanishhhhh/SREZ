@@ -373,11 +373,60 @@ export function ProductTile({
   product: ProductCard;
   preview?: boolean;
 }) {
+  const gallery = Array.from(
+    new Set(
+      [product.preview_image_url, ...product.colors.map((color) => color.preview_image_url)].filter(
+        Boolean,
+      ),
+    ),
+  );
+  const photos = gallery.length ? gallery : [''];
+  const [activePhoto, setActivePhoto] = useState(0);
+  const [hasHovered, setHasHovered] = useState(false);
+  const selectedPhoto = Math.min(activePhoto, photos.length - 1);
+
   return (
     <article className="product-tile">
       <Link className="product-tile__link" to={`/products/${product.id}`}>
-        <div className="product-tile__visual">
-          <Media src={product.preview_image_url} alt={product.name} />
+        <div
+          className="product-tile__visual"
+          onPointerEnter={(event) => {
+            if (photos.length > 1 && event.pointerType !== 'touch') setHasHovered(true);
+          }}
+          onPointerMove={(event) => {
+            if (photos.length < 2 || event.pointerType === 'touch') return;
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const position = Math.min(
+              photos.length - 1,
+              Math.floor(((event.clientX - bounds.left) / bounds.width) * photos.length),
+            );
+            setActivePhoto(Math.max(0, position));
+          }}
+          onPointerLeave={() => {
+            setActivePhoto(0);
+          }}
+        >
+          {photos.map((src, index) =>
+            hasHovered || index === selectedPhoto ? (
+              <Media
+                key={`${src}-${index}`}
+                src={src}
+                alt={index === selectedPhoto ? product.name : ''}
+                className={`product-tile__photo${index === selectedPhoto ? ' is-active' : ''}`}
+                eager={index === 0}
+              />
+            ) : null,
+          )}
+          {photos.length > 1 && (
+            <span className="product-tile__photo-indicator" aria-hidden="true">
+              {photos.map((src, index) => (
+                <i
+                  className={index === selectedPhoto ? 'is-active' : ''}
+                  key={`${src}-indicator`}
+                />
+              ))}
+            </span>
+          )}
           {!product.is_available && <span className="product-tile__sold">Нет в наличии</span>}
         </div>
         <div className="product-tile__meta">
