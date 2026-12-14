@@ -325,3 +325,92 @@ test('undo deletion follows Products after both previews move above it', async (
   await button(page, 'Отменить последнее действие').click();
   await check(page, [section, collection, products, id]);
 });
+
+for (const width of [1440, 390])
+  test('photo before items ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await insert(page, 'Образ с фото', 'start');
+    const block = frame(page).locator('.local-look');
+    await expect(block).toHaveText(/Выберите фото и от одной до трёх вещей/);
+    const hint = block.getByText('Добавьте хотя бы одну вещь из образа');
+    const photo = block.locator('.look-photo');
+    async function empty(id: number) {
+      await panel(page, 'Открыть предпросмотр');
+      await expect(photo).toHaveAttribute('data-media-src', '/media/assets/' + id + '/content');
+      await expect(photo.locator('img')).toBeVisible();
+      await expect(hint).toBeVisible();
+      const a = (await photo.boundingBox())!,
+        b = (await hint.boundingBox())!;
+      expect(width === 390 ? b.y >= a.y + a.height - 1 : b.x >= a.x + a.width - 1).toBe(true);
+      await panel(page, 'Свойства');
+    }
+    for (const id of [1, 2]) {
+      await chooseStudioPhoto(
+        page,
+        page.locator('.local-curation button').filter({ hasText: /Добавить фото|Заменить фото/ }),
+        id,
+      );
+      await empty(id);
+    }
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption('3');
+    await expect(block.locator('a')).toContainText('Парка «Лес»');
+    await expect(hint).toHaveCount(0);
+    await button(page, 'Убрать товар 1').click();
+    await empty(2);
+  });
+
+for (const width of [1440, 390])
+  test('drop starter ' + width, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await insert(page, 'Подборка товаров', products);
+    await page.getByLabel('Заголовок подборки').fill('Архив');
+    async function open() {
+      await panel(page, 'Структура');
+      await button(page, 'Добавить блок').click();
+      await page.locator('.studio-dialog select').selectOption(products);
+      return button(page, 'Дроп');
+    }
+    async function blocked(reason: string) {
+      await expect(await open()).toBeDisabled();
+      await expect(page.locator('.studio-dialog [role=status]')).toContainText(reason);
+      await button(page, 'Закрыть').click();
+    }
+    async function remove(id: string) {
+      await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
+    }
+    await (await open()).click();
+    await check(page, [products, section, look, collection]);
+    const canvas = frame(page);
+    await expect(canvas.locator('.local-section .local-picture')).toHaveAttribute(
+      'data-media-src',
+      '/media/assets/1/content',
+    );
+    await expect(canvas.locator('.look-photo')).toHaveAttribute(
+      'data-media-src',
+      '/media/assets/2/content',
+    );
+    await expect(canvas.locator('.local-look a')).toHaveCount(1);
+    await page.getByLabel('Заголовок', { exact: true }).fill('Зима');
+    await blocked('оба блока');
+    await expect(canvas.locator('.local-section h2')).toHaveText('Зима');
+    await row(page, look).locator('.studio-outline__select').click();
+    await page.getByLabel('Товар 1', { exact: true }).selectOption('3');
+    await expect(canvas.locator('.local-look a')).toContainText('Парка «Лес»');
+    await toTop(page, look);
+    await check(page, [look, products, section, collection]);
+    await remove(section);
+    await blocked('уже есть «Образ с фото»');
+    await check(page, [look, products, collection]);
+    await remove(look);
+    await (await open()).click();
+    await check(page, [products, section, look, collection]);
+    await remove(look);
+    await blocked('уже есть «Своя секция»');
+    await remove(section);
+    await check(page, [products, collection]);
+    await expect(canvas.locator('.local-collection h2')).toHaveText('Архив');
+    await expect(button(page, 'Сохранить черновик')).toBeDisabled();
+  });

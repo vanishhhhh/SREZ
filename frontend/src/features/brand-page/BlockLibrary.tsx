@@ -26,6 +26,7 @@ export function BlockDiagram({ type }: { type: BlockType }) {
 }
 
 export function BlockLibrary({
+  drop,
   addLook,
   addCollection,
   addSection,
@@ -37,6 +38,7 @@ export function BlockLibrary({
   add,
   close,
 }: {
+  drop?: { reason: string; insert: () => void };
   addLook?: () => void;
   addCollection?: () => void;
   addSection?: () => void;
@@ -62,6 +64,25 @@ export function BlockLibrary({
           ))}
         </select>
       </label>
+      {import.meta.env.DEV && drop && (
+        <section aria-label="Шаблоны">
+          <h4>Шаблоны</h4>
+          <button
+            type="button"
+            className="studio-block-card"
+            disabled={!!drop.reason}
+            onClick={drop.insert}
+            aria-label="Дроп"
+            aria-describedby="drop-description"
+          >
+            <strong>Дроп</strong>
+            <small id="drop-description">
+              Два редактируемых блока: «Своя секция» и «Образ с фото».
+            </small>
+          </button>
+          {drop.reason && <p role="status">{drop.reason}</p>}
+        </section>
+      )}
       <div className="studio-block-library">
         {import.meta.env.DEV && addSection && (
           <button

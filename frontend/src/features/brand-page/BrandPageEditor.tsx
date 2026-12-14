@@ -348,10 +348,10 @@ function BrandPageForm({
       }))
     : undefined;
   const insertIndex = insertAt === 'start' ? 0 : ids.indexOf(insertAt ?? '') + 1;
-  function insertPosition(id: string, index = insertIndex) {
+  function insertPosition(id: string, index = insertIndex, ...following: string[]) {
     if (!sectionMode) return;
     const order = ids.slice();
-    order.splice(index, 0, id);
+    order.splice(index, 0, id, ...following);
     setPlacements(placementsFor(order));
     setUndo(undefined);
   }
@@ -399,6 +399,32 @@ function BrandPageForm({
     () => [...new Set([...localMedia, ...saved.media_ids])],
     [localMedia, saved.media_ids],
   );
+  function dropStarter() {
+    const reason =
+      section || look
+        ? 'На странице уже есть ' +
+          (section && look ? 'оба блока.' : section ? '«Своя секция».' : '«Образ с фото».')
+        : library.length < 2 || !choices.length
+          ? 'Нужны две фотографии и опубликованная вещь бренда.'
+          : '';
+    return {
+      reason,
+      insert: () => {
+        if (reason) return;
+        const intro = starter(library[0]);
+        intro.parts = [
+          { id: 1, kind: 'heading', value: 'Новый дроп' },
+          { id: 2, kind: 'text', value: 'Верхняя одежда для прохладных дней.' },
+        ];
+        insertPosition(sectionID, insertIndex, lookID);
+        setSection(intro);
+        setLook({ heading: '', photo: library[1], ids: [choices[0].id] });
+        setInsertAt(undefined);
+        selectBlock(sectionID);
+        requestAnimationFrame(() => inspectorTitle.current?.focus());
+      },
+    };
+  }
   const isPublished =
     saved.published_revision !== null && saved.published_revision === saved.revision;
 
@@ -1483,6 +1509,7 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
+          drop={sectionMode ? dropStarter() : undefined}
           addLook={
             sectionMode && !look
               ? () => {

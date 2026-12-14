@@ -21,7 +21,7 @@ export function LookPreview({
       data-preview-selected={selected || undefined}
     >
       <style>{css}</style>
-      {value.photo && items.length ? (
+      {value.photo ? (
         <>
           <Media
             authenticated
@@ -31,18 +31,24 @@ export function LookPreview({
             alt="Фото образа"
           />
           <div className="look-items">
-            <h2>Вещи в образе</h2>
-            <ul>
-              {items.map((product) => (
-                <li key={product.id}>
-                  <Link to={`/products/${product.id}`}>
-                    <Media className="look-thumb" src={product.preview_image_url} alt="" />
-                    <span>{product.name}</span>
-                    <strong>{money(product.price_kopecks)}</strong>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {items.length ? (
+              <>
+                <h2>Вещи в образе</h2>
+                <ul>
+                  {items.map((product) => (
+                    <li key={product.id}>
+                      <Link to={`/products/${product.id}`}>
+                        <Media className="look-thumb" src={product.preview_image_url} alt="" />
+                        <span>{product.name}</span>
+                        <strong>{money(product.price_kopecks)}</strong>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>Добавьте хотя бы одну вещь из образа</p>
+            )}
           </div>
         </>
       ) : (
