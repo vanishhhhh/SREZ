@@ -1,3 +1,5 @@
+import { LookPreview, lookID } from './LocalLook';
+import { StudioMediaPicker } from './StudioMediaPicker';
 import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
 import type { Collection } from './LocalCollection';
 import { LocalHandles } from './LocalHandle';
@@ -63,7 +65,7 @@ const compactWorkspace = '(max-width: 1150px)';
 type Placement = { id: string; index: number };
 function placementsFor(ids: string[]): Placement[] {
   return ids.flatMap((id, index) =>
-    id === sectionID || id === collectionID ? [{ id, index }] : [],
+    id === sectionID || id === collectionID || id === lookID ? [{ id, index }] : [],
   );
 }
 type WorkspacePane = 'structure' | 'properties' | 'style' | 'canvas';
@@ -143,7 +145,7 @@ function BrandPageForm({
   const [undo, setUndo] = useState<{
     before: BrandPageConfig;
     after: BrandPageBlock[];
-    placements: Placement[];
+    deletedAt?: number;
   }>();
   const canvas = useRef<HTMLDialogElement>(null);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
@@ -203,7 +205,9 @@ function BrandPageForm({
   const editingSection = sectionMode && section && highlight === sectionID;
   const [collection, setCollection] = useState<Collection>();
   const editingCollection = sectionMode && collection && highlight === collectionID;
-  const editingLocal = editingSection || editingCollection;
+  const [look, setLook] = useState<Collection & { photo?: number }>();
+  const editingLook = sectionMode && look && highlight === lookID;
+  const editingLocal = editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
     editVersion.current += 1;
@@ -273,7 +277,7 @@ function BrandPageForm({
     [brand.id],
   );
   const choices = catalog.data ?? [];
-  // Only the two transient positions live outside the ordinary draft. Both surfaces
+  // Only the transient positions live outside the ordinary draft. Both surfaces
   // consume this same order. Splicing in ascending order also handles adjacent slots.
   const ids = useMemo(() => {
     const order = config.blocks.map((item) => item.id);
@@ -295,21 +299,35 @@ function BrandPageForm({
       };
     }
     const custom = sectionMode && id === sectionID;
-    const name = sectionMode ? (custom ? 'Своя секция' : 'Подборка товаров') : '';
+    const outfit = sectionMode && id === lookID;
+    const name = sectionMode
+      ? outfit
+        ? 'Образ с фото'
+        : custom
+          ? 'Своя секция'
+          : 'Подборка товаров'
+      : '';
     return {
       id,
       block,
-      diagram: custom ? ('photo-text' as const) : ('products' as const),
+      diagram: custom || outfit ? ('photo-text' as const) : ('products' as const),
       name,
       title: name,
-      detail: custom ? undefined : (collection?.ids.length ?? 0) + '/3',
+      detail: custom ? undefined : ((outfit ? look : collection)?.ids.length ?? 0) + '/3',
     };
   });
   const slots = sectionMode
     ? placements.map(({ id, index }) => ({
         index,
         node:
-          id === sectionID && section ? (
+          id === lookID && look ? (
+            <LookPreview
+              key={id}
+              value={look}
+              products={choices}
+              selected={!!editingLook && !fullscreen}
+            />
+          ) : id === sectionID && section ? (
             <SectionPreview
               key={id}
               brandID={brand.id}
@@ -463,7 +481,7 @@ function BrandPageForm({
     if (sectionMode) setPlacements(placementsFor(remaining));
     if (block) {
       const blocks = config.blocks.filter((item) => item.id !== id);
-      setUndo({ before: config, after: blocks, placements });
+      setUndo({ before: config, after: blocks, deletedAt: ids.indexOf(id) });
       editConfig({
         ...config,
         blocks,
@@ -477,6 +495,7 @@ function BrandPageForm({
     } else if (sectionMode) {
       setUndo(undefined);
       if (id === sectionID) setSection(undefined);
+      if (id === lookID) setLook(undefined);
       if (id === collectionID) setCollection(undefined);
     }
     const next = remaining[Math.min(ids.indexOf(id), remaining.length - 1)];
@@ -515,9 +534,9 @@ function BrandPageForm({
     const blocks = order.flatMap((row) => (row.block ? [row.block] : []));
     if (sectionMode) setPlacements(placementsFor(order.map((row) => row.id)));
     if (blocks.some((item, i) => item !== config.blocks[i])) {
-      setUndo({ before: config, after: blocks, placements });
+      setUndo({ before: config, after: blocks });
       editConfig({ ...config, blocks });
-    } else setUndo(undefined);
+    }
     if (sectionMode) setJump({ id: moved.id });
     if (trigger)
       requestAnimationFrame(() => {
@@ -910,7 +929,7 @@ function BrandPageForm({
             ref={libraryButton}
             disabled={config.blocks.length >= 20 || uploads > 0}
             onClick={() =>
-              setInsertAt(sectionMode && !section && !collection ? 'start' : selectedID)
+              setInsertAt(sectionMode && !section && !collection && !look ? 'start' : selectedID)
             }
           >
             Добавить блок
@@ -924,7 +943,12 @@ function BrandPageForm({
                   schema_version: undo.before.schema_version,
                   blocks: undo.before.blocks,
                 });
-                setPlacements(undo.placements);
+                const at = undo.deletedAt;
+                setPlacements(
+                  at === undefined
+                    ? placements
+                    : placements.map((p) => (p.index >= at ? { ...p, index: p.index + 1 } : p)),
+                );
                 setUndo(undefined);
               }}
             >
@@ -1176,7 +1200,7 @@ function BrandPageForm({
                 products={products}
                 onPage={setPage}
                 preview={device}
-                selectedID={fullscreen || editingLocal ? undefined : selectedBlock.id}
+                selectedID={fullscreen ? undefined : selectedID}
                 previewSlots={slots}
               />
             </main>
@@ -1216,11 +1240,13 @@ function BrandPageForm({
             <h3 ref={inspectorTitle} tabIndex={-1}>
               {stylePanel
                 ? 'Стиль страницы'
-                : editingCollection
-                  ? 'Подборка товаров'
-                  : editingSection
-                    ? 'Своя секция'
-                    : definition.label}
+                : editingLook
+                  ? 'Образ с фото'
+                  : editingCollection
+                    ? 'Подборка товаров'
+                    : editingSection
+                      ? 'Своя секция'
+                      : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1293,6 +1319,25 @@ function BrandPageForm({
                 )}
               </div>
             </div>
+          ) : editingLook && look ? (
+            <CollectionControls
+              key={lookID}
+              value={look}
+              products={choices}
+              change={(next) => setLook({ ...look, ids: next.ids })}
+              remove={() => removeBlock(lookID)}
+              photoPicker={
+                <StudioMediaPicker
+                  libraryOnly
+                  brandID={brand.id}
+                  library={library}
+                  current={look.photo}
+                  label={look.photo ? 'Заменить фото' : 'Добавить фото'}
+                  disabled={false}
+                  choose={(photo) => setLook({ ...look, photo })}
+                />
+              }
+            />
           ) : editingCollection && collection ? (
             <CollectionControls
               value={collection}
@@ -1429,6 +1474,17 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
+          addLook={
+            sectionMode && !look
+              ? () => {
+                  insertPosition(lookID);
+                  setLook({ heading: '', ids: [] });
+                  setInsertAt(undefined);
+                  selectBlock(lookID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
           addCollection={
             sectionMode && !collection
               ? () => {

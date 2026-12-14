@@ -10,8 +10,13 @@ export function CollectionControls({
   value,
   products,
   change,
+  photoPicker,
   remove,
-}: Props & { change: (next: Collection) => void; remove: () => void }) {
+}: Props & {
+  photoPicker?: React.ReactNode;
+  change: (next: Collection) => void;
+  remove: () => void;
+}) {
   const { ids } = value;
   function move(i: number, by: number) {
     const next = ids.slice();
@@ -50,14 +55,18 @@ export function CollectionControls({
     <div className="studio-inspector local-curation">
       <style>{css}</style>
       <p>Локальный прототип · Только в предпросмотре</p>
-      <Field label="Заголовок подборки">
-        <input
-          value={value.heading}
-          maxLength={90}
-          onChange={(e) => change({ ...value, heading: e.target.value })}
-        />
-      </Field>
-      <strong aria-live="polite">В подборке {ids.length} из 3</strong>
+      {photoPicker ?? (
+        <Field label="Заголовок подборки">
+          <input
+            value={value.heading}
+            maxLength={90}
+            onChange={(e) => change({ ...value, heading: e.target.value })}
+          />
+        </Field>
+      )}
+      <strong aria-live="polite">
+        {photoPicker ? 'В образе' : 'В подборке'} {ids.length} из 3
+      </strong>
       {ids.map((id, i) => {
         const product = products.find((p) => p.id === id);
         return (
@@ -94,7 +103,7 @@ export function CollectionControls({
       })}
       {ids.length < 3 && picker(ids.length)}
       <Button variant="outline" onClick={remove}>
-        Удалить подборку
+        {photoPicker ? 'Удалить образ' : 'Удалить подборку'}
       </Button>
     </div>
   );

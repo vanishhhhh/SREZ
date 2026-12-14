@@ -26,6 +26,7 @@ export function BlockDiagram({ type }: { type: BlockType }) {
 }
 
 export function BlockLibrary({
+  addLook,
   addCollection,
   addSection,
   types,
@@ -36,6 +37,7 @@ export function BlockLibrary({
   add,
   close,
 }: {
+  addLook?: () => void;
   addCollection?: () => void;
   addSection?: () => void;
   types: BlockType[];
@@ -82,6 +84,18 @@ export function BlockLibrary({
           >
             <BlockDiagram type="products" />
             <strong>Подборка товаров</strong>
+            <small>Локальный прототип</small>
+          </button>
+        )}
+        {import.meta.env.DEV && addLook && (
+          <button
+            type="button"
+            className="studio-block-card"
+            aria-label="Добавить: Образ с фото"
+            onClick={addLook}
+          >
+            <BlockDiagram type="photo-text" />
+            <strong>Образ с фото</strong>
             <small>Локальный прототип</small>
           </button>
         )}

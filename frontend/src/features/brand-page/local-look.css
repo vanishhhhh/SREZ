@@ -1,0 +1,33 @@
+.local-look {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4vw;
+  padding-block: 4vw;
+}
+.local-look > p {
+  grid-column: 1/-1;
+}
+.local-look .look-photo {
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+}
+.local-look > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  min-width: 0;
+}
+.local-look > div:last-child:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 380px);
+  justify-self: center;
+}
+@media (max-width: 700px) {
+  .local-look,
+  .local-look > div:last-child {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}

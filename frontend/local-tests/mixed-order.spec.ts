@@ -1,3 +1,4 @@
+import { chooseStudioPhoto } from '../e2e/studio-fixtures';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { defaultBrandPage } from '../src/lib/brand-page';
@@ -139,6 +140,7 @@ for (const width of [1440, 390]) {
       .getAttribute('data-editor-id'))!;
     await toTop(page, story);
     await check(page, [story, products, section, collection]);
+    await addLook(page);
     const original = defaultBrandPage();
     const draft = {
       ...original,
@@ -166,7 +168,7 @@ for (const width of [1440, 390]) {
     await button(page, 'Сохранить черновик').click();
     await button(page, 'Опубликовать оформление').click();
     await expect.poll(() => requests).toEqual([{ revision: 1, config: draft }, { revision: 2 }]);
-    await check(page, [story, products, section, collection]);
+    await check(page, [story, products, look, section, collection]);
   });
 }
 
@@ -175,6 +177,7 @@ test('expired session recovers only the ordinary configuration', async ({ page }
   await insert(page, 'О бренде', products);
   const story = (await page.locator('[data-editor-block="story"]').getAttribute('data-editor-id'))!;
   await toTop(page, story);
+  await addLook(page);
   const save = '**/api/brands/1/page/draft';
   const refresh = '**/api/auth/refresh';
   await page.route(save, (r) =>
@@ -198,3 +201,78 @@ test('expired session recovers only the ordinary configuration', async ({ page }
   ).toBeVisible();
   await check(page, [story, products]);
 });
+
+test('undo deletion preserves later preview moves', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/studio/brands/1?tab=page');
+  await insert(page, 'Контакты', 'start');
+  const id = (await page.locator('[data-editor-block="contacts"]').getAttribute('data-editor-id'))!;
+  await insert(page, 'Своя секция', products);
+  await check(page, [id, products, section]);
+  await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
+  await (await actions(page, section)).locator('[data-move="up"]').click();
+  await check(page, [section, products]);
+  await button(page, 'Отменить последнее действие').click();
+  await check(page, [id, section, products]);
+});
+const look = 'local:look';
+async function addLook(page: Page) {
+  await insert(page, 'Образ с фото', products);
+  const block = frame(page).locator('.local-look');
+  await expect(block).toContainText('Выберите фото');
+  const picker = page.locator('.local-curation [data-current-media-id]');
+  await button(page, 'Добавить фото').click();
+  const dialog = page.getByRole('dialog', { name: 'Медиабиблиотека' });
+  await dialog.locator('[data-media-id="1"]').click();
+  await dialog.getByRole('button', { name: 'Использовать фото' }).click();
+  await page.getByLabel('Добавить товар', { exact: true }).selectOption('3');
+  await expect(block.locator('.look-photo')).toHaveAttribute(
+    'data-media-src',
+    '/media/assets/1/content',
+  );
+  await chooseStudioPhoto(page, picker, 2);
+  await expect(block.locator('.look-photo')).toHaveAttribute(
+    'data-media-src',
+    '/media/assets/2/content',
+  );
+  return block;
+}
+for (const width of [1440, 390])
+  test('photo look ' + width, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await expect(row(page, products)).toHaveCount(1);
+    const block = await addLook(page);
+    const names = block.locator('.product-tile h3');
+    await expect(names).toHaveText(['Парка «Лес»']);
+    for (const id of ['1', '2'])
+      await page.getByLabel('Добавить товар', { exact: true }).selectOption(id);
+    await button(page, 'Товар 1 ниже').tap();
+    await button(page, 'Убрать товар 3').tap();
+    await expect(names).toHaveText(['Плащ «Север»', 'Парка «Лес»']);
+    await panel(page, 'Открыть предпросмотр');
+    await expect(block).toBeVisible();
+    expect(await block.evaluate((el) => el.ownerDocument.documentElement.scrollWidth)).toBe(width);
+    expect(
+      await block.evaluate(
+        (el) =>
+          el.querySelector('.look-photo')!.getBoundingClientRect().bottom <=
+          el.querySelector('.product-tile')!.getBoundingClientRect().top,
+      ),
+    ).toBe(width === 390);
+    const next = frame(page).getByRole('button', { name: 'Далее' });
+    await next.scrollIntoViewIfNeeded();
+    const box = (await next.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(frame(page).locator('.brand-page-products .product-tile h3').first()).toHaveText(
+      'Парка «Лес»',
+    );
+    await expect(names).toHaveText(['Плащ «Север»', 'Парка «Лес»']);
+    await toTop(page, look);
+    await check(page, [look, products]);
+    for (const dir of ['down', 'up']) {
+      await (await actions(page, look)).locator('[data-move="' + dir + '"]').tap();
+      await check(page, dir === 'down' ? [products, look] : [look, products]);
+    }
+  });

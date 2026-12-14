@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: './local-tests',
   workers: 1,
   reporter: 'list',
-  webServer: { command: 'node scripts/section.mjs', url: baseURL, reuseExistingServer: true },
+  webServer: { command: 'node scripts/section.mjs', url: baseURL, reuseExistingServer: false },
   use: { baseURL, hasTouch: true },
   projects: [
     {
