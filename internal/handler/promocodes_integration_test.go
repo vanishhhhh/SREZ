@@ -82,6 +82,7 @@ func TestPostgresHTTPPromocodeManagement(t *testing.T) {
 		owner.call("PUT", fmt.Sprintf("%s/members/%d/grants", brandPath, staffID), `{"grants":`+grants+`}`, 204)
 		promoCall(t, staff, "GET", path, "", "", "", 403)
 		promoCall(t, staff, "GET", detail, "", "", "", 403)
+		promoCall(t, staff, "GET", detail+"/stats", "", "", "", 404)
 		promoCall(t, staff, "POST", path, request, key, "", 403)
 		promoCall(t, staff, "PATCH", detail, `{"name":"Staff edit"}`, "", draftEdit.Header().Get("ETag"), 403)
 		promoCall(t, staff, "PUT", detail+"/activation", `{"enabled":false}`, "", draftEdit.Header().Get("ETag"), 403)

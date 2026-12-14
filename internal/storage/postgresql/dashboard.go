@@ -44,8 +44,8 @@ func (t *dashboardReader) Membership(ctx context.Context, uid int64) (*entities.
 func (t *managementTx) DashboardFinance(ctx context.Context, period usecase.DashboardRange) (*usecase.DashboardFinance, error) {
 	// Migrations constrain attempts to test=true and paid orders to sandbox.
 	// Reporting a commercial zero would imply that commercial capture is observable.
-	result := &usecase.DashboardFinance{Demo: usecase.DashboardSales{Trend: []usecase.DashboardDay{}}}
-	err := t.tx.SelectContext(ctx, &result.Demo.Trend, `
+	trend := []usecase.DashboardDay{}
+	err := t.tx.SelectContext(ctx, &trend, `
  WITH facts AS (
    SELECT (bo.created_at AT TIME ZONE 'UTC')::date AS day, bo.order_id, bo.brand_id,
      financial.verified AS paid, financial.present AS refund
@@ -59,13 +59,21 @@ func (t *managementTx) DashboardFinance(ctx context.Context, period usecase.Dash
    count(*) FILTER(WHERE paid) AS paid,
    COALESCE(sum((SELECT sum(i.subtotal_kopecks) FROM order_items i
      WHERE i.order_id=facts.order_id AND i.brand_id=facts.brand_id)) FILTER(WHERE paid),0)::text AS gross_kopecks,
+   COALESCE(sum((SELECT sum(i.discount_kopecks) FROM order_items i WHERE i.order_id=facts.order_id AND i.brand_id=facts.brand_id)) FILTER(WHERE paid),0)::text AS discount_kopecks,
    count(*) FILTER(WHERE refund) AS unallocated_refund_orders
  FROM facts GROUP BY day ORDER BY day`, t.brandID, period.From, period.Until)
 	if err != nil {
 		return nil, err
 	}
-	var total big.Int
-	for _, day := range result.Demo.Trend {
+	return dashboardTotals(trend)
+}
+
+// A reporting period can exceed int64 even when each order fits in int64.
+func dashboardTotals(trend []usecase.DashboardDay) (*usecase.DashboardFinance, error) {
+	result := &usecase.DashboardFinance{Demo: usecase.DashboardSales{Trend: trend}}
+	var total, discounts big.Int
+	for i := range result.Demo.Trend {
+		day := &result.Demo.Trend[i]
 		result.Demo.Orders += day.Orders
 		result.Demo.Paid += day.Paid
 		result.Demo.UnallocatedRefundOrders += day.UnallocatedRefundOrders
@@ -73,8 +81,16 @@ func (t *managementTx) DashboardFinance(ctx context.Context, period usecase.Dash
 		if !ok {
 			return nil, usecase.ErrConflict
 		}
+		discount, ok := new(big.Int).SetString(day.DiscountKopecks, 10)
+		if !ok || discount.Sign() < 0 || discount.Cmp(value) > 0 {
+			return nil, usecase.ErrConflict
+		}
+		day.NetKopecks = new(big.Int).Sub(value, discount).String()
+		discounts.Add(&discounts, discount)
 		total.Add(&total, value)
 	}
+	result.Demo.DiscountKopecks = discounts.String()
+	result.Demo.NetKopecks = new(big.Int).Sub(&total, &discounts).String()
 	result.Demo.GrossKopecks = total.String()
 	return result, nil
 }
@@ -110,4 +126,25 @@ func (t *managementTx) DashboardFulfillment(ctx context.Context, period usecase.
  WHERE bo.brand_id=$1 AND bo.created_at >= $2 AND bo.created_at < $3
  GROUP BY 1,2 ORDER BY 1,2`, t.brandID, period.From, period.Until)
 	return &result, err
+}
+
+func (t *dashboardReader) PromoStats(ctx context.Context, id int64, period usecase.DashboardRange) (v usecase.PromoStats, err error) {
+	err = t.tx.GetContext(ctx, &v, `
+ WITH usage AS (
+ SELECT r.*, r.state='consumed' AND r.settled_at >= $3 AND r.settled_at < $4
+ AND (o.payment_sandbox OR o.is_demo) AS confirmed
+ FROM order_promocode_redemptions r JOIN orders o ON o.id=r.order_id
+ WHERE r.brand_id=$1 AND r.promocode_id=$2 AND r.state IN ('held','consumed'))
+ SELECT count(*) FILTER(WHERE confirmed) AS confirmed,
+ count(DISTINCT buyer_id) FILTER(WHERE confirmed) AS buyers,
+ coalesce(sum(discount_kopecks) FILTER(WHERE confirmed),0)::text AS discount,
+ count(*) FILTER(WHERE state='held') AS held,
+ p.total_limit-count(u.order_id) AS remaining
+ FROM promocodes p JOIN brands b ON b.id=p.brand_id
+ LEFT JOIN usage u ON u.promocode_id=p.id AND u.brand_id=p.brand_id
+ WHERE p.brand_id=$1 AND p.id=$2 GROUP BY p.id`, t.brandID, id, period.From, period.Until)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = usecase.ErrResourceHidden
+	}
+	return
 }

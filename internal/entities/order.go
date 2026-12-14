@@ -10,6 +10,7 @@ const OrderCancellationWindow = 15 * time.Minute
 var ErrOrderCancellationClosed = errors.New("order cancellation window closed")
 
 type OrderLineState struct {
+	BrandName                            string
 	ProductVariantID, ProductID, BrandID int64
 	ProductName, Color, Size             string
 	Quantity, UnitPriceKopecks           int64

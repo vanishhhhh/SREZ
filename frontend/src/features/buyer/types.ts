@@ -10,7 +10,7 @@ export interface CartProduct {
   preview_image_url: string;
   color: string;
   size: string;
-  unit_price_kopecks: number;
+  unit_price_kopecks: number | string;
 }
 export interface CartLine {
   id: number;
@@ -18,11 +18,14 @@ export interface CartLine {
   quantity: number;
   product: CartProduct | null;
   availability: 'available' | 'insufficient_stock' | 'unavailable';
-  subtotal_kopecks: number;
+  subtotal_kopecks: number | string;
 }
-export interface Cart {
+export interface Cart extends Totals {
+  quote_token?: string;
+  block?: string;
+  promocodes?: Selection[];
   items: CartLine[];
-  total_kopecks: number;
+  total_kopecks: number | string;
 }
 export interface OrderLine {
   product_variant_id: number;
@@ -32,13 +35,13 @@ export interface OrderLine {
   color: string;
   size: string;
   quantity: number;
-  unit_price_kopecks: number;
-  subtotal_kopecks: number;
+  unit_price_kopecks: number | string;
+  subtotal_kopecks: number | string;
 }
-export interface Order {
+export interface Order extends Totals {
   id: number;
   status: 'unpaid' | 'cancelled' | 'expired' | 'paid';
-  total_kopecks: number;
+  total_kopecks: number | string;
   created_at: string;
   cancel_before: string;
   cancelled_at: string | null;
@@ -54,4 +57,15 @@ export interface OrderPayment {
   refunded_kopecks: number;
   refund_pending: boolean;
   refund_failed: boolean;
+}
+import type { Pricing } from '../../lib/pricing';
+export type Selection = Pricing & {
+  id: number;
+  brand_id: number;
+  brand_name?: string;
+  reason: string;
+  code: string;
+};
+interface Totals extends Partial<Pricing> {
+  brands?: Record<string, Pricing>;
 }

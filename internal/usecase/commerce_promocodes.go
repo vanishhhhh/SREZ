@@ -26,6 +26,7 @@ var (
 )
 
 type CartPromotion struct {
+	BrandName             string
 	ID, BrandID, Revision int64
 	Code                  string
 	Terms                 entities.PromoTerms
@@ -56,14 +57,15 @@ type commerceRepository interface {
 	OrderPromotionCodes(context.Context, int64, int64) (map[int64]map[int64]string, error)
 }
 type QuotePromotion struct {
-	ID       int64               `json:"id"`
-	BrandID  int64               `json:"brand_id"`
-	Revision int64               `json:"revision"`
-	Code     string              `json:"code"`
-	Reason   string              `json:"reason,omitempty"`
-	Terms    entities.PromoTerms `json:"-"`
-	Eligible int64               `json:"-"`
-	Discount int64               `json:"-"`
+	BrandName string              `json:"-"`
+	ID        int64               `json:"id"`
+	BrandID   int64               `json:"brand_id"`
+	Revision  int64               `json:"revision"`
+	Code      string              `json:"code"`
+	Reason    string              `json:"reason,omitempty"`
+	Terms     entities.PromoTerms `json:"-"`
+	Eligible  int64               `json:"-"`
+	Discount  int64               `json:"-"`
 }
 type Quote struct {
 	Cart       *Cart
@@ -207,7 +209,7 @@ func (o *Orders) calculateQuote(ctx context.Context, tx PromoQuoteTx, uid int64,
 		return 0
 	})
 	for _, p := range selections {
-		item := QuotePromotion{ID: p.ID, BrandID: p.BrandID, Revision: p.Revision, Code: p.Code, Terms: p.Terms}
+		item := QuotePromotion{BrandName: p.BrandName, ID: p.ID, BrandID: p.BrandID, Revision: p.Revision, Code: p.Code, Terms: p.Terms}
 		switch {
 		case !p.Active:
 			item.Reason = "inactive"

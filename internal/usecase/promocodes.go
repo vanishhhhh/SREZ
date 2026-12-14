@@ -162,6 +162,9 @@ func (m *Management) CreatePromocode(ctx context.Context, actor, brand int64, ke
 			result = promoView(p, status, now)
 			return err
 		}
+		if err := guardPromoOperation(ctx, tx, actor, key); err != nil {
+			return err
+		}
 		if status == entities.BrandSuspended {
 			return ErrForbidden
 		}

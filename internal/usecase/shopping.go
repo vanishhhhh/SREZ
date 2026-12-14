@@ -18,6 +18,7 @@ type Favorite struct {
 }
 
 type CartProduct struct {
+	BrandName                          string
 	ProductID, BrandID, VariantID      int64
 	Name, Color, Size, PreviewImageURL string
 	UnitPriceKopecks, Stock            int64

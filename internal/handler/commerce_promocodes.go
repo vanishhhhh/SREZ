@@ -20,6 +20,9 @@ func (h *Handler) commerceRoutes(x *authHTTP) {
 	r.PUT("/cart/promocodes", h.choosePromotion)
 	r.DELETE("/cart/promocodes/:id", h.removePromotion)
 	r.POST("/orders", h.checkout)
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		r.Handle(method, "/checkout-operation", h.checkoutOperation)
+	}
 	r.GET("/orders", h.ordersList)
 	r.GET("/orders/:id", h.order)
 	r.POST("/orders/:id/cancel", h.cancelOrder)
@@ -34,7 +37,7 @@ func pricing(gross, discount int64) gin.H {
 
 type brandPricing struct {
 	gross, discount int64
-	code            string
+	code, name      string
 }
 
 func quoteResponse(q *usecase.Quote) gin.H {
@@ -46,6 +49,7 @@ func quoteResponse(q *usecase.Quote) gin.H {
 		if p := line.Product; p != nil {
 			discount = q.Discounts[p.VariantID]
 			b := brands[p.BrandID]
+			b.name = p.BrandName
 			b.gross += line.SubtotalKopecks
 			b.discount += discount
 			brands[p.BrandID] = b
@@ -59,6 +63,7 @@ func quoteResponse(q *usecase.Quote) gin.H {
 	promos := make([]gin.H, 0, len(q.Promotions))
 	for _, p := range q.Promotions {
 		dto := pricing(p.Eligible, p.Discount)
+		dto["brand_name"] = p.BrandName
 		dto["id"], dto["brand_id"], dto["code"], dto["reason"] = p.ID, p.BrandID, p.Code, p.Reason
 		promos = append(promos, dto)
 	}
@@ -71,6 +76,9 @@ func brandPricingDTO(brands map[int64]brandPricing) map[int64]gin.H {
 	result := make(map[int64]gin.H, len(brands))
 	for id, b := range brands {
 		dto := pricing(b.gross, b.discount)
+		if b.name != "" {
+			dto["name"] = b.name
+		}
 		if b.code != "" {
 			dto["code"] = b.code
 		}
@@ -140,6 +148,7 @@ func buyerOrderV2(order entities.Order, codes map[int64]string) gin.H {
 		b.gross += gross
 		b.discount += line.DiscountKopecks
 		b.code = codes[line.BrandID]
+		b.name = line.BrandName
 		brands[line.BrandID] = b
 		dto := pricing(gross, line.DiscountKopecks)
 		dto["product_variant_id"], dto["product_id"], dto["brand_id"] = line.ProductVariantID, line.ProductID, line.BrandID

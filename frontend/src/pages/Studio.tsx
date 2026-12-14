@@ -1,3 +1,4 @@
+import { Promocodes } from '../features/promocodes/Promocodes';
 import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
 import { InventoryDetail, InventoryList } from '../features/inventory/Inventory';
 import { BrandOrderDetail, BrandOrdersList } from '../features/brand-orders/Orders';
@@ -542,6 +543,7 @@ function Members({ brandID }: { brandID: number }) {
 
 const workspaceSections = [
   { id: 'overview', label: 'Обзор', permission: '' },
+  { id: 'promocodes', label: 'Промокоды', permission: 'promocodes.manage' },
   { id: 'orders', label: 'Заказы', permission: 'orders.read' },
   { id: 'inventory', label: 'Склад', permission: 'inventory.read' },
   { id: 'products', label: 'Товары', permission: 'products.manage' },
@@ -567,7 +569,7 @@ export function BrandStudioPage() {
   const listProducts =
     canListProducts &&
     feed.data?.brand.status !== 'suspended' &&
-    (requestedTab === null || requestedTab === 'products');
+    (requestedTab === null || requestedTab === 'products' || requestedTab === 'promocodes');
   const products = useLoad(
     (signal) => (listProducts ? api.manageProducts(brandId, signal) : Promise.resolve([])),
     [brandId, listProducts],
@@ -659,6 +661,18 @@ export function BrandStudioPage() {
         </nav>
       </div>
       {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
+      {allowed && tab === 'promocodes' && (
+        <Promocodes
+          key={brand.id}
+          brand={brand.id}
+          status={brand.status}
+          products={products.data ?? []}
+          catalogError={products.error}
+          stats={
+            permissions.includes('finance.read') && permissions.includes('promocodes.stats.read')
+          }
+        />
+      )}
       {allowed && tab === 'overview' && <WorkspaceDashboard key={brand.id} brand={brand.id} />}
       {allowed &&
         (tab === 'orders' || tab === 'delivery') &&

@@ -43,6 +43,8 @@ type DashboardFinance struct {
 type DashboardSales struct {
 	Orders                  int64          `json:"orders"`
 	Paid                    int64          `json:"paid"`
+	DiscountKopecks         string         `db:"discount_kopecks" json:"discount_kopecks"`
+	NetKopecks              string         `db:"net_kopecks" json:"net_kopecks"`
 	GrossKopecks            string         `json:"gross_kopecks"`
 	UnallocatedRefundOrders int64          `json:"unallocated_refund_orders"`
 	Trend                   []DashboardDay `json:"trend"`
@@ -51,6 +53,8 @@ type DashboardDay struct {
 	Day                     string `db:"day" json:"day"`
 	Orders                  int64  `db:"orders" json:"orders"`
 	Paid                    int64  `db:"paid" json:"paid"`
+	DiscountKopecks         string `db:"discount_kopecks" json:"discount_kopecks"`
+	NetKopecks              string `db:"net_kopecks" json:"net_kopecks"`
 	GrossKopecks            string `db:"gross_kopecks" json:"gross_kopecks"`
 	UnallocatedRefundOrders int64  `db:"unallocated_refund_orders" json:"-"`
 }
@@ -125,4 +129,43 @@ func (m *Management) Dashboard(ctx context.Context, actor, brand int64, period D
 		return err
 	})
 	return view, err
+}
+
+type PromoStats struct {
+	Confirmed int64  `json:"confirmed" db:"confirmed"`
+	Buyers    int64  `json:"buyers" db:"buyers"`
+	Discount  string `json:"discount_kopecks" db:"discount"`
+	Held      int64  `json:"held" db:"held"`
+	Remaining *int64 `json:"remaining" db:"remaining"`
+}
+
+func (m *Management) PromoStats(ctx context.Context, actor, brand, id int64, period DashboardRange) (result PromoStats, err error) {
+	store, ok := m.repo.(interface {
+		WithinDashboard(context.Context, int64, func(DashboardTx) error) error
+	})
+	if !ok {
+		return result, ErrForbidden
+	}
+	err = store.WithinDashboard(ctx, brand, func(tx DashboardTx) error {
+		member, e := tx.Membership(ctx, actor)
+		if e != nil {
+			return e
+		}
+		if member == nil || member.Status() != entities.MembershipActive || member.Role() != entities.BrandOwner {
+			return ErrResourceHidden
+		}
+		perms := BrandPermissions(member.Role(), member.Grants())
+		if !slices.Contains(perms, financeRead) || !slices.Contains(perms, promocodesStatsRead) {
+			return ErrForbidden
+		}
+		reader, ok := tx.(interface {
+			PromoStats(context.Context, int64, DashboardRange) (PromoStats, error)
+		})
+		if !ok {
+			return ErrConflict
+		}
+		result, e = reader.PromoStats(ctx, id, period)
+		return e
+	})
+	return
 }

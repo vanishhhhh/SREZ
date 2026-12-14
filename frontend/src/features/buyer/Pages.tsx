@@ -22,7 +22,8 @@ import { buyerAPI } from './api';
 import { PaymentPanel } from './PaymentPanel';
 import { OrderReviewLink } from './OrderReviewLink';
 import type { CartLine, Order } from './types';
-import { money } from '../../lib/format';
+import { rub as money } from '../../lib/pricing';
+import { Codes, Amounts } from './Codes';
 import { useLoad } from '../../lib/hooks';
 import { ApiError } from '../../lib/http';
 
@@ -136,13 +137,45 @@ export function CartPage() {
           <Link className="text-link" to="/orders">
             Проверьте историю заказов
           </Link>{' '}
-          перед повторным оформлением.
+          или проверьте результат операции.
+          <Button
+            loading={state.busy}
+            onClick={() => {
+              if (
+                !state.operation?.result_id &&
+                !window.confirm(
+                  'Проверить и закрыть предыдущую попытку? Если заказ уже создан, он откроется. Если заказ не создан, потребуется заново подтвердить оформление.',
+                )
+              )
+                return;
+              void action.run(async () => {
+                const id = await buyerStore.resolveCheckout();
+                if (id) navigate('/orders/' + id);
+              });
+            }}
+          >
+            {state.operation?.result_id ? 'Открыть созданный заказ' : 'Проверить и закрыть попытку'}
+          </Button>
+          {buyerStore.canRetry() && (
+            <Button
+              loading={state.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  const result = await buyerStore.retry();
+                  navigate('/orders/' + result.id);
+                })
+              }
+            >
+              Повторить запрос
+            </Button>
+          )}
+          <span role="alert">{action.error}</span>
         </Notice>
       )}
       {state.cartError && <LoadError message={state.cartError} retry={buyerStore.refreshCart} />}
       {cart === null ? (
         !state.cartError && <Loading text="Обновляем корзину…" />
-      ) : !cart.items.length ? (
+      ) : !cart.items.length && !cart.promocodes?.length ? (
         <Empty
           title="Пока ни одной вещи"
           action={
@@ -205,7 +238,10 @@ export function CartPage() {
           </section>
           <aside className="cart-summary">
             <p className="eyebrow">ВАШ ВЫБОР</p>
-            <div className="cart-total">
+            <Codes cart={cart} busy={state.busy || state.checkoutUncertain} />
+            <Amounts value={cart} />
+            <p>Доставка · в сумму заказа не включена</p>
+            <div className="cart-total" aria-live="polite">
               <span>Итого</span>
               <strong>{money(cart.total_kopecks)}</strong>
             </div>
@@ -240,7 +276,7 @@ export function CartPage() {
                   type="submit"
                   className="full-width"
                   loading={state.busy}
-                  disabled={!!invalid || !!state.cartError || state.cartLoading}
+                  disabled={!!cart.block || !!invalid || !!state.cartError || state.cartLoading}
                 >
                   Зарезервировать на 15 минут
                 </Button>
@@ -336,12 +372,7 @@ export function OrdersPage() {
       {buyer.checkoutUncertain && (
         <Notice>
           Результат последнего оформления был неизвестен. Проверьте новые заказы перед повторным
-          резервированием.{' '}
-          {orders.data && (
-            <Button variant="outline" onClick={buyerStore.acknowledgeCheckout}>
-              Историю проверил — обновить корзину
-            </Button>
-          )}
+          резервированием. <Link to="/cart">Повторить исходный запрос</Link>
         </Notice>
       )}
       {orders.loading && !orders.data ? (
@@ -365,6 +396,7 @@ export function OrdersPage() {
                 <p>{order.items.map((i) => i.product_name).join(' · ')}</p>
               </div>
               <div>
+                <Amounts value={order} />
                 <strong>{money(order.total_kopecks)}</strong>
                 <Reservation order={order} now={now} />
                 <Link className="text-link" to={'/orders/' + order.id}>
@@ -460,7 +492,8 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
           <span className={'order-status order-status--' + value.status}>
             {orderStatus(value.status)}
           </span>
-          <div className="cart-total">
+          <Amounts value={value} />
+          <div className="cart-total" aria-live="polite">
             <span>Итого</span>
             <strong>{money(value.total_kopecks)}</strong>
           </div>

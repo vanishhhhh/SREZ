@@ -36,7 +36,7 @@ func (t *cartTx) PromoClock(ctx context.Context) (now time.Time, err error) {
 	return now.UTC(), err
 }
 func (t *cartTx) CartPromotions(ctx context.Context, code string, brands []int64) ([]usecase.CartPromotion, error) {
-	query := `SELECT ` + promoProjection + `, b.status='active' AS brand_active
+	query := `SELECT ` + promoProjection + `, b.status='active' AS brand_active, b.name AS brand_name
  FROM promocodes p JOIN brands b ON b.id=p.brand_id`
 	args := []any{t.userID}
 	if code == "" {
@@ -47,7 +47,8 @@ func (t *cartTx) CartPromotions(ctx context.Context, code string, brands []int64
 	}
 	var rows []struct {
 		promoRow
-		Active bool `db:"brand_active"`
+		Active    bool   `db:"brand_active"`
+		BrandName string `db:"brand_name"`
 	}
 	if err := t.tx.SelectContext(ctx, &rows, query, args...); err != nil {
 		return nil, err
@@ -55,7 +56,7 @@ func (t *cartTx) CartPromotions(ctx context.Context, code string, brands []int64
 	out := make([]usecase.CartPromotion, 0, len(rows))
 	for _, r := range rows {
 		p := r.campaign()
-		out = append(out, usecase.CartPromotion{ID: p.ID, BrandID: p.BrandID, Revision: p.Revision, Code: p.Code, Terms: p.Terms, Active: r.Active && p.Enabled})
+		out = append(out, usecase.CartPromotion{BrandName: r.BrandName, ID: p.ID, BrandID: p.BrandID, Revision: p.Revision, Code: p.Code, Terms: p.Terms, Active: r.Active && p.Enabled})
 	}
 	return out, nil
 }

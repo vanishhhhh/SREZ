@@ -32,7 +32,11 @@ func (h *Handler) promocodeRoutes(x *authHTTP) {
 		}, x.bearer, h.managementReady, fn)
 	}
 	add(http.MethodPost, "", h.createPromocode)
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		add(method, "/creation-operation", h.campaignOperation)
+	}
 	add(http.MethodGet, "", h.listPromocodes)
+	add(http.MethodGet, "/:promo_id/stats", h.promoStats)
 	add(http.MethodGet, "/:promo_id", h.getPromocode)
 	add(http.MethodPatch, "/:promo_id", h.editPromocode)
 	add(http.MethodPut, "/:promo_id/activation", h.setPromocodeActivation)
@@ -371,4 +375,22 @@ func (h *Handler) setPromocodeActivation(c *gin.Context) {
 	}
 	view, err := h.management.SetPromocodeActivation(c.Request.Context(), actor(c), brand, id, match, *input.Enabled)
 	writePromo(c, http.StatusOK, view, err)
+}
+
+func (h *Handler) promoStats(c *gin.Context) {
+	brand, id, ok := promoResource(c)
+	if !ok {
+		return
+	}
+	period, err := usecase.ParseDashboardRange(c.Query("from"), c.Query("until"), time.Now())
+	if err != nil {
+		promoHTTPError(c, err)
+		return
+	}
+	stats, err := h.management.PromoStats(c.Request.Context(), actor(c), brand, id, period)
+	if err != nil {
+		promoHTTPError(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"demo": stats, "commercial": nil, "from": period.From, "until": period.Until})
 }

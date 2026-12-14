@@ -98,6 +98,9 @@ func (o *Orders) checkout(ctx context.Context, uid int64, delivery *entities.Del
 				return err
 			}
 		}
+		if err := guardPromoOperation(ctx, tx, uid, key); err != nil {
+			return err
+		}
 		if err := tx.LockCatalog(ctx); err != nil {
 			return err
 		}
@@ -158,7 +161,7 @@ func (o *Orders) checkout(ctx context.Context, uid int64, delivery *entities.Del
 			if q != nil {
 				discount = q.Discounts[p.VariantID]
 			}
-			snapshots = append(snapshots, entities.OrderLineState{DiscountKopecks: discount, ProductVariantID: p.VariantID, ProductID: p.ProductID, BrandID: p.BrandID, ProductName: p.Name, Color: p.Color, Size: p.Size, Quantity: line.Quantity, UnitPriceKopecks: p.UnitPriceKopecks})
+			snapshots = append(snapshots, entities.OrderLineState{DiscountKopecks: discount, ProductVariantID: p.VariantID, ProductID: p.ProductID, BrandID: p.BrandID, BrandName: p.BrandName, ProductName: p.Name, Color: p.Color, Size: p.Size, Quantity: line.Quantity, UnitPriceKopecks: p.UnitPriceKopecks})
 		}
 		order, err := entities.NewOrder(uid, snapshots, now)
 		if err != nil {

@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Empty, Field, Loading, LoadError, Media, Notice } from '../../components/ui';
 import { session } from '../../lib/client';
-import { money } from '../../lib/format';
+import { rub as money, type Pricing } from '../../lib/pricing';
 import { useLoad } from '../../lib/hooks';
 import { OrderFulfillment } from './Fulfillment';
 import './orders.css';
@@ -21,13 +21,13 @@ const payment = {
   refunded: 'Полный возврат',
   manual_review: 'Требует сверки',
 } as const;
-type Order = {
+type Order = Pricing & {
   id: number;
   created_at: string;
   lifecycle: keyof typeof lifecycle;
   payment_state: keyof typeof payment;
   sandbox: boolean;
-  total_kopecks: number;
+  promo_code?: string;
   cancelled_at?: string;
   expired_at?: string;
   paid_recorded_at?: string;
@@ -38,8 +38,8 @@ type Item = {
   color: string;
   size: string;
   quantity: number;
-  unit_price_kopecks: number;
-  subtotal_kopecks: number;
+  unit_price_kopecks: string;
+  net_kopecks: string;
   image_url?: string;
 };
 type List = { orders: Order[]; next_cursor: string };
@@ -51,11 +51,15 @@ const date = (value: string) =>
     timeStyle: 'short',
     timeZone: 'UTC',
   }) + ' UTC';
-const path = (brand: number) => '/workspace/brands/' + brand + '/orders';
+const path = (brand: number) => '/v2/workspace/brands/' + brand + '/orders';
 
 function OrderStates({ order }: { order: Order }) {
   return (
     <div className="brand-order-states">
+      <span>
+        До скидки {money(order.gross_kopecks)} · Скидка {money(order.discount_kopecks)}{' '}
+        {order.promo_code}
+      </span>
       <span>{lifecycle[order.lifecycle]}</span>
       <span>Оплата общего заказа: {payment[order.payment_state]}</span>
       {order.sandbox && <span>Тестовый заказ</span>}
@@ -170,7 +174,7 @@ export function BrandOrdersList({
                   <time dateTime={order.created_at}>{date(order.created_at)}</time>
                 </div>
                 <OrderStates order={order} />
-                <strong>{money(order.total_kopecks)}</strong>
+                <strong>{money(order.net_kopecks)}</strong>
               </Link>
             </li>
           ))}
@@ -235,7 +239,7 @@ export function BrandOrderDetail({ brand, id }: { brand: number; id: string }) {
         <>
           <h2>Заказ №{data.order.id}</h2>
           <p>
-            Сумма бренда: <strong>{money(data.order.total_kopecks)}</strong>
+            Сумма бренда: <strong>{money(data.order.net_kopecks)}</strong>
           </p>
           <OrderStates order={data.order} />
           {data.order.sandbox && <Notice>Тестовая оплата не разрешает реальную отгрузку.</Notice>}
@@ -251,7 +255,7 @@ export function BrandOrderDetail({ brand, id }: { brand: number; id: string }) {
                   </p>
                 </div>
                 <div>
-                  {money(item.subtotal_kopecks)}
+                  {money(item.net_kopecks)}
                   <p>{money(item.unit_price_kopecks)} за шт.</p>
                 </div>
               </li>

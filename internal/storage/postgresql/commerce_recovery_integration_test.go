@@ -170,12 +170,18 @@ func TestPostgresPromocodeCommerceTerminalRecovery(t *testing.T) {
 func TestPostgresPromocodeCommerceUpgradeFrom040(t *testing.T) {
 	db := testDB(t)
 	applyMigrationPrefix(t, db, "041_promocode_terminal_recovery.sql")
+	// The fixture is written by the current application, which also needs 042.
+	// Install its additive schema for fixture generation, then remove it so the
+	// upgrader starts from the original 040 journal and schema.
+	exec(t, db, `CREATE TABLE promocode_operation_slots(actor_id bigint, brand_scope bigint, request_key text);
+ ALTER TABLE brand_orders ADD COLUMN snapshot_brand_name text`)
 	f := seedPVMFixture(t, db, true)
 	orders, cart := commerceFixture(t, f)
 	promo := commerceCampaign(t, f, "UPGRADE-RECOVERY", 500, nil, false)
 	q := pickCommerce(t, orders, cart, f.owner, f.variant, promo.Campaign.Code)
 	order, err := orders.CheckoutWithQuote(t.Context(), f.owner, nil, q.Token, "upgrade-terminal-recovery")
 	pvmCheck(t, err)
+	exec(t, db, `DROP TABLE promocode_operation_slots; ALTER TABLE brand_orders DROP COLUMN snapshot_brand_name`)
 	migrate(t, db)
 	assertCurrentMigrationJournal(t, db)
 	redemptionState(t, f, order.ID(), "held")

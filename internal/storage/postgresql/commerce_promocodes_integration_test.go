@@ -114,6 +114,29 @@ func TestPostgresPromocodeCommerceSettlement(t *testing.T) {
 	pvmCheck(t, err)
 	pvmCheck(t, payment.Apply(ctx, a, payments.ProviderPayment{ID: "promo-captured", Status: "succeeded", Amount: a.Amount, CapturedAt: a.Created}))
 	redemptionState(t, f, order.ID(), "consumed")
+	checkAnalytics := func() {
+		period, e := usecase.ParseDashboardRange("", "", time.Now())
+		pvmCheck(t, e)
+		stats, e := f.m.PromoStats(ctx, f.owner, f.brand, promo.Campaign.ID, period)
+		pvmCheck(t, e)
+		if stats.Held != 0 || stats.Confirmed != 1 || stats.Buyers != 1 || stats.Discount != "9900" || stats.Remaining != nil {
+			t.Fatal(stats)
+		}
+		view, e := f.m.Dashboard(ctx, f.owner, f.brand, period)
+		pvmCheck(t, e)
+		if view.Finance.Commercial != nil || view.Finance.Demo.NetKopecks != "100" || view.Finance.Demo.DiscountKopecks != "9900" {
+			t.Fatal(view.Finance)
+		}
+
+		previous, e := usecase.ParseDashboardRange("2000-01-01", "2000-01-02", time.Now())
+		pvmCheck(t, e)
+		outside, e := f.m.PromoStats(ctx, f.owner, f.brand, promo.Campaign.ID, previous)
+		pvmCheck(t, e)
+		if outside.Confirmed != 0 || outside.Discount != "0" || outside.Buyers != 0 {
+			t.Fatal(outside)
+		}
+	}
+	checkAnalytics()
 	for _, statement := range []string{
 		"UPDATE orders SET total_kopecks=101 WHERE id=$1",
 		"UPDATE order_items SET discount_kopecks=9901 WHERE order_id=$1",
@@ -141,6 +164,7 @@ func TestPostgresPromocodeCommerceSettlement(t *testing.T) {
 	}
 	pvmCheck(t, payment.ApplyRefund(ctx, refund, payments.ProviderRefund{ID: "promo-refund-60", PaymentID: "promo-captured", Amount: 60, Status: "succeeded"}))
 	redemptionState(t, f, order.ID(), "consumed")
+	checkAnalytics()
 }
 
 func TestPostgresPromocodeCommerceQuotaRollbackAndLate(t *testing.T) {
