@@ -501,6 +501,11 @@ select:disabled {
 .product-tile__angle.is-active {
   opacity: 1;
 }
+@media (pointer: coarse) {
+  .product-tile__angle {
+    transition: none;
+  }
+}
 @media (hover: none) {
   .product-tile__visual--gallery .product-tile__angle,
   .product-tile:hover .product-tile__visual--gallery .media img {

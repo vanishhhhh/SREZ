@@ -402,7 +402,7 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
   const visual = useRef<HTMLDivElement>(null);
   const [warm, setWarm] = useState(false);
   const [ready, setReady] = useState<string[]>([]);
-  const [shown, setShown] = useState<string | null>(null);
+  const [lastReady, setLastReady] = useState<string | null>(null);
   const failed = useCallback((src: string) => {
     setAngles((items) => items?.filter((item) => item !== src) ?? null);
   }, []);
@@ -417,14 +417,10 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
     const observer = new IntersectionObserver(
       ([entry]) => {
         clearTimeout(timer);
-        if (entry.intersectionRatio >= 0.35) {
-          timer = setTimeout(() => {
-            setWarm(true);
-            observer.disconnect();
-          }, 250);
-        }
+        if (entry.isIntersecting) timer = setTimeout(() => setWarm(true), 60);
+        else setWarm(false);
       },
-      { threshold: 0.35 },
+      { rootMargin: '200px 0px' },
     );
     observer.observe(visual.current);
     return () => {
@@ -465,9 +461,10 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
       ? (((swipes ?? 0) % count) + count) % count
       : Math.min(count - 1, Math.floor(position * count));
   const target = angles?.[index - 1] ?? null;
+  const shown = target && !ready.includes(target) ? lastReady : target;
   useEffect(() => {
-    if (!target || ready.includes(target)) setShown(target);
-  }, [target, ready]);
+    setLastReady(shown);
+  }, [shown]);
   const displayed = shown && angles ? angles.indexOf(shown) + 1 : 0;
   const pending = (touching && !angles) || (target && target !== shown);
   function point(event: React.PointerEvent<HTMLDivElement>) {
@@ -512,8 +509,8 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
     >
       <Media src={cover} alt={product.name} />
       {angles?.map(
-        (src, i) =>
-          (src === target || ready.includes(src) || (warm && i === 0)) && (
+        (src) =>
+          (warm || src === target || ready.includes(src)) && (
             <CardAngle
               key={src}
               src={src}
