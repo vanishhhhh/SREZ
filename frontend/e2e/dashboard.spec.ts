@@ -1,9 +1,22 @@
 import { expect, test } from '@playwright/test';
+import {
+  expectWorkspaceTab,
+  expectWorkspaceProduct,
+  workspaceNavigation,
+} from './workspace-fixture';
 
 test('overview updates the period and renders only returned permission sections', async ({
   page,
 }) => {
   const brand = { id: 12, name: 'QA Atelier', slug: 'qa-atelier', status: 'active' };
+  const product = {
+    id: 37,
+    brand_id: brand.id,
+    name: 'QA Hoodie',
+    category: 'hoodie',
+    status: 'published',
+    price_kopecks: 12345,
+  };
   const path = '**/api/workspace/brands/12/dashboard';
   let staff = false;
   await page.route('**/api/**', (route) => route.fulfill({ json: [] }));
@@ -25,6 +38,9 @@ test('overview updates the period and renders only returned permission sections'
     }),
   );
   await page.route('**/api/brands/12/manage', (route) => route.fulfill({ json: brand }));
+  await page.route('**/api/brands/12/products/manage', (route) =>
+    route.fulfill({ json: [product] }),
+  );
   await page.route('**/api/me/brands', (route) =>
     route.fulfill({
       json: [
@@ -32,7 +48,13 @@ test('overview updates the period and renders only returned permission sections'
           brand,
           role: staff ? 'editor' : 'owner',
           grants: staff ? ['support'] : [],
-          permissions: ['orders.read', 'orders.fulfill', 'inventory.read', 'delivery.manage'],
+          permissions: [
+            'orders.read',
+            'orders.fulfill',
+            'inventory.read',
+            'delivery.manage',
+            ...(staff ? [] : ['products.manage']),
+          ],
         },
       ],
     }),
@@ -76,7 +98,15 @@ test('overview updates the period and renders only returned permission sections'
     });
   });
 
-  await page.goto('/studio/brands/12?tab=overview');
+  await test.step('brand home opens overview, not the product list', async () => {
+    await page.goto('/studio/brands/12');
+    await expectWorkspaceTab(page, brand, 'overview');
+    const nav = workspaceNavigation(page);
+    await nav.getByRole('link', { name: 'Товары', exact: true }).click();
+    await expectWorkspaceProduct(page, brand, product);
+    await nav.getByRole('link', { name: 'Обзор', exact: true }).click();
+    await expectWorkspaceTab(page, brand, 'overview');
+  });
   await expect(page.getByText(/Коммерческие продажи недоступны/)).toBeVisible();
   await expect(page.getByRole('table', { name: 'Заказы по дням' })).toBeVisible();
   await expect(page.getByText(/Суммы возвратов по брендам недоступны/)).toBeVisible();
