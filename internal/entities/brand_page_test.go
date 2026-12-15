@@ -32,3 +32,28 @@ func TestBrandPageValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBrandPageSelection(t *testing.T) {
+	page := DefaultBrandPage(BrandAppearance{})
+	page.SchemaVersion = BrandPageEditorialVersion
+	block := BrandPageBlock{ID: "selection", Type: "collection", Layout: "grid", Content: BrandPageContent{Source: "brand_selection", Title: "Выбор марки"}}
+	page.Blocks = append(page.Blocks, block)
+	for _, tc := range []struct {
+		ids   []int64
+		valid bool
+	}{
+		{nil, true}, {[]int64{8, 3, 6}, true}, {[]int64{1, 1}, false}, {[]int64{0}, false}, {[]int64{-1}, false}, {[]int64{MaxBrandPageRevision + 1}, false}, {[]int64{1, 2, 3, 4}, false},
+	} {
+		page.Blocks[4].Content.ProductIDs = tc.ids
+
+		if (page.Validate() == nil) != tc.valid {
+			t.Errorf("wrong validity for %v", tc.ids)
+		}
+	}
+	page.Blocks[4] = block
+	block.ID = "more"
+	page.Blocks = append(page.Blocks, block)
+	if page.Validate() == nil {
+		t.Fatal("duplicate selection accepted")
+	}
+}

@@ -227,3 +227,26 @@ func TestPostgresFullTextSearch(t *testing.T) {
 		t.Fatalf("hidden product exposed: %#v, %v", page, err)
 	}
 }
+func TestPostgresCatalogSelectionAvailability(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	seed(t, db)
+	ctx := context.Background()
+	repo := postgresql.NewProducts(db)
+	all, err := repo.BrowsePublic(ctx, usecase.ProductQuery{})
+	if err != nil || len(all.Items) != 2 {
+		t.Fatalf("catalog fixture: %v", err)
+	}
+	item, foreign := all.Items[0].Product, all.Items[1].Product
+	q := usecase.ProductQuery{BrandID: item.BrandID(), ProductIDs: []int64{foreign.ID(), item.ID(), 999999}}
+	exec(t, db, `UPDATE product_variants SET stock=0`)
+	page, err := repo.BrowsePublic(ctx, q)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Product.ID() != item.ID() {
+		t.Fatalf("sold-out selection: %#v %v", page, err)
+	}
+	exec(t, db, `UPDATE products SET status='hidden' WHERE id=$1`, item.ID())
+	page, err = repo.BrowsePublic(ctx, q)
+	if err != nil || page.Total != 0 || len(page.Items) != 0 {
+		t.Fatalf("non-public selection: %#v %v", page, err)
+	}
+}

@@ -87,6 +87,18 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			if err := change(&page); err != nil {
 				return err
 			}
+			// Check both draft writes and publication under the existing brand lock.
+			for _, block := range page.Draft.Blocks {
+				for _, productID := range block.Content.ProductIDs {
+					product, err := tx.Product(ctx, productID)
+					if err != nil {
+						return err
+					}
+					if brand.Status() != entities.BrandActive || product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished {
+						return entities.ErrInvalidValue
+					}
+				}
+			}
 			if err := tx.SaveBrandPage(ctx, page); err != nil {
 				return err
 			}

@@ -1,4 +1,5 @@
 import {
+  addStudioBlock,
   startStudioUpload,
   finishStudioUpload,
   stylePanel,
@@ -302,7 +303,7 @@ test('session expiry keeps local Studio changes in the tab without overwriting a
   const api = await playwright.request.newContext({ baseURL });
   try {
     const owner = await account(api, 'expire');
-    const { brand, headers } = await seedCatalog(api, owner, 1);
+    const { brand, headers, products } = await seedCatalog(api, owner, 1);
     const endpoint = `/api/brands/${brand.id}/page`;
     const editorPath = `/studio/brands/${brand.id}?tab=page`;
     const manage = async () => await (await api.get(endpoint + '/manage', { headers })).json();
@@ -341,6 +342,9 @@ test('session expiry keeps local Studio changes in the tab without overwriting a
     }
 
     const initial = await manage();
+    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await addStudioBlock(page, 'collection');
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption(String(products[0].id));
     await expireDuringSave('#eceae4');
     expect(await manage()).toEqual(initial);
     await reauthenticate();
@@ -348,6 +352,12 @@ test('session expiry keeps local Studio changes in the tab without overwriting a
     await page.getByRole('button', submit).click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     const firstSave = await manage();
+    expect(firstSave.draft.blocks).toContainEqual(
+      expect.objectContaining({
+        type: 'collection',
+        content: { source: 'brand_selection', product_ids: [products[0].id] },
+      }),
+    );
     expect(firstSave.draft.appearance.background_color).toBe('#eceae4');
 
     await expireDuringSave('#e6d5bd');
