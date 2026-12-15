@@ -3,35 +3,153 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Field } from '../../components/ui';
 import css from './local-video.css?inline';
 
-const poster = '/media/assets/1/content';
+const demoPoster = '/media/assets/1/content';
 export const videoID = 'local:video';
 
+export type LocalCampaign = { title: string; clip?: File; poster?: File };
+type Change = (update: (current: LocalCampaign | undefined) => LocalCampaign | undefined) => void;
+
+function FileChoice({
+  kind,
+  value,
+  change,
+}: {
+  kind: 'clip' | 'poster';
+  value: LocalCampaign;
+  change: Change;
+}) {
+  const clip = kind === 'clip';
+  const file = value[kind];
+  const formats = clip
+    ? ['video/mp4', 'video/webm', 'video/quicktime']
+    : ['image/jpeg', 'image/png', 'image/webp'];
+  const [error, setError] = useState('');
+  const selection = useRef(0);
+  function update(next?: File) {
+    selection.current++;
+    setError('');
+    change((current) => current && { ...current, [kind]: next });
+  }
+  async function choose(input: HTMLInputElement) {
+    const next = input.files?.[0];
+    input.value = '';
+    if (!next) return;
+    const request = ++selection.current;
+    setError('');
+    if (!next.size || !formats.includes(next.type)) {
+      setError(
+        clip
+          ? 'Выберите непустое видео MP4, WebM или MOV.'
+          : 'Выберите изображение JPEG, PNG или WebP.',
+      );
+      return;
+    }
+    if (clip) {
+      if (!document.createElement('video').canPlayType(next.type)) {
+        setError('Браузер не поддерживает этот формат видео.');
+        return;
+      }
+    } else {
+      try {
+        const bitmap = await createImageBitmap(next);
+        bitmap.close();
+      } catch {
+        if (selection.current === request)
+          setError('Не удалось открыть изображение. Выберите другой постер.');
+        return;
+      }
+      if (!input.isConnected || selection.current !== request) return;
+    }
+    update(next);
+  }
+  return (
+    <div className="campaign-file">
+      <strong>{clip ? 'Видео' : 'Постер'}</strong>
+      <span aria-live="polite">{file?.name ?? (clip ? 'Демо-ролик' : 'Демо-постер')}</span>
+      <div>
+        <label className="button button--outline">
+          {file ? 'Заменить' : 'Выбрать'} {clip ? 'видео' : 'постер'}
+          <input
+            type="file"
+            aria-label={clip ? 'Файл видео' : 'Файл постера'}
+            accept={formats.join(',')}
+            onChange={(event) => void choose(event.currentTarget)}
+          />
+        </label>
+        {file && (
+          <Button variant="ghost" onClick={() => update()}>
+            {clip ? 'Убрать видео' : 'Убрать постер'}
+          </Button>
+        )}
+      </div>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
 export function VideoControls({
-  title,
+  value,
   change,
   remove,
 }: {
-  title: string;
-  change: (title: string) => void;
+  value: LocalCampaign;
+  change: Change;
   remove: () => void;
 }) {
   return (
     <div className="studio-inspector local-controls">
-      <p>Локальный прототип · Демо-ролик без звука. Только в предпросмотре.</p>
+      <style>{css}</style>
+      <p>
+        Локальный прототип · Файлы видны только в этом окне и не сохраняются. Уберите файл, чтобы
+        вернуть демо.
+      </p>
       <Field label="Название видео">
-        <input maxLength={70} value={title} onChange={(event) => change(event.target.value)} />
+        <input
+          maxLength={70}
+          value={value.title}
+          onChange={(event) => {
+            const title = event.target.value;
+            change((current) => current && { ...current, title });
+          }}
+        />
       </Field>
+      <FileChoice kind="clip" value={value} change={change} />
+      <FileChoice kind="poster" value={value} change={change} />
       <Button variant="outline" onClick={remove}>
-        Удалить видео
+        Удалить блок видео
       </Button>
     </div>
   );
 }
 
-export function VideoPreview({ title, selected }: { title: string; selected: boolean }) {
+export function VideoPreview({ value, selected }: { value: LocalCampaign; selected: boolean }) {
+  const { title, clip } = value;
+  const [poster, setPoster] = useState(demoPoster);
+  useLayoutEffect(() => {
+    const url = value.poster && URL.createObjectURL(value.poster);
+    setPoster(url || demoPoster);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [value.poster]);
   const player = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<'poster' | 'playing' | 'error'>('poster');
   const retry = useRef<HTMLButtonElement>(null);
+  const source = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const video = player.current;
+    if (video?.hasAttribute('src')) {
+      video.pause();
+      video.controls = false;
+      video.removeAttribute('src');
+      video.load();
+    }
+    setStatus('poster');
+    return () => {
+      if (source.current) URL.revokeObjectURL(source.current);
+      source.current = undefined;
+    };
+  }, [clip]);
   function failed(video: HTMLVideoElement) {
     if (player.current !== video || !video.hasAttribute('src')) return;
     const focused = video.ownerDocument.activeElement === video;
@@ -45,10 +163,14 @@ export function VideoPreview({ title, selected }: { title: string; selected: boo
     const video = player.current;
     if (!video) return;
     setStatus('playing');
-    video.src = '/local-tests/campaign.webm';
+    if (clip) source.current ??= URL.createObjectURL(clip);
+    video.src = source.current ?? '/local-tests/campaign.webm';
     video.controls = true;
     video.focus({ preventScroll: true });
-    video.play().catch(() => failed(video));
+    const requested = video.src;
+    video.play().catch(() => {
+      if (video.src === requested) failed(video);
+    });
   }
   const stage = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -158,7 +280,11 @@ export function VideoPreview({ title, selected }: { title: string; selected: boo
             }}
           >
             {status === 'error' && (
-              <p role="alert">Не удалось загрузить видео. Попробуйте ещё раз.</p>
+              <p role="alert">
+                {clip
+                  ? 'Не удалось воспроизвести файл. Проверьте формат или замените видео.'
+                  : 'Не удалось загрузить видео. Попробуйте ещё раз.'}
+              </p>
             )}
             <button ref={retry} type="button" onClick={play}>
               Смотреть видео

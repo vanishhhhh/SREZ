@@ -1,4 +1,4 @@
-import { VideoPreview, VideoControls, videoID } from './LocalVideo';
+import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
@@ -214,8 +214,8 @@ function BrandPageForm({
     Collection & { photo?: number; ratio?: string; align?: string; pins?: Pins; activePin?: number }
   >();
   const editingLook = sectionMode && look && highlight === lookID;
-  const [videoTitle, setVideoTitle] = useState<string>();
-  const editingVideo = sectionMode && videoTitle !== undefined && highlight === videoID;
+  const [localVideo, setLocalVideo] = useState<LocalCampaign>();
+  const editingVideo = sectionMode && localVideo !== undefined && highlight === videoID;
   const editingLocal = editingVideo || editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
@@ -317,7 +317,7 @@ function BrandPageForm({
         diagram: 'image' as const,
         name: 'Видео кампании',
         title: 'Видео кампании',
-        detail: videoTitle,
+        detail: localVideo?.title,
       };
     const custom = sectionMode && id === sectionID;
     const outfit = sectionMode && id === lookID;
@@ -341,8 +341,8 @@ function BrandPageForm({
     ? placements.map(({ id, index }) => ({
         index,
         node:
-          id === videoID && videoTitle !== undefined ? (
-            <VideoPreview key={id} title={videoTitle} selected={editingVideo && !fullscreen} />
+          id === videoID && localVideo !== undefined ? (
+            <VideoPreview key={id} value={localVideo} selected={editingVideo && !fullscreen} />
           ) : id === lookID && look ? (
             <LookPreview
               key={id}
@@ -555,7 +555,7 @@ function BrandPageForm({
     } else if (sectionMode) {
       setUndo(undefined);
       if (id === sectionID) setSection(undefined);
-      if (id === videoID) setVideoTitle(undefined);
+      if (id === videoID) setLocalVideo(undefined);
       if (id === lookID) setLook(undefined);
       if (id === collectionID) setCollection(undefined);
     }
@@ -991,7 +991,7 @@ function BrandPageForm({
             disabled={config.blocks.length >= 20 || uploads > 0}
             onClick={() =>
               setInsertAt(
-                sectionMode && !section && !collection && !look && videoTitle === undefined
+                sectionMode && !section && !collection && !look && localVideo === undefined
                   ? 'start'
                   : selectedID,
               )
@@ -1409,10 +1409,10 @@ function BrandPageForm({
                 )}
               </div>
             </div>
-          ) : editingVideo && videoTitle !== undefined ? (
+          ) : editingVideo && localVideo !== undefined ? (
             <VideoControls
-              title={videoTitle}
-              change={setVideoTitle}
+              value={localVideo}
+              change={setLocalVideo}
               remove={() => removeBlock(videoID)}
             />
           ) : editingLook && look ? (
@@ -1615,10 +1615,10 @@ function BrandPageForm({
         <BlockLibrary
           drop={sectionMode ? dropStarter() : undefined}
           addVideo={
-            sectionMode && videoTitle === undefined
+            sectionMode && localVideo === undefined
               ? () => {
                   insertPosition(videoID);
-                  setVideoTitle('');
+                  setLocalVideo({ title: '' });
                   setInsertAt(undefined);
                   selectBlock(videoID);
                   requestAnimationFrame(() => inspectorTitle.current?.focus());
