@@ -695,22 +695,46 @@ for (const width of [390, 1440])
     await page.getByLabel('Текст колонки 3').fill('Новая серия');
     await page.getByLabel('Порядок на телефоне').selectOption('312');
     await panel(page, 'Открыть предпросмотр');
-    await expect(slots.first().locator('img')).toBeVisible();
-    await expect(slots.nth(1)).toHaveText(long);
-    await expect(slots.last()).toHaveText('Новая серия');
-    const [a, b, c] = await slots.evaluateAll((els) =>
-      els.map((el) => el.getBoundingClientRect().toJSON()),
-    );
-    if (width === 390) {
-      expect(c.bottom).toBeLessThanOrEqual(a.top);
-      expect(a.bottom).toBeLessThanOrEqual(b.top);
-      expect(b.width).toBeGreaterThan(300);
-    } else {
-      expect(a.right).toBeLessThanOrEqual(b.left);
-      expect(b.right).toBeLessThanOrEqual(c.left);
-      expect(a.top).toBe(c.top);
+    const slot = (id: number) => canvas.locator('[data-slot="' + id + '"]');
+    async function verify(viewport: number) {
+      const mobile = viewport === 390;
+      await expect(page.locator('iframe')).toHaveCSS('width', viewport + 'px');
+      await expect(slot(1).locator('img')).toBeVisible();
+      await expect(slot(1).locator('[data-media-src]')).toHaveAttribute(
+        'data-media-src',
+        '/media/assets/2/content',
+      );
+      await expect(slot(2)).toHaveText(long);
+      await expect(slot(3)).toHaveText('Новая серия');
+      const boxes = await slots.evaluateAll((els) =>
+        els.map((el) => ({
+          id: el.getAttribute('data-slot'),
+          ...el.getBoundingClientRect().toJSON(),
+        })),
+      );
+      expect(boxes.map((box) => box.id).join('')).toBe(mobile ? '312' : '123');
+      const [a, b, c] = boxes;
+      if (mobile) {
+        expect(a.bottom).toBeLessThanOrEqual(b.top);
+        expect(b.bottom).toBeLessThanOrEqual(c.top);
+        expect(b.width).toBeGreaterThan(300);
+      } else {
+        expect(a.right).toBeLessThanOrEqual(b.left);
+        expect(b.right).toBeLessThanOrEqual(c.left);
+        expect(a.top).toBe(c.top);
+      }
+      expect(await canvas.locator('body').evaluate((el) => el.scrollWidth)).toBe(viewport);
     }
-    expect(await canvas.locator('body').evaluate((el) => el.scrollWidth)).toBe(width);
+    await verify(width);
+    await button(page, 'На весь экран').click();
+    for (const viewport of [width === 390 ? 1440 : 390, width]) {
+      await page
+        .getByRole('group', { name: 'Размер полноэкранного предпросмотра' })
+        .getByRole('button', { name: viewport === 390 ? 'Телефон' : 'Компьютер' })
+        .click();
+      await verify(viewport);
+    }
+    await button(page, 'Закрыть предпросмотр').click();
     await panel(page, 'Свойства');
     for (const mode of ['50/50', 'Во всю ширину', '70/30']) {
       await layout.selectOption(mode);
@@ -718,8 +742,8 @@ for (const width of [390, 1440])
       await expect(slots).toHaveCount(0);
     }
     await layout.selectOption('Три колонки');
-    await expect(slots.nth(1)).toHaveText(long);
-    await expect(slots.first().locator('[data-media-src]')).toHaveAttribute(
+    await expect(slot(2)).toHaveText(long);
+    await expect(slot(1).locator('[data-media-src]')).toHaveAttribute(
       'data-media-src',
       '/media/assets/2/content',
     );

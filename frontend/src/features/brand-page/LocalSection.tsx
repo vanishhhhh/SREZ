@@ -315,6 +315,7 @@ export function SectionControls({
 }
 
 export function SectionPreview({
+  device,
   value,
   brandID,
   products,
@@ -323,6 +324,7 @@ export function SectionPreview({
   value: Section;
   brandID: number;
   products: ProductCard[];
+  device: 'desktop' | 'mobile';
   selected: boolean;
 }) {
   const { photo, layout } = value;
@@ -334,16 +336,14 @@ export function SectionPreview({
         data-preview-selected={selected || undefined}
       >
         <style>{css}</style>
-        {value.slots.map((slot) => (
-          <div
-            key={slot.id}
-            data-slot={slot.id}
-            style={{
-              gridColumn: slot.id,
-              gridRow: 1,
-              order: value.phoneOrder.indexOf(String(slot.id)),
-            }}
-          >
+        {(device === 'mobile'
+          ? [...value.slots].sort(
+              (a, b) =>
+                value.phoneOrder.indexOf(String(a.id)) - value.phoneOrder.indexOf(String(b.id)),
+            )
+          : value.slots
+        ).map((slot) => (
+          <div key={slot.id} data-slot={slot.id}>
             {slot.image && slot.photo ? (
               <Media authenticated eager src={'/media/assets/' + slot.photo + '/content'} alt="" />
             ) : !slot.image && slot.text.trim() ? (

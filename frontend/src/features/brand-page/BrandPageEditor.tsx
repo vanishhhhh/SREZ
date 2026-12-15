@@ -337,6 +337,7 @@ function BrandPageForm({
             />
           ) : id === sectionID && section ? (
             <SectionPreview
+              device={device}
               key={id}
               brandID={brand.id}
               value={section}
