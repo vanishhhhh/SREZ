@@ -1,0 +1,71 @@
+.pin-editor {
+  margin-block: 16px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.pin-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pin-editor p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pin-source {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  cursor: crosshair;
+  line-height: 0;
+}
+.pin-source .media img {
+  height: auto;
+  display: block;
+}
+.preview-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.look-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff;
+  color: #161616;
+  border: 2px solid #161616;
+  box-shadow: 0 0 0 1px #fff;
+  width: 32px;
+  height: 32px;
+  line-height: 1;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.look-pin[hidden] {
+  display: none;
+}
+.preview-pins button {
+  pointer-events: auto;
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+}
+.pin-source .look-pin {
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+}
+.look-pin[aria-pressed='true'],
+.look-pin[data-current='true'] {
+  background: #161616;
+  color: white;
+}
+.look-pin:focus-visible,
+.pin-source:focus-visible {
+  outline: 3px solid #1861ed;
+  outline-offset: 3px;
+}
