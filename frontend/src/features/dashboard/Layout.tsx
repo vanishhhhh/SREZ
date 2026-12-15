@@ -1,17 +1,30 @@
-import { useEffect } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/Auth';
+import {
+  MyBrandsLink,
+  WorkspaceHeader,
+  brandHome,
+  StorefrontLink,
+  BrandNavigation,
+  availableSections,
+} from './Navigation';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { workspaceRoleLabel } from '../../lib/studio';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { Icon } from '../../components/ui';
 
 export function DashboardLayout() {
+  const auth = useAuth();
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [storefront, setStorefront] = useState<HTMLDivElement | null>(null);
   const location = useLocation(),
     navigate = useNavigate();
   const feed = useLoad((signal) => api.myBrands(signal), []);
   const reload = feed.reload;
   const active = location.pathname.match(/^\/studio\/brands\/(\d+)(?:\/|$)/)?.[1] || '';
   const brand = feed.data?.find((item) => String(item.brand.id) === active);
+  const productEditor = location.pathname.includes('/products/');
   const workbench =
     new URLSearchParams(location.search).get('tab') === 'page' &&
     /^\/studio\/brands\/\d+$/.test(location.pathname) &&
@@ -30,74 +43,82 @@ export function DashboardLayout() {
     void reload();
   }, [location.pathname, reload]);
   return (
-    <div className={`dashboard-shell${workbench ? ' dashboard-shell--workspace' : ''}`}>
-      {!workbench && (
-        <aside className="dashboard-sidebar" aria-label="Навигация студии">
-          <div className="dashboard-sidebar__brand">
-            <h2>Кабинет бренда</h2>
-          </div>
-          <nav className="dashboard-nav">
-            <NavLink end to="/studio">
-              <Icon name="menu" size={18} />
-              Мои бренды
-            </NavLink>
-            <NavLink to="/studio/brands/new">
-              <Icon name="plus" size={18} />
-              Создать бренд
-            </NavLink>
-            <NavLink to="/studio/invitations">
-              <Icon name="user" size={18} />
-              Приглашения
-            </NavLink>
-          </nav>
-          {feed.error ? (
-            <p className="field__hint">
-              Список брендов временно недоступен.{' '}
-              <button type="button" className="text-link" onClick={() => void reload()}>
-                Повторить
-              </button>
-            </p>
-          ) : (
-            <label className="field dashboard-brand-select">
-              <span className="field__label">Активный бренд</span>
-              <select
-                value={active}
-                disabled={feed.loading && !feed.data}
-                onChange={(event) => {
-                  if (event.target.value) navigate('/studio/brands/' + event.target.value);
-                }}
-              >
-                <option value="">Выбрать бренд</option>
-                {feed.data?.map((item) => (
-                  <option key={item.brand.id} value={item.brand.id}>
-                    {item.brand.name} · {workspaceRoleLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {brand && (
-            <>
-              <p className="dashboard-role">
-                {workspaceRoleLabel(brand)} /{' '}
-                {brand.brand.status === 'active'
-                  ? 'Опубликован'
-                  : brand.brand.status === 'suspended'
-                    ? 'Заблокирован'
-                    : 'Черновик'}
-              </p>
-            </>
-          )}
-          <div className="dashboard-sidebar__foot">
-            <Link className="text-link" to="/catalog">
-              Вернуться к вещам
-            </Link>
-          </div>
-        </aside>
-      )}
-      <div className="dashboard-main">
-        <Outlet />
+    <>
+      {!workbench && <WorkspaceHeader username={auth.user?.username || 'Профиль'} />}
+      <div
+        className={`dashboard-shell${workbench ? ' dashboard-shell--workspace' : ' dashboard-shell--admin'}`}
+      >
+        {!workbench && (
+          <aside className="dashboard-sidebar" aria-label="Навигация студии">
+            <div className="workspace-switch">
+              <nav className="dashboard-nav">
+                <MyBrandsLink />
+              </nav>
+              {feed.error ? (
+                <p className="field__hint">
+                  Список брендов временно недоступен.{' '}
+                  <button type="button" className="text-link" onClick={() => void reload()}>
+                    Повторить
+                  </button>
+                </p>
+              ) : (
+                <label className="field dashboard-brand-select">
+                  <span aria-hidden="true" className="brand-avatar">
+                    {brand?.brand.name.slice(0, 1).toUpperCase() || '—'}
+                  </span>
+                  <span aria-hidden="true" className="brand-identity">
+                    <strong>{brand?.brand.name || 'Выбрать бренд'}</strong>
+                    {brand && workspaceRoleLabel(brand)}
+                  </span>
+                  <span aria-hidden="true">⌄</span>
+                  <select
+                    aria-label="Активный бренд"
+                    value={active}
+                    disabled={feed.loading && !feed.data}
+                    onChange={(event) => {
+                      if (event.target.value) navigate(brandHome(event.target.value));
+                    }}
+                  >
+                    <option value="">Выбрать бренд</option>
+                    {feed.data?.map((item) => (
+                      <option key={item.brand.id} value={item.brand.id}>
+                        {item.brand.name} · {workspaceRoleLabel(item)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="workspace-sections" ref={setSlot}>
+              {brand && productEditor && (
+                <BrandNavigation
+                  sections={availableSections({ ...brand, permissions: brand.permissions ?? [] })}
+                  tab="products"
+                  brandPath={'/studio/brands/' + active}
+                />
+              )}
+            </div>
+            <nav className="dashboard-nav">
+              <NavLink to="/studio/brands/new">
+                <Icon name="plus" size={18} />
+                Создать бренд
+              </NavLink>
+              <NavLink to="/studio/invitations">
+                <Icon name="user" size={18} />
+                Приглашения
+              </NavLink>
+            </nav>
+            <div className="dashboard-sidebar__foot">
+              <div ref={setStorefront}>
+                {brand && productEditor && <StorefrontLink brand={brand.brand} />}
+              </div>
+            </div>
+          </aside>
+        )}
+        <div className="dashboard-main" id="workspace-content" tabIndex={-1}>
+          <Outlet context={{ sections: slot, storefront }} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

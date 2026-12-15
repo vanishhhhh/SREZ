@@ -1,3 +1,5 @@
+import { status, type SizesPage, type GroupPage, type Variant, type StockGroup } from './groups';
+import { type Overview, StockMetrics } from '../dashboard/Dashboard';
 import { useState } from 'react';
 import { InventoryControls } from './InventoryControls';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -5,21 +7,6 @@ import { Button, Empty, Field, Loading, LoadError } from '../../components/ui';
 import { session } from '../../lib/client';
 import { useLoad } from '../../lib/hooks';
 import './inventory.css';
-
-type Variant = {
-  id: number;
-  product_name: string;
-  color: string;
-  size: string;
-  sku: string;
-  available: number;
-  on_hand: number | null;
-  held: number | null;
-  allocated: number | null;
-  version: number | null;
-  reconciliation: 'unreconciled' | 'active';
-  low_stock: boolean;
-};
 
 const movementLabels = {
   initial_count: 'Начальная сверка',
@@ -71,8 +58,8 @@ function VariantIdentity({ item }: { item: Variant }) {
 
 function Quantities({ item }: { item: Variant }) {
   const quantities = [
-    ['Доступно к покупке', item.available],
-    ['Физический остаток', item.on_hand],
+    ['Доступно', item.available],
+    ['На складе', item.on_hand],
     ['В резерве', item.held],
     ['Под заказы', item.allocated],
   ] as const;
@@ -91,29 +78,173 @@ function Quantities({ item }: { item: Variant }) {
 function StockStatus({ item }: { item: Variant }) {
   return (
     <div className="inventory-tags">
-      <span>{item.reconciliation === 'unreconciled' ? 'Требуется сверка' : 'Сверен'}</span>
-      {item.low_stock && <span className="inventory-low">Низкий остаток</span>}
+      <span>{item.reconciliation === 'unreconciled' ? 'Учёт не настроен' : 'Учёт активен'}</span>
+      {item.available === 0 ? (
+        <span>Нет в наличии</span>
+      ) : (
+        item.low_stock && <span className="inventory-low">Низкий остаток</span>
+      )}
     </div>
   );
 }
 
+function InventorySummary({ brand }: { brand: number }) {
+  const summary = useLoad(
+    (signal) =>
+      session.request<Overview>('/workspace/brands/' + brand + '/dashboard', {
+        ...options,
+        signal,
+      }),
+    [brand],
+  );
+  if (summary.error) return <LoadError message={summary.error} retry={summary.reload} />;
+  const stock = summary.data?.inventory;
+  if (!stock) return summary.loading ? <p role="status">Загружаем сводку…</p> : null;
+  return (
+    <div className="stock-summary">
+      <StockMetrics stock={stock} interactive />
+      <p className="muted">
+        Сводка по всему складу. Фильтр «Заканчиваются» также показывает нулевые остатки. Доступно —
+        количество для покупки, на складе — фактический остаток.
+      </p>
+    </div>
+  );
+}
+
+type GroupProps = {
+  group: StockGroup;
+  params: URLSearchParams;
+  path: string;
+  queryString: string;
+  refresh: () => void;
+};
+export function GroupRow(props: GroupProps & { filtered: boolean }) {
+  const { group, filtered } = props;
+  const [open, setOpen] = useState(false);
+  const { available, availability, accounting } = status(group);
+  return (
+    <details className="stock-group" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <span className="group-name">
+          <strong>{group.product_name}</strong>
+          <span>{group.color}</span>
+        </span>
+        <span>
+          {filtered ? 'Найдено размеров' : 'Размеров'} · {group.size_count}
+        </span>
+        <span>
+          {filtered ? 'По фильтру' : 'Доступно'}{' '}
+          <strong>{available.toLocaleString('ru-RU')} шт.</strong>
+        </span>
+        <span className="group-level" data-low={availability !== 'В наличии'}>
+          {availability}
+        </span>
+        <span className="group-account">{accounting}</span>
+      </summary>
+
+      {open && <Sizes {...props} />}
+    </details>
+  );
+}
+
+function Sizes({ group, params, path, queryString, refresh }: GroupProps) {
+  const [cursor, setCursor] = useState('');
+  const query = new URLSearchParams(queryString);
+  if (cursor) query.set('cursor', cursor);
+  const url = path + '/' + group.product_color_id + '/sizes?' + query;
+  const feed = useLoad((signal) => session.request<SizesPage>(url, { ...options, signal }), [url]);
+  if (feed.loading) return <Loading />;
+  if (feed.error) return <LoadError message={feed.error} retry={feed.reload} />;
+  const current = feed.data?.items[0];
+  if (!current || current.revision !== group.revision)
+    return (
+      <div role="status">
+        Данные склада изменились.{' '}
+        <Button variant="outline" onClick={refresh}>
+          Обновить список
+        </Button>
+      </div>
+    );
+  const next = feed.data?.next_cursor;
+  return (
+    <>
+      <SizeRows items={current.sizes} params={params} />
+      {(next || cursor) && (
+        <div className="button-row">
+          {cursor && (
+            <Button variant="outline" onClick={() => setCursor('')}>
+              К первым размерам
+            </Button>
+          )}
+          {next && (
+            <Button variant="outline" onClick={() => setCursor(next)}>
+              Следующие размеры
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+export function SizeRows({ items, params }: { items: Variant[]; params: URLSearchParams }) {
+  return (
+    <>
+      <div className="stock-head" aria-hidden="true">
+        <span>Размер · SKU</span>
+        <div className="inventory-quantities">
+          <span>Доступно</span>
+          <span>На складе</span>
+          <span>В резерве</span>
+          <span>Под заказы</span>
+        </div>
+        <span>Учёт</span>
+      </div>
+      <ul className="inventory-rows">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link
+              className="inventory-row"
+              to={queryLink(params, { variant: String(item.id), movement_cursor: undefined })}
+            >
+              <div className="inventory-identity">
+                <strong>{item.size}</strong>
+                <span>{item.sku ? 'SKU ' + item.sku : 'Без артикула'}</span>
+              </div>
+              <Quantities item={item} />
+              <StockStatus item={item} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 export function InventoryList({ brand }: { brand: number }) {
   const [params, setParams] = useSearchParams();
   const query = new URLSearchParams();
-  for (const key of [...filters, 'cursor']) {
+  for (const key of filters) {
     const value = params.get(key);
     if (value) query.set(key, value);
   }
   const queryString = query.toString();
-  query.delete('cursor');
-  const feed = useLoad(
-    (signal) =>
-      session.request<Page<Variant>>(stockPath(brand) + '?' + queryString, { ...options, signal }),
-    [brand, queryString],
-  );
+
+  const path = '/workspace/brands/' + brand + '/inventory/groups';
+  const cursor = params.get('groupCursor') || '';
+  if (cursor) query.set('cursor', cursor);
+  const url = path + '?' + query;
+  const feed = useLoad((signal) => session.request<GroupPage>(url, { ...options, signal }), [url]);
+  const {
+    items = [],
+    next_cursor: next,
+    previous_cursor: previous,
+    filtered = false,
+  } = feed.data ?? {};
+  const pageLink = (target?: string) =>
+    queryLink(params, { cursor: undefined, groupPage: undefined, groupCursor: target });
   return (
     <section className="workspace-inventory">
       <h2>Склад</h2>
+      <InventorySummary brand={brand} />
       <form
         className="inventory-filters"
         key={query.toString()}
@@ -133,14 +264,14 @@ export function InventoryList({ brand }: { brand: number }) {
         <Field label="Остаток">
           <select name="low_stock" defaultValue={query.get('low_stock') ?? ''}>
             <option value="">Любой</option>
-            <option value="true">Низкий</option>
+            <option value="true">Низкий или нулевой</option>
           </select>
         </Field>
-        <Field label="Состояние сверки">
+        <Field label="Складской учёт">
           <select name="reconciliation" defaultValue={query.get('reconciliation') ?? ''}>
-            <option value="">Все варианты</option>
-            <option value="unreconciled">Требуется сверка</option>
-            <option value="active">Сверенные</option>
+            <option value="">Все размеры и цвета</option>
+            <option value="unreconciled">Учёт не настроен</option>
+            <option value="active">Учёт активен</option>
           </select>
         </Field>
         <div className="button-row">
@@ -156,33 +287,47 @@ export function InventoryList({ brand }: { brand: number }) {
         <Loading />
       ) : feed.error ? (
         <LoadError message={feed.error} retry={feed.reload} />
-      ) : feed.data?.items.length ? (
-        <ul className="inventory-rows">
-          {feed.data.items.map((item) => (
-            <li key={item.id}>
-              <Link
-                className="inventory-row"
-                to={queryLink(params, { variant: String(item.id), movement_cursor: undefined })}
-              >
-                <VariantIdentity item={item} />
-                <Quantities item={item} />
-                <StockStatus item={item} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+      ) : items.length ? (
+        <div key={url}>
+          {filtered && (
+            <p className="muted filter-note">
+              Количество, наличие и учёт показаны только для размеров, подходящих под фильтры.
+            </p>
+          )}
+          <div className="stock-groups">
+            {items.map((group) => (
+              <GroupRow
+                key={group.product_color_id}
+                path={path}
+                queryString={queryString}
+                refresh={feed.reload}
+                group={group}
+                params={params}
+                filtered={filtered}
+              />
+            ))}
+          </div>
+        </div>
       ) : (
-        <Empty title="Варианты не найдены">Проверьте параметры поиска или сбросьте фильтры.</Empty>
+        <Empty title="Размеры и цвета не найдены">
+          Проверьте параметры поиска или сбросьте фильтры.
+        </Empty>
       )}
-      {!feed.loading && !feed.error && (params.has('cursor') || feed.data?.next_cursor) && (
+
+      {(cursor || next) && (
         <nav className="button-row" aria-label="Страницы склада">
-          {params.has('cursor') && (
-            <Link className="text-link" to={queryLink(params, { cursor: undefined })}>
+          {cursor && (
+            <Link className="text-link" to={pageLink()}>
               В начало
             </Link>
           )}
-          {feed.data?.next_cursor && (
-            <Link className="text-link" to={queryLink(params, { cursor: feed.data.next_cursor })}>
+          {previous && (
+            <Link className="text-link" to={pageLink(previous)}>
+              Назад
+            </Link>
+          )}
+          {next && (
+            <Link className="text-link" to={pageLink(next)}>
               Следующая страница
             </Link>
           )}
@@ -240,7 +385,7 @@ export function InventoryDetail({ brand, variant }: { brand: number; variant: st
       ) : (
         <>
           <div className="panel inventory-detail">
-            <h2>Остатки варианта</h2>
+            <h2>Остатки по размеру и цвету</h2>
             <VariantIdentity item={item.data} />
             <StockStatus item={item.data} />
             <Quantities item={item.data} />
@@ -264,7 +409,7 @@ export function InventoryDetail({ brand, variant }: { brand: number; variant: st
                   <span>{new Date(movement.created_at).toLocaleString('ru-RU')}</span>
                   <span>{movement.actor_kind === 'system' ? 'Система' : 'Оператор'}</span>
                   <span>
-                    Физический остаток {delta(movement.on_hand_delta)}, в резерве{' '}
+                    На складе {delta(movement.on_hand_delta)}, в резерве{' '}
                     {delta(movement.held_delta)}, под заказы {delta(movement.allocated_delta)}
                     {reasonLabels[movement.reason_code] && (
                       <small>{reasonLabels[movement.reason_code]}</small>

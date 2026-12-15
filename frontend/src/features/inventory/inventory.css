@@ -129,3 +129,130 @@
   display: block;
   margin-top: 0.35rem;
 }
+
+.dashboard-shell--admin .workspace-inventory {
+  & .filter-note {
+    font-size: 12px;
+    margin: 0 0 10px;
+  }
+  & .stock-groups {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    min-width: 0;
+  }
+  & .stock-group + .stock-group {
+    border-top: 1px solid var(--line);
+  }
+  & .stock-group summary {
+    display: grid;
+    grid-template-columns:
+      12px minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr)
+      minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    list-style: none;
+    padding: 14px;
+    cursor: pointer;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  & .stock-group summary::-webkit-details-marker {
+    display: none;
+  }
+  & .stock-group summary:before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+  }
+  & .stock-group[open] summary:before {
+    transform: rotate(45deg);
+  }
+  & .stock-group summary:is(:hover, :focus-visible),
+  & .stock-group[open] summary {
+    background: var(--paper);
+  }
+  & .stock-group :is(summary, a):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  & .group-name {
+    display: grid;
+    gap: 3px;
+  }
+  & .group-name strong {
+    font-size: 14px;
+  }
+  & .group-name span,
+  & .group-account {
+    color: var(--muted);
+  }
+  & .group-level[data-low='true'] {
+    color: #805119;
+  }
+  & .stock-group .inventory-rows {
+    border: 0;
+    border-radius: 0;
+  }
+  & .stock-group .stock-head {
+    padding-block: 7px;
+    border-block: 1px solid var(--line);
+  }
+  & .stock-group .inventory-row {
+    font-size: 12px;
+  }
+  & .stock-group .inventory-tags span {
+    font-size: 11px;
+    border-radius: 4px;
+    padding: 3px 6px;
+  }
+  & .stock-group .inventory-low {
+    background: #fcf4e3;
+    color: #805119;
+  }
+}
+@media (max-width: 1100px) {
+  .dashboard-shell--admin .workspace-inventory .stock-group summary {
+    grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 7px 10px;
+  }
+  .stock-group summary:before {
+    grid-row: 1/4;
+  }
+  .stock-group .group-name {
+    grid-column: 2/-1;
+  }
+}
+@media (max-width: 800px) {
+  .dashboard-shell--admin .workspace-inventory .stock-group .inventory-row {
+    padding: 14px 20px;
+    gap: 10px;
+  }
+  .stock-group .inventory-identity {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}
+
+.dashboard-shell--admin .workspace-inventory .inventory-filters select {
+  appearance: none;
+  height: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%23585b58' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 32px;
+}
+@media (max-width: 680px) {
+  .dashboard-shell--admin .workspace-inventory .inventory-filters select {
+    height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .dashboard-shell--admin .workspace-inventory .inventory-filters select {
+    appearance: auto;
+    background-image: none;
+  }
+}

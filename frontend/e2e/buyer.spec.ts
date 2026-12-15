@@ -792,8 +792,8 @@ test('promo sandbox: owner lifecycle, buyer quote, replay and locked terms', asy
     await expect(form.locator('[name=amount]')).toBeDisabled();
     await expect(page.locator('.promos dl')).toContainText('В резерве сейчас1');
     const from = await page.locator('.promos input[name=from]').inputValue();
-    const until = await page.locator('.promos input[name=until]').inputValue();
-    expect(Date.parse(until) - Date.parse(from)).toBe(30 * 24 * 60 * 60 * 1000);
+    const inclusiveEnd = await page.locator('.promos input[name=end]').inputValue();
+    expect((Date.parse(inclusiveEnd) - Date.parse(from)) / 86400000 + 1).toBe(30);
     await capture('analytics');
     await button('Выключить').click();
     await expect(

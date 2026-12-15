@@ -463,7 +463,7 @@ for (const width of [390, 1440, 1920]) {
       await entry.click();
       await expect(page).toHaveURL(/\/studio$/);
       if (hasAccess) {
-        await expect(main.getByRole('link', { name: /КОНТУР.*Открыть студию/ })).toHaveAttribute(
+        await expect(main.getByRole('link', { name: /КОНТУР.*Открыть обзор/ })).toHaveAttribute(
           'href',
           '/studio/brands/1',
         );
@@ -746,8 +746,16 @@ test('multiple active memberships link to the Studio list', async ({ page }) => 
   const launch = page.locator('.home-studio').getByRole('link', { name: 'Открыть студию' });
   await expect(launch).toHaveAttribute('href', '/studio');
   await launch.click();
-  await expect(page.getByRole('link', { name: /КОНТУР.*Открыть студию/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Линия.*Открыть студию/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /КОНТУР.*Открыть обзор/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /КОНТУР.*Открыть обзор/ })).toHaveAttribute(
+    'href',
+    '/studio/brands/1',
+  );
+  await expect(page.getByRole('link', { name: /Линия.*Открыть обзор/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Линия.*Открыть обзор/ })).toHaveAttribute(
+    'href',
+    '/studio/brands/2',
+  );
 });
 
 test('arrivals distinguish loading, load failure and empty results', async ({ page }) => {

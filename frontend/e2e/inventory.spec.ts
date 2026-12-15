@@ -71,14 +71,18 @@ test('workspace inventory shows legacy availability and unknown balances on desk
   await login(page, owner);
   await page.goto(workspace);
   await page.getByRole('link', { name: 'Склад', exact: true }).click();
-  const firstItem = page.getByRole('link', { name: new RegExp(first.name) });
+  const firstGroup = page.locator('.stock-group').filter({ hasText: first.name });
+  const firstItem = firstGroup.getByRole('link');
+  await expect(firstItem).toBeHidden();
+  await firstGroup.locator('summary').click();
   await expect(firstItem).toBeVisible();
-  await expect(page.getByRole('link', { name: new RegExp(second.name) })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: second.name })).toBeVisible();
   await expect(firstItem.getByText('Неизвестно')).toHaveCount(3);
   await page.getByLabel('Остаток', { exact: true }).selectOption('true');
-  await page.getByLabel('Состояние сверки', { exact: true }).selectOption('unreconciled');
+  await page.getByLabel('Складской учёт', { exact: true }).selectOption('unreconciled');
   await page.getByRole('button', { name: 'Найти', exact: true }).click();
-  await expect(page.getByRole('link', { name: new RegExp(second.name) })).toHaveCount(0);
+  await expect(page.locator('summary').filter({ hasText: second.name })).toHaveCount(0);
+  await firstGroup.locator('summary').press('Enter');
   await expect(firstItem.getByText('Низкий остаток')).toBeVisible();
   await page.screenshot({ path: info.outputPath('inventory-desktop.png'), fullPage: true });
 
@@ -102,9 +106,13 @@ test('workspace inventory shows legacy availability and unknown balances on desk
     const mobilePage = await mobile.newPage();
     await login(mobilePage, staff);
     await mobilePage.goto(workspace + '?tab=inventory');
-    await mobilePage.getByRole('link', { name: new RegExp(first.name) }).click();
-    await expect(mobilePage.getByRole('heading', { name: 'Остатки варианта' })).toBeVisible();
-    await expect(mobilePage.getByText('Требуется сверка', { exact: true })).toBeVisible();
+    const mobileGroup = mobilePage.locator('.stock-group').filter({ hasText: first.name });
+    await mobileGroup.locator('summary').click();
+    await mobileGroup.getByRole('link').click();
+    await expect(
+      mobilePage.getByRole('heading', { name: 'Остатки по размеру и цвету' }),
+    ).toBeVisible();
+    await expect(mobilePage.getByText('Учёт не настроен', { exact: true })).toBeVisible();
     await expect(mobilePage.getByText('Движений пока нет')).toBeVisible();
     await expect(mobilePage.getByText('Неизвестно')).toHaveCount(3);
     await expect(mobilePage.getByRole('button', { name: /сверить|корректировка/i })).toHaveCount(0);

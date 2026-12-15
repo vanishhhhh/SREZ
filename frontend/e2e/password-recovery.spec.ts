@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { account, requireMVP, qaOrigin, mvpPassword, qaProject } from './mvp-fixtures';
+import {
+  account,
+  expectIdentity,
+  requireMVP,
+  qaOrigin,
+  mvpPassword,
+  qaProject,
+} from './mvp-fixtures';
 import { resetMessage, verificationMessage } from './verification-fixture';
 
 test.beforeEach(({ baseURL }) => requireMVP(baseURL));
@@ -135,7 +142,7 @@ test('recovery UI: real Mailpit link, explicit reset, old access/refresh revoked
   await page.getByLabel('Email или имя пользователя', { exact: true }).fill(user.username);
   await page.getByLabel('Пароль', { exact: true }).fill(next);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.locator('.account-link')).toContainText(user.username);
+  await expectIdentity(page, user.username);
   await page.goto('/account');
   await page.reload();
   await expect(page.getByText('Email подтверждён', { exact: true })).toBeVisible();

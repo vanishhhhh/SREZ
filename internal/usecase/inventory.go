@@ -75,8 +75,7 @@ func inventoryCursor(brand, variant, lastID int64) string {
 }
 
 func (m *Management) InventoryVariants(ctx context.Context, user, brand int64, query InventoryQuery, cursor string) (page InventoryPage[InventoryVariant], err error) {
-	if len(query.Search) > 320 || !utf8.ValidString(query.Search) || utf8.RuneCountInString(query.Search) > 80 ||
-		strings.ContainsRune(query.Search, 0) || (query.Reconciliation != "" && query.Reconciliation != "active" && query.Reconciliation != "unreconciled") {
+	if !validStockFilters(query) {
 		return page, entities.ErrInvalidValue
 	}
 	query.AfterID, err = inventoryAnchor(brand, 0, cursor, query.Limit)
@@ -119,4 +118,12 @@ func (m *Management) InventoryHistory(ctx context.Context, user, brand, variant 
 		page.NextCursor = inventoryCursor(brand, variant, page.Items[limit-1].ID)
 	}
 	return
+}
+
+func validStockFilters(query InventoryQuery) bool {
+	if len(query.Search) > 320 || !utf8.ValidString(query.Search) || utf8.RuneCountInString(query.Search) > 80 ||
+		strings.ContainsRune(query.Search, 0) || (query.Reconciliation != "" && query.Reconciliation != "active" && query.Reconciliation != "unreconciled") {
+		return false
+	}
+	return true
 }

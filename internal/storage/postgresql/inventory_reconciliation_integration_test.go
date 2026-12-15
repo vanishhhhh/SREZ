@@ -158,6 +158,31 @@ func TestPostgresInventoryReconciliationDrainAndApproval(t *testing.T) {
 	if _, err = f.m.InventoryReconciliation(ctx, editor, other.ID(), f.variant); !errors.Is(err, usecase.ErrResourceHidden) {
 		t.Fatal("cross-brand reconciliation was visible", err)
 	}
+	t.Run("mixed accounting group and filtered size snapshots", func(t *testing.T) {
+		_, err := f.m.CreateVariant(ctx, f.owner, f.product, f.color, "XL", 8, "XL-legacy")
+		pvmCheck(t, err)
+		read := func(filter string) usecase.InventoryGroup {
+			page, err := f.m.InventoryGroups(ctx, editor, f.brand, f.color, usecase.InventoryQuery{Limit: 20, Reconciliation: filter}, "")
+			pvmCheck(t, err)
+			if len(page.Items) != 1 || page.Filtered != (filter != "") {
+				t.Fatal(page)
+			}
+			return page.Items[0]
+		}
+		mixed := read("")
+		if mixed.Count != 2 || mixed.Active != 1 || mixed.Available != "9" || len(mixed.Sizes) != 2 || mixed.Sizes[0].OnHand == nil || mixed.Sizes[1].OnHand != nil {
+			t.Fatal(mixed)
+		}
+		active := read("active")
+		if active.Count != 1 || active.Active != 1 || active.Available != "1" || !active.Low {
+			t.Fatal(active)
+		}
+		legacy := read("unreconciled")
+		if legacy.Count != 1 || legacy.Active != 0 || legacy.Available != "8" || legacy.Low {
+			t.Fatal(legacy)
+		}
+	})
+
 }
 
 func TestPostgresInventoryReconciliationAgainstPaymentAndCheckout(t *testing.T) {

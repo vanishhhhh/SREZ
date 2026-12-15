@@ -1,5 +1,7 @@
+import { apiPeriod, inclusiveEnd } from '../dashboard/dates';
 import { promoOperation } from '../../lib/promo-operation';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Loading, LoadError, Notice } from '../../components/ui';
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
@@ -84,6 +86,15 @@ function CampaignWorkspace(props: Props) {
   );
   const operationPath = path + '/creation-operation';
   const operation = useLoad(() => promoOperation(operationPath), [operationPath, id]);
+  const [params, setParams] = useSearchParams();
+  const canCreate = id === null && !operation.data?.key && props.status !== 'suspended';
+  useEffect(() => {
+    if (params.get('create') !== '1' || operation.loading || !operation.data) return;
+    const next = new URLSearchParams(params);
+    next.delete('create');
+    setParams(next, { replace: true });
+    if (canCreate) open(0);
+  }, [params, setParams, operation.loading, operation.data, canCreate]);
   const [recovering, setRecovering] = useState(false);
   async function resolveCreation(key: string) {
     setRecovering(true);
@@ -105,9 +116,7 @@ function CampaignWorkspace(props: Props) {
     <section className="promos">
       <header>
         <h2>Промокоды</h2>
-        {id === null && !operation.data?.key && props.status !== 'suspended' && (
-          <Button onClick={() => open(0)}>Создать промокод</Button>
-        )}
+        {canCreate && <Button onClick={() => open(0)}>Создать промокод</Button>}
       </header>
       {id === null && operation.error && (
         <LoadError message={operation.error} retry={operation.reload} />
@@ -562,18 +571,20 @@ function Stats({ path }: { path: string }) {
   const v = result.data?.demo;
   return (
     <section>
-      <h3>Использование · Sandbox / демо</h3>
-      <p>Коммерческие данные недоступны. Период до 90 дней, UTC.</p>
+      <h3>Использование · тестовые данные</h3>
+      <p>Коммерческие данные недоступны. Период до 90 дней.</p>
       <form
         className="promo-tools"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          filter('from=' + f.get('from') + '&until=' + f.get('until'));
+          filter(
+            new URLSearchParams(apiPeriod(String(f.get('from')), String(f.get('end')))).toString(),
+          );
         }}
       >
         <label>
-          С
+          Начало периода
           <input
             type="date"
             name="from"
@@ -583,17 +594,17 @@ function Stats({ path }: { path: string }) {
           />
         </label>
         <label>
-          До (не включая)
+          Конец периода
           <input
             type="date"
-            name="until"
+            name="end"
             required
-            defaultValue={result.data?.until.slice(0, 10)}
+            defaultValue={inclusiveEnd(result.data?.until.slice(0, 10) ?? '')}
             key={'end' + result.data?.until}
           />
         </label>
         <Button type="submit" variant="outline">
-          Показать
+          Применить
         </Button>
       </form>
       {result.error ? (

@@ -1,3 +1,12 @@
+import { createPortal } from 'react-dom';
+import {
+  brandHome,
+  sectionFor,
+  type SidebarSlots,
+  StorefrontLink,
+  BrandNavigation,
+  availableSections,
+} from '../features/dashboard/Navigation';
 import { Promocodes } from '../features/promocodes/Promocodes';
 import { BrandQR } from '../features/dashboard/BrandQR';
 import { WorkspaceDashboard } from '../features/dashboard/Dashboard';
@@ -13,7 +22,7 @@ import { deleteBrandImage } from '../features/media/api';
 import { useUnsavedChanges } from '../components/UnsavedChanges';
 import { lazy, Suspense, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useOutletContext, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useFormDraft, useLoad } from '../lib/hooks';
 import {
@@ -24,8 +33,8 @@ import {
   workspaceRoleLabel,
 } from '../lib/studio';
 import type { Brand, BrandInput, Membership, StaffGrant } from '../lib/types';
-import { categoryName } from '../lib/types';
-import { httpsURL, money, statusName } from '../lib/format';
+import { ProductRow } from '../features/dashboard/ProductRow';
+import { httpsURL, statusName } from '../lib/format';
 import {
   Button,
   Media,
@@ -60,7 +69,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
   return (
     <div className="container page">
       <PageTitle
-        title={invitationsOnly ? 'Приглашения в команду' : 'Студия бренда'}
+        title={invitationsOnly ? 'Приглашения в команду' : 'Мои бренды'}
         action={
           <Link className="button button--solid" to="/studio/brands/new">
             <Icon name="plus" size={18} />
@@ -127,18 +136,23 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
           ) : feed.data?.brands.length ? (
             <div className="studio-brand-grid">
               {feed.data.brands.map(({ brand, role, grants }) => (
-                <Link key={brand.id} to={`/studio/brands/${brand.id}`} className="studio-brand">
-                  <div>
-                    <span className="eyebrow">{workspaceRoleLabel({ role, grants })}</span>
-                    <Status value={brand.status} />
+                <Link key={brand.id} to={brandHome(brand.id)} className="studio-brand">
+                  <div className="brand-tile-logo">
+                    {brand.logo_url ? (
+                      <Media authenticated src={brand.logo_url} alt="" />
+                    ) : (
+                      brand.name.slice(0, 1).toUpperCase()
+                    )}
                   </div>
-                  <h2>{brand.name}</h2>
-                  <p>
-                    {brand.description || 'У каждой истории есть начало. Добавьте описание бренда.'}
-                  </p>
+                  <div>
+                    <h2>{brand.name}</h2>
+                    <span>{workspaceRoleLabel({ role, grants })}</span>
+                  </div>
+                  <Status value={brand.status} />
+                  {brand.description && <p>{brand.description}</p>}
                   <div className="studio-brand__bottom">
-                    <span>/{brand.slug || 'без адреса'}</span>
-                    <span>Открыть студию</span>
+                    <span>{brand.slug && '/' + brand.slug}</span>
+                    <span>Открыть обзор →</span>
                   </div>
                 </Link>
               ))}
@@ -174,7 +188,7 @@ export function NewBrandPage() {
       const brand = await api.createBrand(name.trim(), slug);
       clean();
       window.dispatchEvent(new Event('srez:brands-changed'));
-      navigate(`/studio/brands/${brand.id}`);
+      navigate(brandHome(brand.id));
     }, 'Бренд создан');
   }
   return (
@@ -542,36 +556,19 @@ function Members({ brandID }: { brandID: number }) {
   );
 }
 
-const workspaceSections = [
-  { id: 'overview', label: 'Обзор', permission: '' },
-  { id: 'promocodes', label: 'Промокоды', permission: 'promocodes.manage' },
-  { id: 'orders', label: 'Заказы', permission: 'orders.read' },
-  { id: 'inventory', label: 'Склад', permission: 'inventory.read' },
-  { id: 'products', label: 'Товары', permission: 'products.manage' },
-  { id: 'delivery', label: 'Доставка', permission: 'delivery.manage' },
-  { id: 'page', label: 'Studio', permission: 'studio.edit' },
-  { id: 'qr', label: 'QR-коды', permission: 'studio.edit' },
-  { id: 'integrations', label: 'Интеграции', permission: '' },
-  { id: 'team', label: 'Команда', permission: 'team.manage' },
-  { id: 'settings', label: 'Настройки бренда', permission: 'brand.edit' },
-] as const;
-
 export function BrandStudioPage() {
+  const slots = useOutletContext<SidebarSlots>();
   const { brandId = '', brandOrderId } = useParams();
   const [fileImport, setFileImport] = useState<ImportStart>();
   const [tabParams] = useSearchParams();
   const inventoryVariant = tabParams.get('variant');
-  const requestedTab = brandOrderId
-    ? tabParams.get('tab') === 'delivery'
-      ? 'delivery'
-      : 'orders'
-    : tabParams.get('tab');
+  const requestedTab = sectionFor(tabParams.get('tab'), brandOrderId);
   const feed = useLoad((signal) => loadBrandContext(brandId, signal), [brandId]);
   const canListProducts = !!feed.data?.permissions.includes('products.manage');
   const listProducts =
     canListProducts &&
     feed.data?.brand.status !== 'suspended' &&
-    (requestedTab === null || requestedTab === 'products' || requestedTab === 'promocodes');
+    (requestedTab === 'products' || requestedTab === 'promocodes');
   const products = useLoad(
     (signal) => (listProducts ? api.manageProducts(brandId, signal) : Promise.resolve([])),
     [brandId, listProducts],
@@ -588,13 +585,8 @@ export function BrandStudioPage() {
     );
   const { brand, role, permissions } = feed.data;
   const blocked = brand.status === 'suspended';
-  const sections = workspaceSections.filter(
-    ({ id, permission }) =>
-      (!permission || permissions.includes(permission)) &&
-      (!blocked || (id !== 'page' && id !== 'qr' && id !== 'integrations')) &&
-      (id !== 'integrations' || role === 'owner'),
-  );
-  const tab = requestedTab ?? (permissions.includes('products.manage') ? 'products' : 'overview');
+  const sections = availableSections(feed.data);
+  const tab = requestedTab;
   const allowed = sections.some(({ id }) => id === tab);
   const brandPath = `/studio/brands/${brand.id}`;
   if (tab === 'page' && allowed) {
@@ -610,10 +602,12 @@ export function BrandStudioPage() {
   }
   return (
     <div className="container page brand-workspace">
-      <Link className="text-link brand-workspace__back" to="/studio">
-        <Icon name="back" size={16} />
-        Мои бренды
-      </Link>
+      {slots.sections &&
+        createPortal(
+          <BrandNavigation sections={sections} tab={tab} brandPath={brandPath} />,
+          slots.sections,
+        )}
+      {slots.storefront && createPortal(<StorefrontLink brand={brand} />, slots.storefront)}
       <PageTitle
         title={brand.name}
         action={
@@ -644,24 +638,6 @@ export function BrandStudioPage() {
               : null}
         </Notice>
       )}
-      <div className="workspace-navigation">
-        <nav className="tabs" aria-label="Разделы кабинета">
-          {sections.map(({ id, label }) => (
-            <Link
-              key={id}
-              to={id === 'products' ? brandPath : `${brandPath}?tab=${id}`}
-              aria-current={id === tab ? 'page' : undefined}
-            >
-              {label}
-            </Link>
-          ))}
-          {brand.status === 'active' && (
-            <Link to={'/brands/' + brand.slug} className="tabs__public">
-              Публичная страница
-            </Link>
-          )}
-        </nav>
-      </div>
       {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
       {allowed && tab === 'promocodes' && (
         <Promocodes
@@ -676,7 +652,14 @@ export function BrandStudioPage() {
         />
       )}
       {allowed && tab === 'qr' && <BrandQR key={brand.id} brand={brand} />}
-      {allowed && tab === 'overview' && <WorkspaceDashboard key={brand.id} brand={brand.id} />}
+      {allowed && tab === 'overview' && (
+        <WorkspaceDashboard
+          key={brand.id}
+          brand={brand}
+          permissions={permissions}
+          sections={sections.map((section) => section.id)}
+        />
+      )}
       {allowed &&
         (tab === 'orders' || tab === 'delivery') &&
         (brandOrderId ? (
@@ -705,6 +688,7 @@ export function BrandStudioPage() {
         ))}
       {allowed && tab === 'products' && (
         <section>
+          <h2 className="products-heading">Товары</h2>
           {!blocked && role === 'owner' && fileImport?.brand === brand.id && (
             <FileImportWizard
               key={`${brand.id}:${fileImport.format}`}
@@ -723,22 +707,12 @@ export function BrandStudioPage() {
             <div className="product-table">
               <div className="product-table__head">
                 <span>Товар</span>
+                <span>Доступно</span>
                 <span>Цена</span>
                 <span>Статус</span>
               </div>
               {products.data.map((product) => (
-                <Link
-                  className="product-table__row"
-                  to={`/studio/brands/${brand.id}/products/${product.id}`}
-                  key={product.id}
-                >
-                  <div>
-                    <strong>{product.name}</strong>
-                    <span>{categoryName(product.category)}</span>
-                  </div>
-                  <span>{money(product.price_kopecks)}</span>
-                  <Status value={product.status} />
-                </Link>
+                <ProductRow key={product.id} product={product} />
               ))}
             </div>
           ) : (

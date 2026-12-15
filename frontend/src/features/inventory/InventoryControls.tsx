@@ -271,7 +271,7 @@ function InventoryOperation({
         }}
       >
         <fieldset disabled={action.busy || conflict || uncertain}>
-          <Field label={adding ? 'Количество для пополнения' : 'Физический остаток'}>
+          <Field label={adding ? 'Количество для пополнения' : 'На складе'}>
             <input
               type="number"
               min={adding ? 1 : 0}

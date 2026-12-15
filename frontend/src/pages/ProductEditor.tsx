@@ -159,7 +159,7 @@ export function NewProductPage() {
     );
   return (
     <div className="container page page--narrow">
-      <Link className="text-link" to={'/studio/brands/' + brandId}>
+      <Link className="text-link" to={'/studio/brands/' + brandId + '?tab=products'}>
         <Icon name="back" size={16} />
         {context.data.brand.name}
       </Link>
@@ -395,7 +395,7 @@ export function ProductEditorPage() {
     return (
       <div className="container page">
         <LoadError message={feed.error || 'Товар недоступен.'} retry={feed.reload} />
-        <Link to={'/studio/brands/' + brandId} className="text-link">
+        <Link to={'/studio/brands/' + brandId + '?tab=products'} className="text-link">
           К бренду
         </Link>
       </div>
@@ -415,7 +415,7 @@ export function ProductEditorPage() {
     );
   return (
     <div className="container page">
-      <Link className="text-link" to={'/studio/brands/' + brandId}>
+      <Link className="text-link" to={'/studio/brands/' + brandId + '?tab=products'}>
         <Icon name="back" size={16} />
         {brand.name}
       </Link>

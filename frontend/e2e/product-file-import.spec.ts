@@ -1,3 +1,4 @@
+import { expectIdentity } from './mvp-fixtures';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -15,9 +16,9 @@ async function openFileImport(page: Page, format: 'CSV' | 'Excel') {
   await page.getByLabel('Email или имя пользователя', { exact: true }).fill('crm_owner');
   await page.getByLabel('Пароль', { exact: true }).fill('Local CRM fixture 2026!');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.locator('.account-link')).toContainText('crm_owner');
+  await expectIdentity(page, 'crm_owner');
   const availability = page.waitForResponse('**/api/workspace/brands/1/file-imports');
-  await page.goto('/studio/brands/1');
+  await page.goto('/studio/brands/1?tab=products');
   expect((await availability).status()).toBe(200);
   await page.getByText('Добавить товар', { exact: true }).click();
   await expect(page.getByRole('link', { name: 'Создать вручную' })).toBeVisible();

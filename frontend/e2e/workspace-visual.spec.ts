@@ -75,7 +75,7 @@ test('workspace stays readable across desktop, tablet and phone for current gran
     if (name === 'dashboard') {
       const nav = target.getByRole('navigation', { name: 'Разделы кабинета' });
       const overview = nav.getByRole('link', { name: 'Обзор' });
-      const next = nav.getByRole('link', { name: 'Промокоды' });
+      const next = nav.getByRole('link', { name: 'Товары' });
       expect((await overview.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await overview.focus();
       await target.keyboard.press('Tab');
@@ -118,7 +118,7 @@ test('workspace stays readable across desktop, tablet and phone for current gran
       'inventory-detail',
       root + '?tab=inventory&variant=' + products[0].variant.id,
       width,
-      /Остатки варианта/,
+      /Остатки по размеру и цвету/,
     );
     await check(page, 'storefront', '/brands/' + brand.slug, width, /MVP Atelier/);
   }

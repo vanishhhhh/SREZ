@@ -92,8 +92,17 @@ function AppProviders() {
     </AuthProvider>
   );
 }
-const router = createBrowserRouter(
-  createRoutesFromElements(
+const router = createBrowserRouter([
+  ...(import.meta.env.DEV
+    ? [
+        {
+          id: 'local-workspace-preview',
+          path: '/__preview/workspace',
+          lazy: async () => ({ Component: (await import('./features/dashboard/Preview')).Preview }),
+        },
+      ]
+    : []),
+  ...createRoutesFromElements(
     <Route element={<AppProviders />}>
       <Route path="login" element={<AuthPage key="login" />} />
       <Route path="register" element={<AuthPage key="register" register />} />
@@ -150,6 +159,7 @@ const router = createBrowserRouter(
         <Route path="wishlists/:id" element={protect(<WishlistPage />)} />
         <Route
           path="studio"
+          handle="workspace"
           element={
             <RequireAuth guest={{ path: '/studio', page: <GuestSection section="studio" /> }}>
               <DashboardLayout />
@@ -197,7 +207,7 @@ const router = createBrowserRouter(
       </Route>
     </Route>,
   ),
-);
+]);
 export default function App() {
   return <RouterProvider router={router} />;
 }
