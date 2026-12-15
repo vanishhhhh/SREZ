@@ -127,6 +127,10 @@ for (const width of [1440, 390]) {
   test('neighbor deletion and ordinary request order ' + width, async ({ page }) => {
     test.setTimeout(90000);
     await mixed(page, width);
+    await panel(page, 'Структура');
+    await row(page, section).locator('.studio-outline__select').click();
+    await page.getByLabel('Макет', { exact: true }).selectOption('Три колонки');
+    await page.getByLabel('Текст колонки 2').fill('Только локально');
     await toTop(page, products);
     await insert(page, 'Контакты', products);
     const contact = (await page
@@ -672,4 +676,52 @@ for (const width of [390, 1440])
     await expect(active).toHaveCount(1);
     await expect(active).toContainText('Метка №1');
     await expect(block.getByText(/Выбрано/)).toHaveCount(1);
+  });
+
+for (const width of [390, 1440])
+  test('three columns ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await insert(page, 'Своя секция', 'start');
+    const layout = page.getByLabel('Макет', { exact: true });
+    await layout.selectOption('Три колонки');
+    const canvas = frame(page);
+    const slots = canvas.locator('.local-columns [data-slot]');
+    await expect(slots.filter({ hasText: 'Добавьте фото или текст' })).toHaveCount(3);
+    await page.getByLabel('Колонка 1', { exact: true }).selectOption('Фото');
+    await chooseStudioPhoto(page, button(page, 'Фото колонки 1'), 2);
+    const long = 'Север'.repeat(46);
+    await page.getByLabel('Текст колонки 2').fill(long);
+    await page.getByLabel('Текст колонки 3').fill('Новая серия');
+    await page.getByLabel('Порядок на телефоне').selectOption('312');
+    await panel(page, 'Открыть предпросмотр');
+    await expect(slots.first().locator('img')).toBeVisible();
+    await expect(slots.nth(1)).toHaveText(long);
+    await expect(slots.last()).toHaveText('Новая серия');
+    const [a, b, c] = await slots.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON()),
+    );
+    if (width === 390) {
+      expect(c.bottom).toBeLessThanOrEqual(a.top);
+      expect(a.bottom).toBeLessThanOrEqual(b.top);
+      expect(b.width).toBeGreaterThan(300);
+    } else {
+      expect(a.right).toBeLessThanOrEqual(b.left);
+      expect(b.right).toBeLessThanOrEqual(c.left);
+      expect(a.top).toBe(c.top);
+    }
+    expect(await canvas.locator('body').evaluate((el) => el.scrollWidth)).toBe(width);
+    await panel(page, 'Свойства');
+    for (const mode of ['50/50', 'Во всю ширину', '70/30']) {
+      await layout.selectOption(mode);
+      await expect(canvas.locator('.local-section h2')).toHaveText('Полевые заметки');
+      await expect(slots).toHaveCount(0);
+    }
+    await layout.selectOption('Три колонки');
+    await expect(slots.nth(1)).toHaveText(long);
+    await expect(slots.first().locator('[data-media-src]')).toHaveAttribute(
+      'data-media-src',
+      '/media/assets/2/content',
+    );
+    await expect(page.getByLabel('Порядок на телефоне')).toHaveValue('312');
   });

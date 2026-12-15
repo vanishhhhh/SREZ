@@ -14,9 +14,13 @@ const labels = {
 };
 type Kind = keyof typeof labels;
 type Part = { id: number; kind: Kind; value: string; productID?: number };
+type Slot = { id: number; image: boolean; text: string; photo?: number };
+const orders = ['123', '132', '213', '231', '312', '321'];
 export function starter(photo?: number) {
   return {
     photo,
+    slots: [1, 2, 3].map((id): Slot => ({ id, image: false, text: '' })),
+    phoneOrder: orders[0],
     right: false,
     layout: '70/30',
     overlay: true,
@@ -83,8 +87,8 @@ export function SectionControls({
     next.splice(index + by, 0, ...next.splice(index, 1));
     patch({ parts: next });
   }
-  return (
-    <div className="studio-inspector local-controls">
+  const common = (
+    <>
       <style>{css}</style>
       <p>Локальный прототип · Только в предпросмотре. При обновлении страницы секция исчезнет.</p>
       <div role="group" aria-label="Позиция секции" className="studio-segments">
@@ -95,7 +99,79 @@ export function SectionControls({
           Ниже
         </Button>
       </div>
-      {setting('layout', 'Макет', ['50/50', '70/30', 'Во всю ширину'])}
+      {setting('layout', 'Макет', ['50/50', '70/30', 'Во всю ширину', 'Три колонки'])}
+    </>
+  );
+  const removeButton = (
+    <Button variant="outline" onClick={remove}>
+      Удалить секцию
+    </Button>
+  );
+  if (value.layout === 'Три колонки')
+    return (
+      <div className="studio-inspector local-controls">
+        {common}
+        <Field label="Порядок на телефоне">
+          <select value={value.phoneOrder} onChange={(e) => patch({ phoneOrder: e.target.value })}>
+            {orders.map((order) => (
+              <option key={order} value={order}>
+                {order.split('').join(' → ')}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {value.slots.map((slot) => {
+          const update = (changes: Partial<Slot>) =>
+            patch({
+              slots: value.slots.map((item) => (item === slot ? { ...slot, ...changes } : item)),
+            });
+          return (
+            <div className="local-column-editor" key={slot.id}>
+              <Field label={'Колонка ' + slot.id}>
+                <select
+                  value={slot.image ? 'Фото' : 'Текст'}
+                  onChange={(e) => update({ image: e.target.value === 'Фото' })}
+                >
+                  <option>Текст</option>
+                  <option>Фото</option>
+                </select>
+              </Field>
+              {slot.image ? (
+                <div className="local-photo-picker">
+                  <StudioMediaPicker
+                    libraryOnly
+                    brandID={brandID}
+                    library={library}
+                    current={slot.photo}
+                    label={'Фото колонки ' + slot.id}
+                    disabled={false}
+                    choose={(photo) => update({ photo })}
+                  />
+                  {slot.photo && (
+                    <Button variant="ghost" onClick={() => update({ photo: undefined })}>
+                      Убрать фото
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <Field label={'Текст колонки ' + slot.id}>
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    value={slot.text}
+                    onChange={(e) => update({ text: e.target.value })}
+                  />
+                </Field>
+              )}
+            </div>
+          );
+        })}
+        {removeButton}
+      </div>
+    );
+  return (
+    <div className="studio-inspector local-controls">
+      {common}
       {value.layout === 'Во всю ширину' && photo && (
         <label>
           <input
@@ -233,9 +309,7 @@ export function SectionControls({
           ))}
         </select>
       </Field>
-      <Button variant="outline" onClick={remove}>
-        Удалить секцию
-      </Button>
+      {removeButton}
     </div>
   );
 }
@@ -252,6 +326,35 @@ export function SectionPreview({
   selected: boolean;
 }) {
   const { photo, layout } = value;
+  if (layout === 'Три колонки')
+    return (
+      <section
+        className="local-columns"
+        data-block-id={sectionID}
+        data-preview-selected={selected || undefined}
+      >
+        <style>{css}</style>
+        {value.slots.map((slot) => (
+          <div
+            key={slot.id}
+            data-slot={slot.id}
+            style={{
+              gridColumn: slot.id,
+              gridRow: 1,
+              order: value.phoneOrder.indexOf(String(slot.id)),
+            }}
+          >
+            {slot.image && slot.photo ? (
+              <Media authenticated eager src={'/media/assets/' + slot.photo + '/content'} alt="" />
+            ) : !slot.image && slot.text.trim() ? (
+              <p>{slot.text}</p>
+            ) : (
+              <p>Колонка {slot.id} · Добавьте фото или текст</p>
+            )}
+          </div>
+        ))}
+      </section>
+    );
   const parts = value.parts.filter((part) =>
     part.kind === 'product' ? products.some((p) => p.id === part.productID) : part.value.trim(),
   );
