@@ -147,6 +147,7 @@ for (const width of [1440, 390]) {
     await check(page, [story, products, section, collection]);
     await addLook(page);
     await placePin(page, 0.5, 0.5);
+    await addVideo(page);
     const original = defaultBrandPage();
     const draft = {
       ...original,
@@ -174,7 +175,7 @@ for (const width of [1440, 390]) {
     await button(page, 'Сохранить черновик').click();
     await button(page, 'Опубликовать оформление').click();
     await expect.poll(() => requests).toEqual([{ revision: 1, config: draft }, { revision: 2 }]);
-    await check(page, [story, products, look, section, collection]);
+    await check(page, [story, products, videoID, look, section, collection]);
   });
 }
 
@@ -185,6 +186,7 @@ test('expired session recovers only the ordinary configuration', async ({ page }
   await toTop(page, story);
   await addLook(page);
   await placePin(page, 0.5, 0.5);
+  await addVideo(page);
   const save = '**/api/brands/1/page/draft';
   const refresh = '**/api/auth/refresh';
   await page.route(save, (r) =>
@@ -748,4 +750,63 @@ for (const width of [390, 1440])
       '/media/assets/2/content',
     );
     await expect(page.getByLabel('Порядок на телефоне')).toHaveValue('312');
+  });
+
+const videoID = 'local:video';
+async function addVideo(page: Page) {
+  await insert(page, 'Видео кампании', products);
+  await page.getByLabel('Название видео').fill('Полевые заметки');
+  await expect(frame(page).locator('.local-video h2')).toHaveText('Полевые заметки');
+}
+for (const width of [390, 1440])
+  test('campaign video ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const requests: string[] = [];
+    page.on('request', (req) => {
+      if (req.resourceType() === 'media' || req.url().includes('campaign.webm'))
+        requests.push(req.url());
+    });
+    await page.goto('/studio/brands/1?tab=page');
+    await addVideo(page);
+    await check(page, [products, videoID]);
+    await toTop(page, videoID);
+    await check(page, [videoID, products]);
+    const block = frame(page).locator('.local-video');
+    const video = block.locator('video');
+    const play = block.getByRole('button', { name: 'Смотреть видео' });
+    await expect(play).toBeVisible();
+    await expect(video).toHaveAttribute('poster', '/media/assets/1/content');
+    await expect(video).not.toHaveAttribute('src');
+    await expect(video).toBeHidden();
+    await expect(video).toHaveJSProperty('autoplay', false);
+    await expect(video).toHaveJSProperty('playsInline', true);
+    await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin');
+    const size = () => video.evaluate((el) => [el.clientWidth, el.clientHeight]);
+    const before = await size();
+    expect(requests).toEqual([]);
+    const clip = '**/local-tests/campaign.webm';
+    await page.route(clip, (route) => route.fulfill({ status: 404 }));
+    if (width === 390) await play.press('Enter');
+    else await play.tap();
+    await expect(block.getByRole('alert')).toContainText('Попробуйте ещё раз');
+    expect(requests.length).toBeGreaterThan(0);
+    await expect(video).not.toHaveAttribute('src');
+    await expect(video).toBeHidden();
+    expect(await size()).toEqual(before);
+    await page.unroute(clip);
+    if (width === 390) await play.tap();
+    else await play.press('Enter');
+    await expect(video).toBeVisible();
+    await expect(video).toHaveJSProperty('controls', true);
+    await expect
+      .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
+      .toBeGreaterThan(0);
+    await expect(video).toHaveJSProperty('paused', false);
+    await expect(block.getByRole('alert')).toHaveCount(0);
+    expect(await size()).toEqual(before);
+    await video.press('Space');
+    await expect(video).toHaveJSProperty('paused', true);
+    await (await actions(page, videoID)).locator('[data-move="down"]').press('Enter');
+    await check(page, [products, videoID]);
+    await expect(block.locator('h2')).toHaveText('Полевые заметки');
   });

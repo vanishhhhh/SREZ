@@ -27,6 +27,7 @@ export function BlockDiagram({ type }: { type: BlockType }) {
 
 export function BlockLibrary({
   drop,
+  addVideo,
   addLook,
   addCollection,
   addSection,
@@ -39,6 +40,7 @@ export function BlockLibrary({
   close,
 }: {
   drop?: DropOptions;
+  addVideo?: () => void;
   addLook?: () => void;
   addCollection?: () => void;
   addSection?: () => void;
@@ -99,6 +101,18 @@ export function BlockLibrary({
           >
             <BlockDiagram type="photo-text" />
             <strong>Образ с фото</strong>
+            <small>Локальный прототип</small>
+          </button>
+        )}
+        {import.meta.env.DEV && addVideo && (
+          <button
+            type="button"
+            className="studio-block-card"
+            aria-label="Добавить: Видео кампании"
+            onClick={addVideo}
+          >
+            <BlockDiagram type="image" />
+            <strong>Видео кампании</strong>
             <small>Локальный прототип</small>
           </button>
         )}

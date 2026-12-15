@@ -1,3 +1,4 @@
+import { VideoPreview, VideoControls, videoID } from './LocalVideo';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
@@ -67,7 +68,9 @@ const compactWorkspace = '(max-width: 1150px)';
 type Placement = { id: string; index: number };
 function placementsFor(ids: string[]): Placement[] {
   return ids.flatMap((id, index) =>
-    id === sectionID || id === collectionID || id === lookID ? [{ id, index }] : [],
+    id === sectionID || id === collectionID || id === lookID || id === videoID
+      ? [{ id, index }]
+      : [],
   );
 }
 type WorkspacePane = 'structure' | 'properties' | 'style' | 'canvas';
@@ -211,7 +214,9 @@ function BrandPageForm({
     Collection & { photo?: number; ratio?: string; align?: string; pins?: Pins; activePin?: number }
   >();
   const editingLook = sectionMode && look && highlight === lookID;
-  const editingLocal = editingSection || editingCollection || editingLook;
+  const [videoTitle, setVideoTitle] = useState<string>();
+  const editingVideo = sectionMode && videoTitle !== undefined && highlight === videoID;
+  const editingLocal = editingVideo || editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
     editVersion.current += 1;
@@ -305,6 +310,15 @@ function BrandPageForm({
         detail: title ? name : undefined,
       };
     }
+    if (sectionMode && id === videoID)
+      return {
+        id,
+        block,
+        diagram: 'image' as const,
+        name: 'Видео кампании',
+        title: 'Видео кампании',
+        detail: videoTitle,
+      };
     const custom = sectionMode && id === sectionID;
     const outfit = sectionMode && id === lookID;
     const name = sectionMode
@@ -327,7 +341,9 @@ function BrandPageForm({
     ? placements.map(({ id, index }) => ({
         index,
         node:
-          id === lookID && look ? (
+          id === videoID && videoTitle !== undefined ? (
+            <VideoPreview key={id} title={videoTitle} selected={editingVideo && !fullscreen} />
+          ) : id === lookID && look ? (
             <LookPreview
               key={id}
               value={look}
@@ -539,6 +555,7 @@ function BrandPageForm({
     } else if (sectionMode) {
       setUndo(undefined);
       if (id === sectionID) setSection(undefined);
+      if (id === videoID) setVideoTitle(undefined);
       if (id === lookID) setLook(undefined);
       if (id === collectionID) setCollection(undefined);
     }
@@ -973,7 +990,11 @@ function BrandPageForm({
             ref={libraryButton}
             disabled={config.blocks.length >= 20 || uploads > 0}
             onClick={() =>
-              setInsertAt(sectionMode && !section && !collection && !look ? 'start' : selectedID)
+              setInsertAt(
+                sectionMode && !section && !collection && !look && videoTitle === undefined
+                  ? 'start'
+                  : selectedID,
+              )
             }
           >
             Добавить блок
@@ -1245,7 +1266,12 @@ function BrandPageForm({
                   }
                 : undefined
             }
-            onSelect={fullscreen ? undefined : (id) => selectBlock(id, 'properties', false)}
+            onSelect={
+              fullscreen
+                ? undefined
+                : (id) =>
+                    selectBlock(id, sectionMode && id === videoID ? 'canvas' : 'properties', false)
+            }
             onEscape={fullscreen ? closePreview : undefined}
           >
             {identity ? (
@@ -1302,13 +1328,15 @@ function BrandPageForm({
             <h3 ref={inspectorTitle} tabIndex={-1}>
               {stylePanel
                 ? 'Стиль страницы'
-                : editingLook
-                  ? 'Образ с фото'
-                  : editingCollection
-                    ? 'Подборка товаров'
-                    : editingSection
-                      ? 'Своя секция'
-                      : definition.label}
+                : editingVideo
+                  ? 'Видео кампании'
+                  : editingLook
+                    ? 'Образ с фото'
+                    : editingCollection
+                      ? 'Подборка товаров'
+                      : editingSection
+                        ? 'Своя секция'
+                        : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1381,6 +1409,12 @@ function BrandPageForm({
                 )}
               </div>
             </div>
+          ) : editingVideo && videoTitle !== undefined ? (
+            <VideoControls
+              title={videoTitle}
+              change={setVideoTitle}
+              remove={() => removeBlock(videoID)}
+            />
           ) : editingLook && look ? (
             <CollectionControls
               key={lookID}
@@ -1580,6 +1614,17 @@ function BrandPageForm({
       {insertAt !== undefined && (
         <BlockLibrary
           drop={sectionMode ? dropStarter() : undefined}
+          addVideo={
+            sectionMode && videoTitle === undefined
+              ? () => {
+                  insertPosition(videoID);
+                  setVideoTitle('');
+                  setInsertAt(undefined);
+                  selectBlock(videoID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
           addLook={
             sectionMode && !look
               ? () => {
