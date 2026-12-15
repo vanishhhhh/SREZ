@@ -92,6 +92,7 @@ func newPVMHTTP(t *testing.T) (*Handler, *sqlx.DB) {
 	brands := postgresql.NewBrands(db)
 	h := New(usecase.NewUsers(postgresql.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(postgresql.NewProducts(db), brands))
 	h.SetManagement(usecase.NewManagement(postgresql.NewManagement(db)))
+	h.SetDrops(usecase.NewDrops(h.management, postgresql.NewManagement(db)))
 	if err = h.EnableAuth(authWithTestInbox(t, h, db, security.NewPasswords(2), tokens), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 50}); err != nil {
 		t.Fatal(err)
 	}

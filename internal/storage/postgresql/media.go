@@ -38,6 +38,12 @@ func loadMediaUpload(ctx context.Context, q sqlx.ExtContext, uid, id int64, lock
 	if e != nil {
 		return nil, mediaMissing(e)
 	}
+	if u.Asset.Purpose == usecase.DropCoverPurpose {
+		e = q.QueryRowxContext(ctx, "SELECT drop_id,drop_version FROM drop_cover_targets WHERE asset_id=$1 AND brand_id=$2", u.AssetID, u.Asset.BrandID).Scan(&u.Asset.DropID, &u.Asset.DropVersion)
+		if e != nil {
+			return nil, mediaMissing(e)
+		}
+	}
 	return &u, nil
 }
 func (s *Media) Upload(ctx context.Context, uid, id int64) (*usecase.MediaUpload, error) {
@@ -89,6 +95,11 @@ func (t *managementTx) CreateMediaUpload(ctx context.Context, u *usecase.MediaUp
 	e := t.tx.QueryRowxContext(ctx, `INSERT INTO media_assets(initiated_by,purpose,target_user_id,brand_id,product_id,color_id,bucket,object_key) VALUES($1,$2,NULLIF($3,0),NULLIF($4,0),NULLIF($5,0),NULLIF($6,0),$7,$8) RETURNING id,state,created_at,expires_at`, u.InitiatedBy, a.Purpose, a.TargetUserID, a.BrandID, a.ProductID, a.ColorID, a.Bucket, a.ObjectKey).Scan(&a.ID, &a.State, &a.CreatedAt, &a.ExpiresAt)
 	if e != nil {
 		return e
+	}
+	if a.Purpose == usecase.DropCoverPurpose {
+		if _, e = t.tx.ExecContext(ctx, "INSERT INTO drop_cover_targets(asset_id,drop_id,brand_id,drop_version) VALUES($1,$2,$3,$4)", a.ID, a.DropID, a.BrandID, a.DropVersion); e != nil {
+			return e
+		}
 	}
 	u.AssetID = a.ID
 	return t.tx.QueryRowxContext(ctx, `INSERT INTO media_upload_requests(asset_id,initiated_by,expected_size,expected_mime,image_id,position) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,state,created_at`, u.AssetID, u.InitiatedBy, u.ExpectedSize, u.ExpectedMIME, u.ImageID, u.Position).Scan(&u.ID, &u.State, &u.CreatedAt)
@@ -142,10 +153,13 @@ func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.Medi
  WHERE r.asset_id=a.id AND r.purpose=a.purpose AND (
  (r.purpose='user_avatar' AND r.user_id=$2 AND $2>0) OR
  (r.purpose IN ('brand_logo','brand_banner') AND b.status='active') OR
- (r.purpose='product_image' AND b.status='active' AND p.status='published') OR
+ (r.purpose='drop_cover' AND b.status='active' AND EXISTS(
+ SELECT FROM drops d WHERE d.brand_id=b.id AND d.cover_media_id=a.id AND d.status IN ('scheduled','released','archived'))) OR
+ (r.purpose='product_image' AND b.status='active' AND (p.status='published' OR EXISTS(
+ SELECT FROM drop_products dp WHERE dp.preview_media_id=a.id AND dp.product_id=p.id AND dp.brand_id=b.id AND dp.status='scheduled'))) OR
  (r.purpose='brand_editorial_image' AND b.status='active' AND EXISTS(
  SELECT 1 FROM brand_page_media s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
- (r.purpose IN ('brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
+ (r.purpose IN ('drop_cover','brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
  SELECT 1 FROM brand_memberships m WHERE m.brand_id=r.brand_id AND m.user_id=$2 AND m.status='active'
  AND (m.role='owner' OR EXISTS(
  SELECT 1 FROM brand_membership_grants g WHERE g.user_id=m.user_id AND g.brand_id=m.brand_id AND g.grant_name='editor'))))))`, id, uid)
@@ -268,4 +282,9 @@ func (s *Media) WithReadyMedia(ctx context.Context, id int64, fn func() error) e
 		return err
 	}
 	return tx.Commit()
+}
+
+func (t *managementTx) SetDropCover(ctx context.Context, id, version, asset int64) error {
+	return mediaChanged(t.tx.ExecContext(ctx, `UPDATE drops SET cover_media_id=NULLIF($4,0),version=version+1,updated_at=clock_timestamp()
+ WHERE id=$1 AND brand_id=$2 AND version=$3 AND status IN ('draft','scheduled')`, id, t.brandID, version, asset))
 }

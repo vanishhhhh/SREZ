@@ -24,6 +24,7 @@ import (
 )
 
 type application struct {
+	drops       *usecase.Drops
 	handler     *handler.Handler
 	orders      *usecase.Orders
 	media       *usecase.Media
@@ -87,6 +88,8 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	h.SetQR(brandsRepo, authCfg)
 	h.SetFollowing(brandsRepo)
 	h.SetManagement(management)
+	drops := usecase.NewDrops(management, postgresql.NewManagement(db))
+	h.SetDrops(drops)
 	crm := buildCRM(db, authCfg)
 	h.SetCRM(crm)
 	var fileImports *postgresql.CRMImports
@@ -103,7 +106,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{handler: h, orders: orders, media: media, payments: paymentService, crm: crm, fileImports: fileImports}, nil
+	return application{drops: drops, handler: h, orders: orders, media: media, payments: paymentService, crm: crm, fileImports: fileImports}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
