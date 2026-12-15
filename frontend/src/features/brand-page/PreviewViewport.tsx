@@ -321,6 +321,10 @@ export function PreviewViewport({
             onClick={(event) => {
               if (crop || touchScroll.current?.moved) return;
               const hit = previewElement(event.clientX, event.clientY);
+              if (import.meta.env.DEV && hit?.matches('.look-select')) {
+                (hit as HTMLButtonElement).click();
+                return;
+              }
               const paging = hit?.closest<HTMLButtonElement>('.pagination button');
               if (onCatalogStep && paging) {
                 if (!paging.disabled) onCatalogStep(paging.matches(':first-child') ? -1 : 1);
@@ -399,6 +403,7 @@ export function PreviewViewport({
               }}
               onClickCapture={(event) => {
                 const element = event.target as Element;
+                if (import.meta.env.DEV && element.matches('.look-select')) return;
                 if (onCatalogStep && element.closest?.('.pagination button')) return;
                 const section = element.closest?.<HTMLElement>('[data-block-id]');
                 if (!crop && section?.dataset.blockId) onSelect?.(section.dataset.blockId);

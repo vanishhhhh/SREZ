@@ -331,6 +331,7 @@ function BrandPageForm({
             <LookPreview
               key={id}
               value={look}
+              activate={(activePin) => setLook({ ...look, activePin })}
               products={choices}
               selected={!!editingLook && !fullscreen}
             />

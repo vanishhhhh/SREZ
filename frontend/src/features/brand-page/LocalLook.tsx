@@ -9,6 +9,7 @@ export function LookPreview({
   value,
   products,
   selected,
+  activate,
 }: {
   value: {
     photo?: number;
@@ -20,8 +21,10 @@ export function LookPreview({
   };
   products: ProductCard[];
   selected: boolean;
+  activate: (id: number) => void;
 }) {
   const items = value.ids.flatMap((id) => products.filter((p) => p.id === id));
+  const hasPins = items.some((item) => value.pins?.[item.id]);
   return (
     <section
       className="container local-look"
@@ -49,11 +52,32 @@ export function LookPreview({
                     <li
                       key={product.id}
                       data-look-item={product.id}
+                      data-pinned-list={hasPins || undefined}
+                      aria-current={value.activePin === product.id || undefined}
                       data-active={value.activePin === product.id}
                     >
+                      {value.pins?.[product.id] && (
+                        <button
+                          type="button"
+                          className="look-select"
+                          aria-pressed={value.activePin === product.id}
+                          aria-label={[
+                            'Метка №' + (i + 1),
+                            product.name,
+                            money(product.price_kopecks),
+                          ].join(', ')}
+                          onClick={() => activate(product.id)}
+                        />
+                      )}
                       <Link to={`/products/${product.id}`}>
                         <Media className="look-thumb" src={product.preview_image_url} alt="" />
-                        <span data-number={value.pins?.[product.id] ? i + 1 : undefined}>
+                        <span>
+                          {value.pins?.[product.id] && (
+                            <small>
+                              Метка №{i + 1}
+                              {value.activePin === product.id ? ' · Выбрано' : ''}
+                            </small>
+                          )}
                           {product.name}
                         </span>
                         <strong>{money(product.price_kopecks)}</strong>

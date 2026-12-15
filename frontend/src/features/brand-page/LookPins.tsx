@@ -182,9 +182,12 @@ export function PreviewPins({
               aria-pressed={active === item.id}
               onClick={() => {
                 activate(item.id);
-                doc
-                  .querySelector('[data-look-item="' + item.id + '"]')
-                  ?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                // Focus the row before scrolling can hide its pin. Preview links remain inert.
+                const row = doc.querySelector<HTMLElement>('[data-look-item="' + item.id + '"]');
+                row
+                  ?.querySelector<HTMLButtonElement>('.look-select')
+                  ?.focus({ preventScroll: true });
+                row?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
               }}
             >
               {i + 1}

@@ -607,3 +607,69 @@ for (const width of [1440, 390])
     await button(page, 'Убрать товар 2').tap();
     await expect(pin).toHaveCount(0);
   });
+
+for (const width of [390, 1440])
+  test('pin focus after scrolling ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 650 : 900 });
+    const name = 'Парка «Лес» с утеплённой подкладкой и съёмным капюшоном для холодной погоды';
+    await page.route('**/api/products?**', async (route) => {
+      const response = await route.fetch();
+      const items = await response.json();
+      for (const item of items) if (item.id === 3) item.name = name;
+      await route.fulfill({ response, json: items });
+    });
+    await page.goto('/studio/brands/1?tab=page');
+    await expect(row(page, products)).toHaveCount(1);
+    const block = await addLook(page);
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption('1');
+    await placePin(page, 0.5, 0.1);
+    await page.getByLabel('Вещь для метки').selectOption('1');
+    await placePin(page, 0.6, 0.75);
+    await panel(page, 'Открыть предпросмотр');
+    const photo = block.locator('.look-photo');
+    async function show() {
+      await photo.evaluate((el) =>
+        el.ownerDocument.scrollingElement!.scrollBy({
+          top: el.getBoundingClientRect().top - 90,
+          behavior: 'instant',
+        }),
+      );
+    }
+    await show();
+    const first = page.locator('[data-pin="3"]');
+    const second = page.locator('[data-pin="1"]');
+    const active = block.locator('li[data-active=true]');
+    const parka = block.locator('[data-look-item="3"] button');
+    const coat = block.locator('[data-look-item="1"] button');
+    await first.focus();
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText(name);
+    if (width === 390) await expect(first).toBeHidden();
+    await expect(parka).toBeFocused();
+    await expect(parka).toBeInViewport();
+    await expect(active).toContainText('Метка №1');
+    await expect(block.getByText(/Выбрано/)).toHaveCount(1);
+    await expect(active).toContainText(money(2290000));
+    await expect(active.locator('img')).toBeVisible();
+    await expect(active).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(await block.evaluate((el) => el.ownerDocument.documentElement.scrollWidth)).toBe(width);
+    await page.keyboard.press('Tab');
+    await expect(coat).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(active).toContainText('Метка №2');
+    await page.keyboard.press('Shift+Tab');
+    await expect(parka).toBeFocused();
+    await expect(parka).toBeInViewport();
+    await show();
+    await second.tap();
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText('Метка №2');
+    await expect(active).toContainText('Плащ «Север»');
+    await show();
+    await first.click();
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText('Метка №1');
+    await expect(block.getByText(/Выбрано/)).toHaveCount(1);
+  });
