@@ -139,6 +139,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  collection_writes_enabled?: boolean;
   max_write_version?: number;
 };
 
@@ -388,6 +389,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    collection_writes_enabled: v.collection_writes_enabled === true,
     ...(positiveID(v.max_write_version) ? { max_write_version: v.max_write_version } : {}),
     published_revision: typeof revision === 'number' ? revision : null,
   };

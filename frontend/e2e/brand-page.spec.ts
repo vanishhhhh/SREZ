@@ -318,3 +318,49 @@ test('curated products follow the published snapshot and current public catalog'
     await api.dispose();
   }
 });
+
+test('collection rollout keeps the editor readable with writes disabled', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const api = await playwright.request.newContext({ baseURL });
+  try {
+    const owner = await account(api, 'rollout');
+    const { brand } = await seedCatalog(api, owner, 1);
+    await login(page, owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let existing = false;
+    await page.route('**/api/brands/' + brand.id + '/page/manage', async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      state.collection_writes_enabled = false;
+      state.max_write_version = 3;
+      if (existing) {
+        state.revision = 1;
+        state.draft.schema_version = 2;
+        state.draft.blocks.push({
+          type: 'collection',
+          id: 'selection',
+          layout: 'grid',
+          content: { source: 'brand_selection', title: 'Выбор марки' },
+        });
+      }
+      await route.fulfill({ response, json: state });
+    });
+    await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Добавить: Текст', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Добавить: Подборка товаров' })).toHaveCount(0);
+    existing = true;
+    await page.reload();
+    await expect(page.locator('[data-editor-block=collection]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Опубликовать оформление' })).toBeDisabled();
+    await stylePanel(page);
+    await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#eceae4');
+    await expect(page.getByRole('button', { name: 'Сохранить черновик' })).toBeDisabled();
+  } finally {
+    await api.dispose();
+  }
+});

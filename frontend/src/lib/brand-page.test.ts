@@ -87,3 +87,33 @@ it('reads ordered selections on supported snapshots without accepting copied cat
     ).toBeUndefined();
   }
 });
+
+it('requires explicit collection write permission without gating reads', () => {
+  const legacy = defaultBrandPage();
+  const draft = {
+    ...legacy,
+    schema_version: 2,
+    blocks: [
+      ...legacy.blocks,
+      {
+        id: 'selection',
+        type: 'collection',
+        layout: 'grid',
+        content: { source: 'brand_selection' },
+      },
+    ],
+  };
+  const state = {
+    revision: 2,
+    published_revision: 1,
+    draft,
+    published: draft,
+    max_write_version: 3,
+  };
+  for (const value of [undefined, false, 'true', true]) {
+    const editor = readBrandPageEditor({ ...state, collection_writes_enabled: value });
+    expect(editor?.collection_writes_enabled).toBe(value === true);
+    expect(editor?.draft).toEqual(draft);
+    expect(editor?.published).toEqual(draft);
+  }
+});

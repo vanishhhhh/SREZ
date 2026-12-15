@@ -9,6 +9,9 @@ import (
 
 var ErrBrandPageWritesLimited = errors.New("brand page version is read-only during rollout")
 
+// EnableCollectionWrites opts in at startup after all readers support the block.
+func (m *Management) EnableCollectionWrites() { m.collectionWritesEnabled = true }
+
 // LimitBrandPageWrites is applied once at startup, before routes are served.
 // Read support remains independent of the write gate.
 func (m *Management) LimitBrandPageWrites(version int) error {
@@ -89,6 +92,9 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			}
 			// Check both draft writes and publication under the existing brand lock.
 			for _, block := range page.Draft.Blocks {
+				if block.Type == entities.BrandPageCollection && !m.collectionWritesEnabled {
+					return ErrBrandPageWritesLimited
+				}
 				for _, productID := range block.Content.ProductIDs {
 					product, err := tx.Product(ctx, productID)
 					if err != nil {
@@ -103,6 +109,7 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 				return err
 			}
 		}
+		page.CollectionWritesEnabled = m.collectionWritesEnabled
 		page.MaxWriteVersion = m.brandPageWriteVersion
 		page.MediaIDs, err = tx.BrandEditorialMedia(ctx)
 		return err

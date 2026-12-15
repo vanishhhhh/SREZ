@@ -64,9 +64,10 @@ type ManagementRepository interface {
 	ProductBrand(context.Context, int64) (int64, error)
 }
 type Management struct {
-	repo                  ManagementRepository
-	brandPageWriteVersion int
-	inventoryQA           bool
+	repo                    ManagementRepository
+	brandPageWriteVersion   int
+	collectionWritesEnabled bool
+	inventoryQA             bool
 }
 
 func NewManagement(repo ManagementRepository) *Management {

@@ -140,10 +140,11 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
-	MaxWriteVersion   int              `json:"max_write_version"`
-	MediaIDs          []int64          `json:"media_ids"`
-	Draft             BrandPageConfig  `json:"draft"`
-	Published         *BrandPageConfig `json:"published"`
-	Revision          int64            `json:"revision"`
-	PublishedRevision *int64           `json:"published_revision"`
+	CollectionWritesEnabled bool             `json:"collection_writes_enabled"`
+	MaxWriteVersion         int              `json:"max_write_version"`
+	MediaIDs                []int64          `json:"media_ids"`
+	Draft                   BrandPageConfig  `json:"draft"`
+	Published               *BrandPageConfig `json:"published"`
+	Revision                int64            `json:"revision"`
+	PublishedRevision       *int64           `json:"published_revision"`
 }

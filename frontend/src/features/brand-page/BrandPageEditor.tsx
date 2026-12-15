@@ -422,7 +422,10 @@ function BrandPageForm({
       ? 'Из стиля страницы · ' + spacingTokens[config.style.spacing]
       : 'Из стиля страницы · По умолчанию'
     : undefined;
-  const writeLimited = config.schema_version > (saved.max_write_version ?? 3);
+  const canAddCollection =
+    saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
+  const writeLimited =
+    config.schema_version > (saved.max_write_version ?? 3) || (hasSelection && !canAddCollection);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
   const library = useMemo(
@@ -480,6 +483,7 @@ function BrandPageForm({
     setLocalMedia((current) => [id, ...current]);
   }
   function addBlock(type: BlockType) {
+    if (type === 'collection' && !canAddCollection) return;
     if (
       config.blocks.length >= 20 ||
       uploads > 0 ||
@@ -697,7 +701,7 @@ function BrandPageForm({
   const definition = brandPageBlocks[block.type];
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
-    ...(!sectionMode && !hasSelection ? ['collection' as const] : []),
+    ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
     ...(identity && !hasHero ? ['hero' as const] : []),
     ...editorialBlocks,
     ...(!config.blocks.some((item) => item.type === 'story') ? ['story' as const] : []),

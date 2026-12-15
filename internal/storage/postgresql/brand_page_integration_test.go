@@ -199,3 +199,39 @@ func TestPostgresBrandPageV5RolloutAndRevision(t *testing.T) {
 		t.Fatal("support-only member published V5 draft", err)
 	}
 }
+
+func TestBrandPageCollectionRollout(t *testing.T) {
+	f := newPVMFixture(t, true)
+	ctx := context.Background()
+	ordinary := entities.DefaultBrandPage(entities.BrandAppearance{})
+	ordinary.SchemaVersion = entities.BrandPageEditorialVersion
+	saved, err := f.m.SaveBrandPage(ctx, f.owner, f.brand, 0, ordinary)
+	pvmCheck(t, err)
+	published, err := f.m.PublishBrandPage(ctx, f.owner, f.brand, saved.Revision)
+	pvmCheck(t, err)
+	if published.CollectionWritesEnabled || published.MaxWriteVersion != 3 {
+		t.Fatal("unexpected defaults")
+	}
+	draft := ordinary
+	draft.Blocks = append(draft.Blocks, entities.BrandPageBlock{ID: "selection", Type: entities.BrandPageCollection, Layout: "grid", Content: entities.BrandPageContent{Source: "brand_selection", ProductIDs: []int64{f.product}}})
+	if _, err = f.m.SaveBrandPage(ctx, f.owner, f.brand, published.Revision, draft); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("disabled save: %v", err)
+	}
+	writer := usecase.NewManagement(postgresql.NewManagement(f.db))
+	writer.EnableCollectionWrites()
+	saved, err = writer.SaveBrandPage(ctx, f.owner, f.brand, published.Revision, draft)
+	pvmCheck(t, err)
+	if !saved.CollectionWritesEnabled {
+		t.Fatal("missing capability")
+	}
+	if _, err = f.m.PublishBrandPage(ctx, f.owner, f.brand, saved.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("disabled publish: %v", err)
+	}
+	published, err = writer.PublishBrandPage(ctx, f.owner, f.brand, saved.Revision)
+	pvmCheck(t, err)
+	read, err := f.m.EditBrandPage(ctx, f.owner, f.brand)
+	pvmCheck(t, err)
+	if read.CollectionWritesEnabled || read.Revision != published.Revision || read.Published == nil || read.Published.Blocks[4].Content.ProductIDs[0] != f.product || read.Draft.Blocks[4].Type != entities.BrandPageCollection {
+		t.Fatal("collection read failed with writes disabled")
+	}
+}
