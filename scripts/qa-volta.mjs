@@ -69,9 +69,9 @@ async function freePort() {
   return port;
 }
 let cleanup = false;
-try {
+validation: try {
   for (const path of Object.values(dirs)) mkdirSync(path);
-  run('openssl', [
+  if (!process.argv.includes('--config-only')) run('openssl', [
     'req',
     '-x509',
     '-newkey',
@@ -162,9 +162,30 @@ try {
     }),
     { mode: 0o600 },
   );
-  const production = JSON.parse(
-    run('docker', composeArgs.slice(0, -2).concat('config', '--format', 'json')),
+  const productionConfig = () =>
+    JSON.parse(run('docker', composeArgs.slice(0, -2).concat('config', '--format', 'json')));
+  const production = productionConfig();
+  const defaults = production.services.app.environment;
+  check(
+    defaults.SREZ_ADDRESS_SUGGESTIONS_ENABLED === 'false' && defaults.SREZ_DADATA_API_KEY === '',
+    'Address suggestions must default to disabled',
   );
+  // Only render configuration. Never start the QA stack with the provider enabled.
+  environment.SREZ_ADDRESS_SUGGESTIONS_ENABLED = 'true';
+  environment.SREZ_DADATA_API_KEY = 'synthetic-dadata-key';
+  const enabled = productionConfig();
+  delete environment.SREZ_ADDRESS_SUGGESTIONS_ENABLED;
+  delete environment.SREZ_DADATA_API_KEY;
+  for (const [name, service] of Object.entries(enabled.services)) {
+    const env = service.environment ?? {};
+    check(
+      name === 'app'
+        ? env.SREZ_ADDRESS_SUGGESTIONS_ENABLED === 'true' &&
+            env.SREZ_DADATA_API_KEY === 'synthetic-dadata-key'
+        : !('SREZ_DADATA_API_KEY' in env),
+      'Incorrect DaData environment for ' + name,
+    );
+  }
   check(
     production.name === project && Object.keys(production.services).length === 5,
     'Unexpected production services',
@@ -195,6 +216,10 @@ try {
     'Production Compose must default to V3 until the V4 rollout is approved',
   );
   console.log('Production Compose topology validated');
+  if (process.argv.includes('--config-only')) {
+    // Leave through finally so temporary files are removed.
+    break validation;
+  }
   appendFileSync(envFile, 'SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE=4\n');
   cleanup = true;
   run(
