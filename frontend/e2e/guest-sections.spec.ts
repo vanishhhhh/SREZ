@@ -395,7 +395,7 @@ test('desktop navigation keeps its alignment across public routes and sign-in', 
   await home.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(header.getByRole('link', { name: 'SREZ — главная' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /здравствуйте/ })).toBeVisible();
+  await expect(page.locator('.home-greeting').getByText(/здравствуйте/)).toBeVisible();
   expect((await catalog.boundingBox())!.x).toBeCloseTo(x, 0);
   await expect(header.getByRole('link', { name: 'Избранное: 1' })).toBeVisible();
   await expect(header.getByRole('link', { name: 'Корзина: 2' })).toBeVisible();

@@ -5,7 +5,7 @@ import { defaultBrandPage } from '../src/lib/brand-page';
 import type { Cart, Order } from '../src/features/buyer/types';
 import type { Brand, MyBrand, ProductCard, ProductDetail } from '../src/lib/types';
 
-const guestTitle = 'SREZ — маркетплейс российских стритвир-брендов.';
+const guestTitle = 'Российский стритвир';
 const day = 24 * 60 * 60 * 1000;
 const dateFromNow = (milliseconds: number) => new Date(Date.now() + milliseconds).toISOString();
 
@@ -108,6 +108,7 @@ const order: Order = {
 interface SessionFixture {
   signedIn: boolean;
   userID: number;
+  displayName?: string;
   brands?: MyBrand[];
   invitations?: MyBrand[];
   personal?: boolean;
@@ -145,7 +146,7 @@ async function fixtures(
         json: {
           id: identity.userID,
           username: 'welcome_user_' + identity.userID,
-          display_name: 'Участник ' + identity.userID,
+          display_name: identity.displayName ?? 'Участник ' + identity.userID,
           avatar_url: '',
           email: 'welcome@example.test',
           email_verification_required: true,
@@ -273,7 +274,11 @@ for (const width of [390, 1440, 1920]) {
     await expect(photo).toHaveCSS('object-fit', 'cover');
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1536);
     const hero = main.locator('#welcome-intro');
-    await expect(hero.getByRole('link')).toHaveCount(0);
+    await expect(hero.getByRole('link', { name: 'Найти бренд' })).toHaveAttribute(
+      'href',
+      '/brands',
+    );
+    await expect(hero.getByText('Твоя свобода.')).toBeVisible();
     const heading = hero.getByRole('heading', { level: 1, name: guestTitle });
     await expect(heading).toBeVisible();
     await expect(heading).toHaveCSS('font-family', /Manrope/);
@@ -284,13 +289,18 @@ for (const width of [390, 1440, 1920]) {
     await page.evaluate(() => document.fonts.ready);
     const imageBox = (await photo.boundingBox())!;
     const titleBox = (await heading.boundingBox())!;
-    expect(titleBox.y).toBeGreaterThan(imageBox.y + imageBox.height / 2);
-    const fade = await hero.evaluate((el) => getComputedStyle(el, '::after').height);
-    expect(titleBox.y + titleBox.height).toBeLessThan(
-      imageBox.y + imageBox.height - parseFloat(fade),
-    );
+    const actionBox = (await hero.getByRole('link', { name: 'Открыть каталог' }).boundingBox())!;
+    expect(titleBox.y).toBeGreaterThan(imageBox.y + imageBox.height / 3);
+    expect(titleBox.y + titleBox.height).toBeLessThan(imageBox.y + imageBox.height);
+    expect(actionBox.y + actionBox.height).toBeLessThan(imageBox.y + imageBox.height);
+    expect(
+      actionBox.x >= titleBox.x + titleBox.width || actionBox.y >= titleBox.y + titleBox.height,
+    ).toBe(true);
     if (width === 390) expect(titleBox.height).toBeGreaterThan(35);
-    await expect(main.getByRole('link', { name: 'Открыть каталог', exact: true })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'Открыть каталог', exact: true })).toHaveAttribute(
+      'href',
+      '/catalog',
+    );
     await expect(main.getByRole('link', { name: 'Весь каталог' })).toHaveAttribute(
       'href',
       '/catalog',
@@ -313,6 +323,15 @@ for (const width of [390, 1440, 1920]) {
       'aspect-ratio',
       '4 / 3',
     );
+    if (width === 390) {
+      const tiles = main.locator('.home-brands .brand-tile');
+      const [lead, second, third] = await tiles.evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect()),
+      );
+      expect(second.width).toBeLessThan(lead.width / 2);
+      expect(third.top).toBeCloseTo(second.top, 0);
+      expect(third.left).toBeGreaterThan(second.right);
+    }
     await expect(main.locator('.welcome > *')).toHaveCount(3);
     expect(
       await main
@@ -357,7 +376,7 @@ for (const width of [390, 1440, 1920]) {
     await main.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      main.getByRole('heading', { level: 1, name: /Участник 1, здравствуйте/ }),
+      main.locator('.home-greeting').getByText(/Участник 1, здравствуйте/),
     ).toBeVisible();
   });
 
@@ -397,7 +416,7 @@ for (const width of [390, 1440, 1920]) {
 
       const main = page.getByRole('main');
       await expect(
-        main.getByRole('heading', { level: 1, name: 'Участник 1, здравствуйте' }),
+        main.locator('.home-greeting').getByText(/Участник 1, здравствуйте/),
       ).toBeVisible();
       const studio = main.getByRole('region', { name: 'Студия бренда', exact: true });
       await expect(studio).toContainText(
@@ -426,7 +445,17 @@ for (const width of [390, 1440, 1920]) {
         main.getByRole('heading', { name: /^(Покупка|Сохранённое|Корзина|Избранное|Вишлисты)$/ }),
       ).toHaveCount(0);
       await expect(main.locator('#latest .product-tile')).toHaveCount(4);
-      await expect(main.locator('.home-greeting')).toHaveCSS('background-image', /fashion-cover/);
+      await expect(main.getByRole('heading', { level: 1, name: guestTitle })).toBeVisible();
+      await expect(main.locator('.home-landscape img')).toHaveAttribute('src', /home-landscape/);
+      await expect(main.getByText('Твоя свобода.')).toBeVisible();
+      await expect(main.getByRole('link', { name: 'Открыть каталог' })).toHaveAttribute(
+        'href',
+        '/catalog',
+      );
+      await expect(main.getByRole('link', { name: 'Найти бренд' })).toHaveAttribute(
+        'href',
+        '/brands',
+      );
       await expect(main.locator('.home-studio')).toHaveCSS('background-image', /guest-brands/);
       await expect(main.locator('.home-arrivals')).toHaveCSS('border-top-width', '0px');
       const greeting = (await main.getByRole('heading', { level: 1 }).boundingBox())!;
@@ -600,7 +629,9 @@ for (const width of [390, 1440]) {
     );
     await header.getByRole('link', { name: 'SREZ — главная' }).click();
     await ordersOnHome;
-    await expect(main.getByRole('heading', { name: 'Участник 1, здравствуйте' })).toBeVisible();
+    await expect(
+      main.locator('.home-greeting').getByText(/Участник 1, здравствуйте/),
+    ).toBeVisible();
     await expect(main.getByText('Загружаем заказы…')).toHaveCount(0);
     await expect(active).toHaveCount(0);
 
@@ -714,7 +745,7 @@ test('session retry, account changes and expiry cannot leak orders or Studio lin
   identity.userID = 2;
   identity.orders = [];
   await synchronizeSession(page);
-  await expect(page.getByRole('heading', { name: 'Участник 2, здравствуйте' })).toBeVisible();
+  await expect(page.locator('.home-greeting').getByText(/Участник 2, здравствуйте/)).toBeVisible();
   await expect(page.getByRole('link', { name: /Заказ №32/ })).toHaveCount(0);
   await expect(studio.getByText('Проверяем доступ к Студии…')).toBeVisible();
   await expect(launch).toHaveAttribute('href', '/studio');
@@ -788,9 +819,7 @@ for (const signedIn of [false, true]) {
     await fixtures(page, { signedIn, userID: 1 });
     const oldTarget = signedIn ? '#welcome-brands' : '#welcome-discover';
     await page.goto('/');
-    await page
-      .getByRole('heading', { level: 1, name: signedIn ? /здравствуйте/ : guestTitle })
-      .waitFor();
+    await page.getByRole('heading', { level: 1, name: guestTitle }).waitFor();
     await page.evaluate(() => {
       location.hash = 'welcome-character';
     });
@@ -883,4 +912,200 @@ test('decorative action arrows are absent while gallery and back controls keep t
   await expect(
     page.getByRole('link', { name: 'Сайт бренда', exact: true }).locator('svg'),
   ).toHaveCount(0);
+});
+
+test('narrow discovery preserves a scheduled drop and a brand without artwork', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await fixtures(page, {
+    signedIn: false,
+    userID: 1,
+    publicBrands: [{ ...brand, logo_url: '', banner_url: '' }],
+  });
+  const release = dateFromNow(day);
+  await page.route('**/api/drops?*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 1,
+            slug: 'test-release',
+            brand_name: brand.name,
+            brand_slug: brand.slug,
+            title: 'Коллекция',
+            description: '',
+            status: 'scheduled',
+            release_at: release,
+            server_time: new Date().toISOString(),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/');
+  const campaign = page.locator('.welcome .release-grid a');
+  await expect(campaign).toHaveAttribute('href', '/drops/test-release');
+  await expect(campaign.locator('time')).toHaveAttribute('datetime', release);
+  await expect(campaign.locator('strong')).toHaveText(/\d/);
+  const cover = (await campaign.locator('.release-photo').boundingBox())!;
+  const media = (await campaign.locator('.release-photo .media').boundingBox())!;
+  expect(media.height).toBeCloseTo(cover.height, 0);
+  const timer = (await campaign.locator('strong').boundingBox())!;
+  expect(timer.y).toBeGreaterThan(cover.y);
+  expect(timer.y + timer.height).toBeLessThan(cover.y + cover.height);
+  expect(timer.x + timer.width).toBeLessThan(cover.x + cover.width);
+  const tile = page.locator('.home-brands .brand-tile');
+  await expect(tile).toHaveAccessibleName(brand.name);
+  await expect(tile.locator('.brand-tile__initial')).toHaveText('К');
+  await expectNoOverflow(page);
+  await page.getByRole('link', { name: 'Найти бренд' }).click();
+  await expect(page).toHaveURL(/\/brands$/);
+});
+
+test('home handles long product names and missing photography', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await fixtures(page, { signedIn: false, userID: 1 });
+  const name = 'Удлинённая куртка ' + 'А'.repeat(60);
+  await page.route('**/api/products?*', (route) =>
+    route.fulfill({
+      json: [{ ...card, name, preview_image_url: '' }],
+      headers: { 'X-Total-Count': '1', 'X-Page': '1', 'X-Limit': '4', 'X-Total-Pages': '1' },
+    }),
+  );
+  await page.goto('/#latest');
+  const tile = page.locator('#latest .product-tile');
+  await expect(tile.locator('h3')).toHaveText(name);
+  await expect(tile.locator('.media__fallback')).toBeVisible();
+  const title = (await tile.locator('h3').boundingBox())!;
+  const price = (await tile.locator('.product-tile__meta strong').boundingBox())!;
+  expect(price.y).toBeGreaterThanOrEqual(title.y + title.height);
+  await expectNoOverflow(page);
+});
+
+test('long account name stays inside the shared hero', async ({ page }) => {
+  const displayName = 'А'.repeat(80);
+  await fixtures(page, { signedIn: true, userID: 1, displayName });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/');
+  const greeting = page.locator('.home-greeting bdi');
+  await expect(greeting).toHaveText(displayName);
+  await expect(greeting).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(page.getByRole('heading', { level: 1, name: guestTitle })).toBeVisible();
+  await expectNoOverflow(page);
+});
+
+test('public campaigns adapt to feed size and preserve status and links', async ({ page }) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  let count = 0;
+  await page.route('**/api/drops?*', (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    return route.fulfill({
+      json: {
+        items: Array.from({ length: count }, (_, i) => ({
+          id: i + 1,
+          slug: 'edition-' + i,
+          brand_name: brand.name,
+          brand_slug: brand.slug,
+          title: 'Коллекция ' + i,
+          description: 'Описание коллекции',
+          status,
+          release_at: dateFromNow(day),
+          server_time: new Date().toISOString(),
+        })),
+      },
+    });
+  });
+  await page.goto('/drops');
+  await expect(page.getByText('Пока нет дропов')).toBeVisible();
+  for (count of [1, 2, 3, 4]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    const cards = page.locator('.campaigns .release-grid > a');
+    await expect(cards).toHaveCount(count);
+    const first = cards.first();
+    await expect(first).toHaveAttribute('href', '/drops/edition-0');
+    await expect(first.locator('.media__fallback')).toBeVisible();
+    const cover = (await first.locator('.release-photo').boundingBox())!;
+    const title = (await first.locator('h3').boundingBox())!;
+    if (count === 1) {
+      expect(title.x).toBeGreaterThan(cover.x + cover.width);
+      await expect(first.getByText('Описание коллекции')).toBeVisible();
+    } else {
+      expect((await cards.nth(1).boundingBox())!.width).toBeCloseTo(cover.width, 0);
+      expect((await cards.nth(1).boundingBox())!.y).toBeCloseTo(cover.y, 0);
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect((await first.locator('h3').boundingBox())!.y).toBeGreaterThan(
+      (await first.locator('.release-photo').boundingBox())!.y +
+        (await first.locator('.release-photo').boundingBox())!.height,
+    );
+    await expectNoOverflow(page);
+  }
+  count = 1;
+  await page.getByRole('button', { name: 'Недавно вышедшие' }).click();
+  await expect(page.locator('.release-time strong')).toHaveText('Вышел');
+});
+
+test('catalog applies filters and keeps product links on the current origin across pages', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  await page.route('**/api/products?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const next = query.get('page') === '2';
+    return route.fulfill({
+      json: [
+        {
+          ...card,
+          id: next ? 43 : 42,
+          price_kopecks: next ? 12500000 : 50000,
+          is_available: !next,
+          preview_image_url: '',
+        },
+      ],
+      headers: {
+        'X-Total-Count': '13',
+        'X-Page': next ? '2' : '1',
+        'X-Limit': '12',
+        'X-Total-Pages': '2',
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/catalog');
+  const toggle = page.getByRole('button', { name: /^Фильтры/ });
+  await toggle.click();
+  await page.getByLabel('Категория', { exact: true }).selectOption('hoodie');
+  await page.getByLabel('Цена от', { exact: true }).fill('50');
+  await page.getByRole('button', { name: 'Показать вещи' }).click();
+  await expect(toggle).toBeFocused();
+  await expect(page).toHaveURL(/category=hoodie/);
+  expect(new URL(page.url()).searchParams.get('min_price')).toBe('5000');
+  await page.getByLabel('Сортировка').selectOption('price_asc');
+  await page.getByRole('button', { name: 'Далее' }).click();
+  await expect(page).toHaveURL(/page=2/);
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('price_asc');
+  const link = page.locator('.product-tile__link');
+  await expect(link).toHaveAttribute('href', '/products/43');
+  expect(await link.evaluate((a: HTMLAnchorElement) => a.origin)).toBe(new URL(page.url()).origin);
+  await expect(link.getByText('Нет в наличии')).toBeVisible();
+  await expect(page.locator('.product-tile__favorite')).toBeVisible();
+  await expect(page.locator('.wishlist-save--compact')).toBeVisible();
+  await expectNoOverflow(page);
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(link).toHaveAttribute('href', '/products/42');
+});
+
+test('catalog wishlist action opens the picker and returns focus', async ({ page }) => {
+  await fixtures(page, { signedIn: true, userID: 1 });
+  await page.goto('/catalog');
+  const picker = page.locator('.wishlist-save--compact').first();
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Сохранить в подборку' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(picker).toBeFocused();
 });

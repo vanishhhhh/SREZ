@@ -36,7 +36,7 @@ export function HomeDiscovery() {
     <>
       <section
         id="welcome-things"
-        className="home-arrivals home-section"
+        className="home-arrivals home-section editorial-products"
         data-welcome-scene
         data-home-reveal
         tabIndex={-1}
@@ -89,6 +89,9 @@ export function HomeDiscovery() {
                       className="brand-tile"
                       to={'/brands/' + encodeURIComponent(brand.slug)}
                     >
+                      <span className="brand-tile__initial" aria-hidden="true">
+                        {Array.from(brand.name)[0]}
+                      </span>
                       {cover && (
                         <Media
                           src={cover}
