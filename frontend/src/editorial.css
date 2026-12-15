@@ -2,6 +2,7 @@
 .header--site,
 .welcome,
 .catalog-page,
+.favorites-page,
 .campaigns {
   --editorial-gap: clamp(14px, 1.7vw, 28px);
   --photo-radius: clamp(8px, 0.8vw, 14px);
@@ -17,6 +18,7 @@
   .header--site,
   .welcome,
   .catalog-page,
+  .favorites-page,
   .campaigns {
     --glass-fill: rgb(252 251 246 / 77%);
     --glass-dark: rgb(26 28 23 / 65%);
@@ -103,14 +105,15 @@
   gap: 10px;
 }
 .header--site :is(a, button),
-:is(.welcome, .catalog-page) :is(.glass-action, .product-tile__favorite, .wishlist-save--compact) {
+:is(.welcome, .catalog-page, .favorites-page)
+  :is(.glass-action, .product-tile__favorite, .wishlist-save--compact) {
   transition:
     background-color var(--feedback),
     color var(--feedback),
     transform var(--feedback);
 }
 .header--site :focus-visible,
-:is(.welcome, .catalog-page) :is(a, button):focus-visible {
+:is(.welcome, .catalog-page, .favorites-page) :is(a, button):focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 6px white;
@@ -156,7 +159,7 @@
 .editorial-products .wishlist-save--compact {
   left: 10px;
 }
-:is(.welcome, .catalog-page)
+:is(.welcome, .catalog-page, .favorites-page)
   :is(.glass-action, .product-tile__favorite, .wishlist-save--compact):disabled {
   opacity: 0.55;
 }
@@ -169,7 +172,7 @@
   .header--site .header__guest-register:hover {
     background: #393d32;
   }
-  :is(.welcome, .catalog-page)
+  :is(.welcome, .catalog-page, .favorites-page)
     :is(.glass-action, .product-tile__favorite, .wishlist-save--compact):enabled:hover,
   .welcome a.glass-action:hover {
     background: white;
@@ -178,7 +181,7 @@
   }
 }
 .header--site :is(a, button):active,
-:is(.welcome, .catalog-page)
+:is(.welcome, .catalog-page, .favorites-page)
   :is(.glass-action, .product-tile__favorite, .wishlist-save--compact):not(:disabled):active {
   transform: scale(0.96);
 }
@@ -266,12 +269,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .header--site :is(a, button),
-  :is(.welcome, .catalog-page) :is(a, button, img) {
+  :is(.welcome, .catalog-page, .favorites-page) :is(a, button, img) {
     --feedback: 0s;
     transition: none;
   }
   .header--site :is(a, button):active,
-  :is(.welcome, .catalog-page)
+  :is(.welcome, .catalog-page, .favorites-page)
     :is(.glass-action, .product-tile__favorite, .wishlist-save--compact):not(:disabled):is(
       :hover,
       :active

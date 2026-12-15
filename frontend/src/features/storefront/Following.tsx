@@ -7,6 +7,7 @@ import { readBrand, readProductPage } from '../../lib/public-data';
 import type { Brand, ProductPage } from '../../lib/types';
 import { Button, LoadError, Media, Empty, PageTitle } from '../../components/ui';
 import { BrandSkeletons, ProductCollection } from './shared';
+import { BrandCover } from './BrandCover';
 import './following.css';
 
 type Item = { brand: Brand; following?: boolean; followers: number };
@@ -134,7 +135,9 @@ export function BrandsPage() {
                 <Link to={'/brands/' + brand.slug} className="brand-directory__row">
                   <span className="mono">{String((page - 1) * 24 + i + 1).padStart(2, '0')}</span>
                   <div className="brand-directory__name">
-                    <Media src={brand.logo_url} alt={'Логотип ' + brand.name} />
+                    <div className="directory-cover">
+                      <BrandCover brand={brand} />
+                    </div>
                     <h2>{brand.name}</h2>
                   </div>
                   <p>{brand.description}</p>

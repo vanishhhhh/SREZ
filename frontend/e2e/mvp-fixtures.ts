@@ -100,7 +100,7 @@ export async function registerInUI(
 export async function expectIdentity(page: Page, username: string) {
   await expect(
     page.locator(
-      '.account-link[href="/account"] > span:last-child, .workspace-header summary[aria-label="Меню аккаунта"] > span',
+      'button.account-link[aria-label="Меню профиля"] > span:last-child, .account-link[href="/account"] > span:last-child, .workspace-header summary[aria-label="Меню аккаунта"] > span',
     ),
   ).toHaveText(username);
 }

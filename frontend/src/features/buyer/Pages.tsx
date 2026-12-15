@@ -31,7 +31,7 @@ export function FavoritesPage() {
   const state = useBuyer();
   const action = useAction();
   return (
-    <div className="container page">
+    <div className="container page shopping-page editorial-products favorites-page">
       <PageTitle title="Избранное">Вещи, к которым хочется вернуться.</PageTitle>
       {state.favoritesError ? (
         <LoadError message={state.favoritesError} retry={buyerStore.refreshFavorites} />
@@ -127,7 +127,7 @@ export function CartPage() {
   const cart = state.cart;
   const invalid = cart?.items.some((i) => i.availability !== 'available');
   return (
-    <div className="container page">
+    <div className="container page shopping-page basket-page">
       <PageTitle eyebrow="СОБРАНО ВАМИ" title="Корзина">
         Добавление в корзину не резервирует остатки.
       </PageTitle>
@@ -189,6 +189,9 @@ export function CartPage() {
       ) : (
         <div className="cart-layout">
           <section className="cart-lines" aria-label="Позиции корзины">
+            <a className="basket-jump" href="#basket-summary">
+              К итогам заказа
+            </a>
             {cart.items.map((line) => (
               <article className="cart-line" key={line.id}>
                 <Media
@@ -236,8 +239,8 @@ export function CartPage() {
               </article>
             ))}
           </section>
-          <aside className="cart-summary">
-            <p className="eyebrow">ВАШ ВЫБОР</p>
+          <aside className="cart-summary" id="basket-summary">
+            <h2>Ваш выбор</h2>
             <Codes cart={cart} busy={state.busy || state.checkoutUncertain} />
             <Amounts value={cart} />
             <p>Доставка · в сумму заказа не включена</p>
@@ -367,7 +370,7 @@ export function OrdersPage() {
   const orders = useLoad((signal) => buyerAPI.orders(signal), []);
   const now = useOrderClock(!!orders.data?.some((o) => o.status === 'unpaid'), orders.reload);
   return (
-    <div className="container page">
+    <div className="container page shopping-page orders-page">
       <PageTitle title="Мои заказы">Здесь можно посмотреть заказы и их статусы.</PageTitle>
       {buyer.checkoutUncertain && (
         <Notice>
@@ -432,7 +435,9 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
   if (order.loading && !value) return <Loading text="Загружаем заказ…" />;
   if (order.errorStatus === 404)
     return (
-      <div className="container page">
+      <div
+        className={paymentReturn ? 'container page' : 'container page shopping-page order-detail'}
+      >
         <Empty
           title="Заказ не найден"
           action={
@@ -447,13 +452,15 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
     );
   if (order.error || !value)
     return (
-      <div className="container page">
+      <div
+        className={paymentReturn ? 'container page' : 'container page shopping-page order-detail'}
+      >
         <LoadError message={order.error || 'Заказ недоступен.'} retry={order.reload} />
       </div>
     );
   const canCancel = isActiveReservation(value, now);
   return (
-    <div className="container page">
+    <div className={paymentReturn ? 'container page' : 'container page shopping-page order-detail'}>
       <Link className="text-link" to="/orders">
         <Icon name="back" />
         Все заказы

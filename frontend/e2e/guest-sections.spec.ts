@@ -246,7 +246,10 @@ test.describe('iPhone menu', () => {
       const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
       const openMenu = header.getByRole('button', { name: 'Открыть меню' });
       await expect(
-        header.getByRole('link', { name: signedIn ? 'Мой профиль' : 'Войти', exact: true }),
+        header.getByRole(signedIn ? 'button' : 'link', {
+          name: signedIn ? 'Меню профиля' : 'Войти',
+          exact: true,
+        }),
       ).toBeVisible();
 
       for (const [path, label] of [

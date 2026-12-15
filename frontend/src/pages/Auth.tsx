@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFormDraft } from '../lib/hooks';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -231,6 +231,14 @@ export function AccountPage() {
   const navigate = useNavigate();
   const action = useAction();
   const [name, setName] = useFormDraft(user?.display_name || '', String(user?.id));
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash !== '#edit') return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>('#edit input')?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [location]);
   const [saved, setSaved] = useState(false);
   if (!user) return null;
   const dirty = name.trim() !== user.display_name;
@@ -274,7 +282,7 @@ export function AccountPage() {
             <h2>Личные данные</h2>
             <span className="mono">01 / PROFILE</span>
           </div>
-          <form onSubmit={save} className="form-stack" aria-label="Изменение профиля">
+          <form id="edit" onSubmit={save} className="form-stack" aria-label="Изменение профиля">
             <fieldset disabled={action.busy} className="form-stack">
               <InputField
                 label="Имя"

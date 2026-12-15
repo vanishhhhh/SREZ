@@ -52,7 +52,7 @@ export function WishlistsPage() {
   const feed = useLoad((signal) => wishlistAPI.list(signal), [auth.user?.id]);
   const full = (feed.data?.length || 0) >= wishlistLimits.lists;
   return (
-    <div className="container page">
+    <div className="container page shopping-page lists-page">
       <PageTitle
         title="Мои вишлисты"
         action={
@@ -93,7 +93,7 @@ export function NewWishlistPage() {
     JSON.stringify([title, description]),
   );
   return (
-    <div className="container page page--narrow">
+    <div className="container page shopping-page lists-page page--narrow">
       <Link className="text-link" to="/wishlists">
         <Icon name="back" size={16} />
         Мои вишлисты
@@ -162,7 +162,7 @@ export function WishlistPage() {
   if (feed.loading && !feed.data) return <Loading />;
   if (feed.error || !feed.data)
     return (
-      <div className="container page">
+      <div className="container page shopping-page lists-page">
         <LoadError message={feed.error || 'Вишлист недоступен.'} retry={feed.reload} />
         <Link className="text-link" to="/wishlists">
           Все мои вишлисты
@@ -170,13 +170,14 @@ export function WishlistPage() {
       </div>
     );
   const list = feed.data;
+  const preview = list.items.filter((item) => item.product?.preview_image_url).slice(0, 4);
   const move = (index: number, direction: number) => {
     const ids = list.items.map((item) => item.id);
     [ids[index], ids[index + direction]] = [ids[index + direction], ids[index]];
     void action.run(() => mutate(() => wishlistAPI.reorder(list.id, ids)), 'Порядок сохранён');
   };
   return (
-    <div className="container page">
+    <div className="container page shopping-page lists-page">
       <Link className="text-link" to="/wishlists">
         <Icon name="back" size={16} />
         Мои вишлисты
@@ -194,6 +195,14 @@ export function WishlistPage() {
       >
         {list.description}
       </PageTitle>
+      {preview.length > 0 && (
+        <a href="#collection-items" className="collection-preview">
+          {preview.map(({ id, product }) => (
+            <Media key={id} src={product?.preview_image_url} alt="" />
+          ))}
+          <span>К вещам</span>
+        </a>
+      )}
       <div className="wishlist-settings-grid">
         <WishlistSettings key={list.id} list={list} change={feed.setData} />
         <section className="panel share-panel">
@@ -237,7 +246,7 @@ export function WishlistPage() {
           </small>
         </section>
       </div>
-      <div className="section-heading wishlist-items-heading">
+      <div id="collection-items" tabIndex={-1} className="section-heading wishlist-items-heading">
         <div>
           <h2>
             Вещи <span className="muted">/ {list.items.length}</span>
@@ -493,7 +502,7 @@ function VariantPicker({
   const [selected, setSelected] = useState(String(item.product_variant_id || ''));
   const action = useAction();
   return (
-    <Modal title="Цвет и размер" onClose={close} busy={action.busy}>
+    <Modal className="collection-modal" title="Цвет и размер" onClose={close} busy={action.busy}>
       {feed.loading ? (
         <Loading />
       ) : feed.error ? (

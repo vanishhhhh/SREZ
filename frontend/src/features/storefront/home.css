@@ -48,9 +48,10 @@ html:has(.welcome) {
   gap: 30px;
 }
 .home-landscape p {
-  margin: 0 0 18px;
+  margin: 0 0 8px;
+  color: rgb(255 255 255 / 84%);
   font-size: clamp(15px, 1.35vw, 22px);
-  font-weight: 620;
+  font-weight: 540;
   letter-spacing: -0.02em;
 }
 .home-landscape h1 {
@@ -155,7 +156,11 @@ html:has(.welcome) {
   place-items: center;
   background: linear-gradient(118deg, #484c40 50%, #3f4339 50%);
   color: var(--home-paper);
-  font-size: clamp(42px, 7vw, 132px);
+  font-size: clamp(17px, 2.4vw, 48px);
+  text-align: center;
+  letter-spacing: -0.04em;
+  padding: 8%;
+  overflow: hidden;
   font-weight: 600;
   line-height: 1;
   text-transform: uppercase;
@@ -184,10 +189,6 @@ html:has(.welcome) {
 .home-brands .brand-tile:nth-child(2):last-child .brand-tile__name {
   font-size: clamp(24px, 3vw, 52px);
 }
-.home-brands .brand-tile__name::after {
-  content: '↗' / '';
-  font-size: 0.8em;
-}
 .welcome .releases {
   padding-block: var(--home-space) 0;
 }
@@ -196,11 +197,8 @@ html:has(.welcome) {
   background: var(--home-stone);
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-brands .brand-tile__name::after {
-    transition: transform var(--feedback);
-  }
-  .home-brands a:hover .brand-tile__name::after {
-    transform: translate(2px, -2px);
+  .home-brands a:hover .brand-tile__name {
+    border-color: currentColor;
   }
   .home-brands a:hover img {
     transform: scale(1.025);
@@ -361,7 +359,7 @@ html:has(.welcome) {
     gap: 24px;
   }
   .home-landscape p {
-    margin-bottom: 14px;
+    margin-bottom: 6px;
   }
   .welcome :is(.section-heading, .release-heading) {
     margin-bottom: 14px;

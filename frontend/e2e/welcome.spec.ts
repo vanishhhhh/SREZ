@@ -473,10 +473,14 @@ for (const width of [390, 1440, 1920]) {
           ),
       ).toEqual(['welcome-intro', 'welcome-things', 'welcome-brands', 'home-studio-title']);
       const header = page.getByRole('banner');
+      const profileButton = header.getByRole('button', { name: 'Меню профиля' });
+      await profileButton.click();
       await expect(header.getByRole('link', { name: 'Мой профиль' })).toHaveAttribute(
         'href',
         '/account',
       );
+      await page.keyboard.press('Escape');
+      await expect(profileButton).toBeFocused();
       await expect(header.getByRole('link', { name: 'Избранное: 1' })).toHaveAttribute(
         'href',
         '/favorites',
@@ -957,7 +961,7 @@ test('narrow discovery preserves a scheduled drop and a brand without artwork', 
   expect(timer.x + timer.width).toBeLessThan(cover.x + cover.width);
   const tile = page.locator('.home-brands .brand-tile');
   await expect(tile).toHaveAccessibleName(brand.name);
-  await expect(tile.locator('.brand-tile__initial')).toHaveText('К');
+  await expect(tile.locator('.brand-tile__initial')).toHaveText(brand.name);
   await expectNoOverflow(page);
   await page.getByRole('link', { name: 'Найти бренд' }).click();
   await expect(page).toHaveURL(/\/brands$/);
@@ -1108,4 +1112,122 @@ test('catalog wishlist action opens the picker and returns focus', async ({ page
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(picker).toBeFocused();
+});
+
+for (const width of [320, 1440]) {
+  test(
+    'profile disclosure supports focus, membership, edit and logout at ' + width,
+    async ({ page }) => {
+      const name = 'А'.repeat(80);
+      const identity: SessionFixture = { signedIn: true, userID: 1, displayName: name, brands: [] };
+      await fixtures(page, identity);
+      await page.setViewportSize({ width, height: 520 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      const toggle = page.getByRole('button', { name: 'Меню профиля' });
+      const menu = page.getByRole('navigation', { name: 'Личный кабинет' });
+      const open = async () => {
+        const access = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me/brands');
+        await toggle.press('Enter');
+        await access;
+        await expect(menu.getByRole('link', { name: 'Мой профиль' })).toBeFocused();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      };
+      await open();
+      await expect(menu.getByText(name)).toBeVisible();
+      await expect(menu).toHaveCSS('animation-name', 'none');
+      await expect(menu.getByRole('link', { name: 'Студия бренда' })).toHaveCount(0);
+      await expectNoOverflow(page);
+      await page.keyboard.press('Escape');
+      await expect(toggle).toBeFocused();
+      identity.brands = [member];
+      await open();
+      await expect(menu.getByRole('link', { name: 'Студия бренда' })).toHaveAttribute(
+        'href',
+        '/studio',
+      );
+      await page.mouse.click(2, 170);
+      await expect(menu).toBeHidden();
+      await open();
+      await menu.getByRole('link', { name: 'Редактировать профиль' }).click();
+      await expect(page).toHaveURL(/\/account#edit$/);
+      await expect(menu).toBeHidden();
+      await expect(page.getByLabel('Имя', { exact: true })).toBeFocused();
+      await open();
+      await menu.getByRole('link', { name: 'Вишлисты' }).click();
+      await expect(page).toHaveURL(/\/wishlists$/);
+      await expect(menu).toBeHidden();
+      await open();
+      await menu.getByRole('button', { name: 'Выйти из аккаунта' }).click();
+      await expect(
+        page.getByRole('banner').getByRole('link', { name: 'Войти', exact: true }),
+      ).toBeVisible();
+      await expect(toggle).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+    },
+  );
+}
+
+test('narrow personal wishlist keeps unavailable items and all controls inside the viewport', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: true, userID: 1 });
+  await page.route('**/api/wishlists/1', (route) =>
+    route.fulfill({
+      json: {
+        id: 1,
+        title: 'Переход',
+        description: '',
+        created_at: timestamp,
+        updated_at: timestamp,
+        visibility: 'private',
+        share_path: null,
+        item_count: 2,
+        items: [card, null].map((product, position) => ({
+          id: position + 1,
+          product_id: 42 + position,
+          position,
+          product,
+          product_variant_id: null,
+          variant: null,
+        })),
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/wishlists/1');
+  await expect(page.locator('.wishlist-item')).toHaveCount(2);
+  await expect(page.locator('.wishlist-unavailable')).toBeVisible();
+  await expect(page.locator('.collection-preview img')).toHaveCount(1);
+  await expect(
+    page.locator('.wishlist-item__actions').getByRole('button', { name: 'Убрать' }),
+  ).toHaveCount(2);
+  await expectNoOverflow(page);
+  await page.getByRole('link', { name: 'К вещам' }).click();
+  await expect(page.locator('#collection-items')).toBeInViewport();
+});
+
+test('cart quantity and totals reflect the server quote on mobile', async ({ page }) => {
+  await fixtures(page, { signedIn: true, userID: 1, personal: true });
+  let quote = quoteFixture(cart);
+  await page.route('**/api/v2/cart', (route) => route.fulfill({ json: quote }));
+  await page.route('**/api/v2/cart/items/1', (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({ quantity: 1 });
+    quote = quoteFixture({
+      items: [{ ...cart.items[0], quantity: 1, subtotal_kopecks: card.price_kopecks }],
+      total_kopecks: card.price_kopecks,
+    });
+    return route.fulfill({ json: quote });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/cart');
+  const total = page.locator('.cart-total strong');
+  await expect(total).toHaveText(/17\s000\s₽/);
+  await page.getByRole('spinbutton', { name: 'Количество 1' }).fill('1');
+  await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+  await expect(total).toHaveText(/8\s500\s₽/);
+  await page.getByRole('link', { name: 'К итогам заказа' }).click();
+  await expect(page.locator('#basket-summary')).toBeInViewport();
+  await expectNoOverflow(page);
 });
