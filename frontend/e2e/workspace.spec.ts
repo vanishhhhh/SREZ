@@ -40,6 +40,7 @@ test('workspace switches brands and shows the effective sections for all staff s
   await expect(nav.getByRole('link')).toHaveText([
     'Обзор',
     'Товары',
+    'Дропы',
     'Склад',
     'Заказы',
     'Доставка',
@@ -86,6 +87,8 @@ test('workspace switches brands and shows the effective sections for all staff s
     await staffPage.goto(path + '?tab=qr');
     await expect(staffPage.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
     await expect(staffPage.getByRole('button', { name: 'Создать QR-код' })).toHaveCount(0);
+    await staffPage.goto(path + '?tab=drops');
+    await expect(staffPage.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
     await staffPage.goto(path + '?tab=integrations');
     await expect(staffPage.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
     await expect(staffPage.getByRole('button', { name: 'Подключить МойСклад' })).toHaveCount(0);
@@ -95,12 +98,17 @@ test('workspace switches brands and shows the effective sections for all staff s
     await expect(staffPage.getByRole('heading', { name: 'Чужой бренд' })).toHaveCount(0);
     await changeGrants(['editor']);
     await staffPage.goto(path);
-    await expect(staffLinks).toHaveText(['Обзор', 'Товары', 'Склад', 'QR-коды', 'Studio']);
+    await expect(staffLinks).toHaveText(['Обзор', 'Товары', 'Дропы', 'Склад', 'QR-коды', 'Studio']);
+    await expect(staffNav.getByRole('link', { name: 'Дропы', exact: true })).toHaveAttribute(
+      'href',
+      path + '?tab=drops',
+    );
     await changeGrants(['editor', 'support']);
     await staffPage.goto(path);
     await expect(staffLinks).toHaveText([
       'Обзор',
       'Товары',
+      'Дропы',
       'Склад',
       'Заказы',
       'Доставка',

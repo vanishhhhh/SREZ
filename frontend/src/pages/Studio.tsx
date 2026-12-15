@@ -1,3 +1,4 @@
+import { Drops } from '../features/drops/Drops';
 import { createPortal } from 'react-dom';
 import {
   brandHome,
@@ -639,6 +640,7 @@ export function BrandStudioPage() {
         </Notice>
       )}
       {!allowed && <Notice error>Этот раздел недоступен для вашей роли.</Notice>}
+      {allowed && tab === 'drops' && <Drops key={brand.id} brand={brand} />}
       {allowed && tab === 'promocodes' && (
         <Promocodes
           key={brand.id}

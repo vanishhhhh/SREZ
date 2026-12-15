@@ -1,3 +1,4 @@
+import { DropFeed } from './PublicDrops';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/Auth';
 import { session } from '../../lib/client';
@@ -46,6 +47,7 @@ function Welcome({ user }: { user: Profile | null }) {
     <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
       {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
       {user && <Personal />}
+      <DropFeed home />
       <HomeDiscovery />
       {user && <HomeStudio userID={user.id} />}
     </div>

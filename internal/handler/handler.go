@@ -13,6 +13,7 @@ import (
 )
 
 type Handler struct {
+	drops              *usecase.Drops
 	qr                 *qrHTTP
 	following          usecase.Following
 	router             *gin.Engine
@@ -95,6 +96,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)
 	h.promocodeRoutes(x)
+	h.dropRoutes(x)
 	h.crmRoutes(x)
 	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)

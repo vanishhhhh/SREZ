@@ -1,3 +1,4 @@
+import { DropFeed } from './PublicDrops';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -77,6 +78,7 @@ function BrandContent({ brand }: { brand: Brand }) {
           document.getElementById('brand-products')?.scrollIntoView({ block: 'start' });
         }}
       />
+      <DropFeed brand={brand.id} />
     </>
   );
 }

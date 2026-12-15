@@ -20,7 +20,7 @@ func NewManagement(db *sqlx.DB) *Management { return &Management{db} }
 func managementError(e error) error {
 	var pg *pq.Error
 	if errors.As(e, &pg) {
-		if pg.Code == "23505" {
+		if pg.Code == "23505" || pg.Constraint == "drop_guard" {
 			return usecase.ErrConflict
 		}
 		if pg.Code == "23503" && strings.HasPrefix(pg.Constraint, "inventory_") {

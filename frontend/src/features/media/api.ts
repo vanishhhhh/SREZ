@@ -3,7 +3,14 @@ import { ApiError } from '../../lib/http';
 
 export interface UploadTarget {
   purpose:
-    'user_avatar' | 'brand_logo' | 'brand_banner' | 'product_image' | 'brand_editorial_image';
+    | 'user_avatar'
+    | 'brand_logo'
+    | 'brand_banner'
+    | 'product_image'
+    | 'brand_editorial_image'
+    | 'drop_cover';
+  drop_id?: number;
+  version?: number;
   brand_id?: number;
   product_id?: number;
   color_id?: number;
@@ -27,6 +34,7 @@ export function uploadError(error: unknown, purpose: UploadTarget['purpose']): s
   if (!(error instanceof ApiError))
     return error instanceof Error ? error.message : 'Загрузка прервана.';
   const fields = {
+    drop_cover: 'обложку дропа',
     user_avatar: 'аватар',
     brand_logo: 'логотип',
     brand_banner: 'баннер',

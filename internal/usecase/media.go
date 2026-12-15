@@ -48,7 +48,12 @@ type MediaObjects interface {
 	Put(context.Context, string, string, io.Reader) error
 	Delete(context.Context, string) error
 }
+
+const DropCoverPurpose = "drop_cover"
+
 type MediaTarget struct {
+	DropID       int64  `db:"drop_id" json:"drop_id,omitempty"`
+	DropVersion  int64  `db:"drop_version" json:"-"`
 	Purpose      string `db:"purpose" json:"purpose"`
 	TargetUserID int64  `db:"target_user_id" json:"-"`
 	BrandID      int64  `db:"brand_id" json:"brand_id,omitempty"`
@@ -84,6 +89,8 @@ type MediaUpload struct {
 	Asset        MediaAsset `json:"asset"`
 }
 type MediaRequest struct {
+	DropID      int64  `json:"drop_id,omitempty"`
+	Version     int64  `json:"version,omitempty"`
 	Purpose     string `json:"purpose"`
 	BrandID     int64  `json:"brand_id,omitempty"`
 	ProductID   int64  `json:"product_id,omitempty"`
@@ -146,7 +153,15 @@ func (r MediaRequest) target(uid int64) (MediaTarget, error) {
 	if r.SizeBytes > MaxMediaBytes {
 		return t, ErrMediaTooLarge
 	}
+	if r.Purpose != DropCoverPurpose && (r.DropID != 0 || r.Version != 0) {
+		return t, entities.ErrInvalidValue
+	}
 	switch r.Purpose {
+	case DropCoverPurpose:
+		if r.BrandID <= 0 || r.DropID <= 0 || r.Version <= 0 || r.ProductID != 0 || r.ColorID != 0 {
+			return t, entities.ErrInvalidValue
+		}
+		t.DropID, t.DropVersion = r.DropID, r.Version
 	case "user_avatar":
 		if r.BrandID != 0 || r.ProductID != 0 || r.ColorID != 0 {
 			return t, entities.ErrInvalidValue
@@ -214,6 +229,9 @@ func (m *Media) withinTarget(ctx context.Context, uid int64, t *MediaTarget, wri
 		})
 	}
 	permission := brandEdit
+	if t.Purpose == DropCoverPurpose {
+		permission = productsManage
+	}
 	if t.Purpose == EditorialMediaPurpose {
 		permission = studioEdit
 	}
@@ -244,6 +262,11 @@ func (m *Media) Create(ctx context.Context, uid int64, r MediaRequest) (*MediaUp
 		return nil, ErrMediaBucketMismatch
 	}
 	e = m.withinTarget(ctx, uid, &u.Asset.MediaTarget, false, func(v mediaTargetContext) error {
+		if r.Purpose == DropCoverPurpose {
+			if e := checkCoverTarget(ctx, v.managementTx, t); e != nil {
+				return e
+			}
+		}
 		if r.Purpose == "product_image" {
 			images, e := v.managementTx.Images(ctx, t.ColorID)
 			if e != nil {
@@ -378,6 +401,11 @@ func (m *Media) bind(ctx context.Context, v mediaTargetContext, u *MediaUpload) 
 	now := time.Now().UTC()
 	id := u.AssetID
 	switch u.Asset.Purpose {
+	case DropCoverPurpose:
+		if e := checkCoverTarget(ctx, v.managementTx, u.Asset.MediaTarget); e != nil {
+			return e
+		}
+		return v.managementTx.SetDropCover(ctx, u.Asset.DropID, u.Asset.DropVersion, id)
 	case EditorialMediaPurpose:
 		return v.managementTx.BindBrandEditorialMedia(ctx, id)
 	case "user_avatar":
@@ -661,4 +689,18 @@ func (m *Media) RunCleanup(ctx context.Context, report func(error), observe ...f
 			}
 		}
 	}
+}
+
+func checkCoverTarget(ctx context.Context, tx ManagementTx, target MediaTarget) error {
+	d, e := tx.LoadDrop(ctx, target.DropID)
+	if e != nil {
+		return e
+	}
+	if d.BrandID != target.BrandID {
+		return ErrResourceHidden
+	}
+	if d.Version != target.DropVersion || (d.Status != "draft" && d.Status != "scheduled") {
+		return ErrConflict
+	}
+	return nil
 }
