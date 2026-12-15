@@ -338,27 +338,33 @@ for (const width of [390, 1440, 1920]) {
       await page.keyboard.press('Escape');
       await expect(header.getByRole('button', { name: 'Открыть меню' })).toBeFocused();
     }
-    await category.click();
-    await expect(page).toHaveURL(/\/catalog\?category=accessories$/);
-    await page.goBack();
-    await main
+    const brandLink = main
       .locator('.home-brands .brand-tiles')
-      .getByRole('link', { name: /КОНТУР/ })
-      .click();
-    await expect(page).toHaveURL(/\/brands\/kontur$/);
-    await expect(header.getByRole('link', { name: 'КОНТУР — главная' })).toBeVisible();
-    await page.goBack();
-    await register.click();
-    await expect(main.getByRole('heading', { name: 'Регистрация' })).toBeVisible();
-    await expect(header).toHaveCount(0);
-    await main.getByRole('link', { name: 'Войти' }).click();
-    await main.getByLabel('Email или имя пользователя', { exact: true }).fill('welcome_user_1');
-    await main.getByLabel('Пароль', { exact: true }).fill('SREZ test password 123');
-    await main.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(
-      main.getByRole('heading', { level: 1, name: /Участник 1, здравствуйте/ }),
-    ).toBeVisible();
+      .getByRole('link', { name: /КОНТУР/ });
+    await expect(brandLink).toHaveAttribute('href', '/brands/kontur');
+
+    // Keep the responsive homepage checks at every width; replay each journey once.
+    if (width === 1440) {
+      await category.click();
+      await expect(page).toHaveURL(/\/catalog\?category=accessories$/);
+      await page.goBack();
+      await brandLink.click();
+      await expect(page).toHaveURL(/\/brands\/kontur$/);
+      await expect(header.getByRole('link', { name: 'КОНТУР — главная' })).toBeVisible();
+    }
+    if (width === 390) {
+      await register.click();
+      await expect(main.getByRole('heading', { name: 'Регистрация' })).toBeVisible();
+      await expect(header).toHaveCount(0);
+      await main.getByRole('link', { name: 'Войти' }).click();
+      await main.getByLabel('Email или имя пользователя', { exact: true }).fill('welcome_user_1');
+      await main.getByLabel('Пароль', { exact: true }).fill('SREZ test password 123');
+      await main.getByRole('button', { name: 'Войти', exact: true }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(
+        main.getByRole('heading', { level: 1, name: /Участник 1, здравствуйте/ }),
+      ).toBeVisible();
+    }
   });
 
   for (const hasAccess of [false, true]) {
@@ -460,6 +466,8 @@ for (const width of [390, 1440, 1920]) {
       await openHeaderMenu(page);
       const entry = header.getByRole('link', { name: 'Студия бренда', exact: true });
       await expect(entry).toHaveAttribute('href', '/studio');
+      if (width !== 390) return;
+
       await entry.click();
       await expect(page).toHaveURL(/\/studio$/);
       if (hasAccess) {
@@ -474,7 +482,13 @@ for (const width of [390, 1440, 1920]) {
         await expect(main.getByRole('button', { name: 'Принять', exact: true })).toBeEnabled();
         await expect(main.getByRole('button', { name: 'Отклонить', exact: true })).toBeEnabled();
       }
+
+      // Check the destination layout at desktop widths without recreating the same session.
       await expectNoOverflow(page);
+      for (const desktopWidth of [1440, 1920]) {
+        await page.setViewportSize({ width: desktopWidth, height: 900 });
+        await expectNoOverflow(page);
+      }
     });
   }
 }

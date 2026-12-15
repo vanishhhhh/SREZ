@@ -7,6 +7,27 @@ import { checkHistory, checkMissingStore } from './crm-history';
 
 const token = '00000000-0000-0000-0000-00000000f170';
 
+// The server enforces a 20s connection cooldown. Start the clock after the
+// accepted response (after enqueue) and keep the existing 1s safety margin.
+const manualSyncGuardMs = 21_000;
+
+async function startManualSync(page: Page) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith('/jobs'),
+    ),
+    page.getByRole('button', { name: 'Запустить синхронизацию' }).click(),
+  ]);
+  expect(response.status()).toBe(202);
+  const acceptedAt = performance.now();
+  return { job: await response.json(), acceptedAt };
+}
+
+async function waitForRemainingCooldown(page: Page, acceptedAt: number) {
+  const remainingMs = Math.ceil(acceptedAt + manualSyncGuardMs - performance.now());
+  if (remainingMs > 0) await page.waitForTimeout(remainingMs);
+}
+
 // Hold the next jobs response until the real worker succeeds. The UI must see
 // succeeded -> succeeded, without a pending/running response masking the bug.
 async function syncBetweenPolls(page: Page, previous: number) {
@@ -28,18 +49,12 @@ async function syncBetweenPolls(page: Page, previous: number) {
   });
   try {
     const updated = page.waitForResponse('**/crm/connections/*/snapshots', { timeout: 30000 });
-    const started = page.waitForResponse(
-      (response) => response.request().method() === 'POST' && response.url().endsWith('/jobs'),
-    );
-    await page.getByRole('button', { name: 'Запустить синхронизацию' }).click();
-    const response = await started;
-    expect(response.status()).toBe(202);
-    const job = await response.json();
+    const { job, acceptedAt } = await startManualSync(page);
     expect(job.id).toBeGreaterThan(previous);
     const list = await updated;
     const newest = (await list.json()).snapshots[0];
     expect(newest.job_id).toBe(job.id);
-    return newest;
+    return { snapshot: newest, acceptedAt };
   } finally {
     await page.unroute(jobs);
   }
@@ -150,8 +165,9 @@ test('owner synchronizes MoySklad, resolves prices, and imports drafts on the lo
   await expect(page.getByRole('heading', { name: 'Управление МойСклад' })).toBeVisible();
   await expect(page.getByText('Снимков пока нет.', { exact: false })).toBeVisible();
   const firstList = page.waitForResponse('**/crm/connections/*/snapshots', { timeout: 30000 });
-  await page.getByRole('button', { name: 'Запустить синхронизацию' }).click();
+  const firstSync = await startManualSync(page);
   const first = (await (await firstList).json()).snapshots[0];
+  expect(first.job_id).toBe(firstSync.job.id);
   await expect(page.getByText('Последнее задание · Завершено')).toBeVisible({ timeout: 30000 });
   const table = page.getByRole('table');
   await expect(table).toContainText('Льняная рубашка');
@@ -174,9 +190,9 @@ test('owner synchronizes MoySklad, resolves prices, and imports drafts on the lo
     await page.screenshot({ path: join(screenshots, 'crm-desktop.png'), fullPage: true });
   const selector = page.getByLabel('Снимок для просмотра');
   await expect(selector).toHaveValue(String(first.id));
-  // The manual sync cooldown is 20 seconds per connection.
-  await page.waitForTimeout(21000);
-  const second = await syncBetweenPolls(page, first.job_id);
+  await waitForRemainingCooldown(page, firstSync.acceptedAt);
+  const secondSync = await syncBetweenPolls(page, first.job_id);
+  const second = secondSync.snapshot;
   expect(second.id).not.toBe(first.id);
   await expect(selector.locator('option')).toHaveCount(2);
   await expect(selector).toHaveValue(String(second.id));
@@ -222,8 +238,8 @@ test('owner synchronizes MoySklad, resolves prices, and imports drafts on the lo
   await importer.getByRole('button', { name: 'Импортировать', exact: true }).click();
   await expect(importer.getByText('6 799,50 ₽', { exact: false })).toBeVisible();
   if (screenshots) await importer.screenshot({ path: join(screenshots, 'import-confirm.png') });
-  await page.waitForTimeout(21000);
-  const third = await syncBetweenPolls(page, second.job_id);
+  await waitForRemainingCooldown(page, secondSync.acceptedAt);
+  const { snapshot: third } = await syncBetweenPolls(page, second.job_id);
   await expect(selector.locator('option')).toHaveCount(3);
   await expect(selector).toHaveValue(String(first.id));
   await expect(importer.getByText('6 799,50 ₽', { exact: false })).toBeVisible();

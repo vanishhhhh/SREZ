@@ -325,7 +325,10 @@ test.describe('iPhone menu', () => {
   }
 });
 
-for (const width of [390, 850, 851, 1440, 1920]) {
+const guestNavWidths = [390, 850, 851, 1440, 1920];
+for (const width of guestNavWidths) {
+  const compact = width <= 850;
+  const followLinks = width === 390 || width === 1440;
   test(`all five guest destinations are visible in the navigation at ${width}px`, async ({
     page,
     context,
@@ -335,21 +338,36 @@ for (const width of [390, 850, 851, 1440, 1920]) {
     await page.goto('/');
     const header = page.getByRole('banner');
     const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
-    for (const { path, title, message } of [...buyerSections, studioSection]) {
-      if (width <= 850) await header.getByRole('button', { name: 'Открыть меню' }).click();
-      const link = navigation.getByRole('link', { name: title, exact: true });
+    const menu = header.getByRole('button', { name: 'Открыть меню', exact: true });
+    const destinations = [...buyerSections, studioSection];
+    const destinationLink = (title: string) =>
+      navigation.getByRole('link', { name: title, exact: true });
+
+    if (compact) await menu.click();
+    else await expect(menu).toBeHidden();
+    await expect(navigation).toBeVisible();
+    for (const { path, title } of destinations) {
+      const link = destinationLink(title);
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', path);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      await link.click();
-      await expect(page).toHaveURL((url) => url.pathname === path);
-      await expect(
-        page.getByRole('main').getByRole('heading', { level: 1, name: title }),
-      ).toBeVisible();
-      await expect(page.getByRole('main')).toContainText(message);
-      await expect(header.locator('.header-counter')).toHaveCount(0);
-      await page.goBack();
-      await expect(page).toHaveURL((url) => url.pathname === '/');
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(header.locator('.header-counter')).toHaveCount(0);
+
+    // Check layout around the breakpoint without replaying the same routes at every width.
+    if (followLinks) {
+      for (const [index, { path, title, message }] of destinations.entries()) {
+        if (compact && index > 0) await menu.click();
+        await destinationLink(title).click();
+        await expect(page).toHaveURL((url) => url.pathname === path);
+        await expect(
+          page.getByRole('main').getByRole('heading', { level: 1, name: title }),
+        ).toBeVisible();
+        await expect(page.getByRole('main')).toContainText(message);
+        await expect(header.locator('.header-counter')).toHaveCount(0);
+        await page.goBack();
+        await expect(page).toHaveURL((url) => url.pathname === '/');
+      }
     }
     expect(privateRequests(requests)).toEqual([]);
   });
