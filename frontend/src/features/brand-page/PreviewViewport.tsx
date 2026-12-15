@@ -312,7 +312,7 @@ export function PreviewViewport({
           onLoad={(event) => initialize(event.currentTarget)}
           style={{ width, height, transform: `scale(${scale})` }}
         />
-        {viewport && !fullscreen && !crop && overlay?.(viewport, scale)}
+        {viewport && !crop && overlay?.(viewport, scale)}
         {parentInput && (
           <div
             ref={hitLayer}

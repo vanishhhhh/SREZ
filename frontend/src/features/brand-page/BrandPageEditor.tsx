@@ -1,3 +1,4 @@
+import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
@@ -207,7 +208,7 @@ function BrandPageForm({
   const [collection, setCollection] = useState<Collection>();
   const editingCollection = sectionMode && collection && highlight === collectionID;
   const [look, setLook] = useState<
-    Collection & { photo?: number; ratio?: string; align?: string }
+    Collection & { photo?: number; ratio?: string; align?: string; pins?: Pins; activePin?: number }
   >();
   const editingLook = sectionMode && look && highlight === lookID;
   const editingLocal = editingSection || editingCollection || editingLook;
@@ -280,6 +281,9 @@ function BrandPageForm({
     [brand.id],
   );
   const choices = catalog.data ?? [];
+  const lookItems =
+    sectionMode && look ? look.ids.flatMap((id) => choices.filter((item) => item.id === id)) : [];
+
   // Only the transient positions live outside the ordinary draft. Both surfaces
   // consume this same order. Splicing in ascending order also handles adjacent slots.
   const ids = useMemo(() => {
@@ -1201,14 +1205,28 @@ function BrandPageForm({
             overlay={
               sectionMode && !uploads
                 ? (doc, scale) => (
-                    <LocalHandles
-                      doc={doc}
-                      scale={scale}
-                      ids={ids}
-                      labels={rows.map((row) => row.name)}
-                      move={move}
-                      edit={(id) => selectBlock(id)}
-                    />
+                    <>
+                      {look?.pins && Object.keys(look.pins).length > 0 && (
+                        <PreviewPins
+                          doc={doc}
+                          scale={scale}
+                          pins={look.pins}
+                          items={lookItems}
+                          active={look.activePin}
+                          activate={(activePin) => setLook({ ...look, activePin })}
+                        />
+                      )}
+                      {!fullscreen && (
+                        <LocalHandles
+                          doc={doc}
+                          scale={scale}
+                          ids={ids}
+                          labels={rows.map((row) => row.name)}
+                          move={move}
+                          edit={(id) => selectBlock(id)}
+                        />
+                      )}
+                    </>
                   )
                 : undefined
             }
@@ -1366,7 +1384,16 @@ function BrandPageForm({
               key={lookID}
               value={look}
               products={choices}
-              change={(next) => setLook({ ...look, ids: next.ids })}
+              change={(next) => {
+                const pins = { ...look.pins };
+                for (const id of look.ids) if (!next.ids.includes(id)) delete pins[id];
+                setLook({
+                  ...look,
+                  ids: next.ids,
+                  pins,
+                  activePin: look.activePin && pins[look.activePin] ? look.activePin : undefined,
+                });
+              }}
               remove={() => removeBlock(lookID)}
               photoPicker={
                 <>
@@ -1377,7 +1404,10 @@ function BrandPageForm({
                     current={look.photo}
                     label={look.photo ? 'Заменить фото' : 'Добавить фото'}
                     disabled={false}
-                    choose={(photo) => setLook({ ...look, photo })}
+                    choose={(photo) => {
+                      if (photo !== look.photo)
+                        setLook({ ...look, photo, pins: undefined, activePin: undefined });
+                    }}
                   />
                   <Field label="Кадр на телефоне">
                     <select
@@ -1399,6 +1429,15 @@ function BrandPageForm({
                       <option value="bottom">Снизу</option>
                     </select>
                   </Field>
+                  {look.photo && (
+                    <PinEditor
+                      key={look.photo}
+                      photo={look.photo}
+                      items={lookItems}
+                      pins={look.pins ?? {}}
+                      change={(pins) => setLook({ ...look, pins, activePin: undefined })}
+                    />
+                  )}
                 </>
               }
             />

@@ -1,3 +1,4 @@
+import type { Pins } from './LookPins';
 import { Link } from 'react-router-dom';
 import { money } from '../../lib/format';
 import { Media } from '../../components/ui';
@@ -9,7 +10,14 @@ export function LookPreview({
   products,
   selected,
 }: {
-  value: { photo?: number; ratio?: string; align?: string; ids: number[] };
+  value: {
+    photo?: number;
+    ratio?: string;
+    align?: string;
+    ids: number[];
+    pins?: Pins;
+    activePin?: number;
+  };
   products: ProductCard[];
   selected: boolean;
 }) {
@@ -37,11 +45,17 @@ export function LookPreview({
               <>
                 <h2>Вещи в образе</h2>
                 <ul>
-                  {items.map((product) => (
-                    <li key={product.id}>
+                  {items.map((product, i) => (
+                    <li
+                      key={product.id}
+                      data-look-item={product.id}
+                      data-active={value.activePin === product.id}
+                    >
                       <Link to={`/products/${product.id}`}>
                         <Media className="look-thumb" src={product.preview_image_url} alt="" />
-                        <span>{product.name}</span>
+                        <span data-number={value.pins?.[product.id] ? i + 1 : undefined}>
+                          {product.name}
+                        </span>
                         <strong>{money(product.price_kopecks)}</strong>
                       </Link>
                     </li>

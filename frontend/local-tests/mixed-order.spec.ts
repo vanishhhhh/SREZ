@@ -142,6 +142,7 @@ for (const width of [1440, 390]) {
     await toTop(page, story);
     await check(page, [story, products, section, collection]);
     await addLook(page);
+    await placePin(page, 0.5, 0.5);
     const original = defaultBrandPage();
     const draft = {
       ...original,
@@ -179,6 +180,7 @@ test('expired session recovers only the ordinary configuration', async ({ page }
   const story = (await page.locator('[data-editor-block="story"]').getAttribute('data-editor-id'))!;
   await toTop(page, story);
   await addLook(page);
+  await placePin(page, 0.5, 0.5);
   const save = '**/api/brands/1/page/draft';
   const refresh = '**/api/auth/refresh';
   await page.route(save, (r) =>
@@ -487,4 +489,121 @@ for (const width of [1440, 390])
     await check(page, [look, section, collection, products]);
     await expect(frame(page).locator('.local-look a')).toHaveCount(1);
     await expect(frame(page).locator('.local-collection .product-tile')).toHaveCount(3);
+  });
+
+async function placePin(page: Page, x: number, y: number) {
+  const source = page.locator('.pin-source');
+  if (!(await source.isVisible())) await page.locator('.pin-editor summary').click();
+  await expect(source.locator('img')).toBeVisible();
+  const box = (await source.boundingBox())!;
+  await source.click({ position: { x: box.width * x, y: box.height * y } });
+  await expect(source.locator('[data-current=true]')).toBeVisible();
+}
+
+for (const width of [1440, 390])
+  test('photo pins ' + width, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    await expect(row(page, products)).toHaveCount(1);
+    const block = await addLook(page);
+    const photo = block.locator('.look-photo');
+    const pin = page.locator('[data-pin="3"]');
+    const list = block.locator('[data-look-item="3"]');
+    const properties = () => panel(page, 'Свойства');
+    async function show() {
+      await panel(page, 'Открыть предпросмотр');
+      await photo.evaluate((el) =>
+        el.ownerDocument.scrollingElement!.scrollBy({
+          top: el.getBoundingClientRect().top - 105,
+          behavior: 'instant',
+        }),
+      );
+    }
+    async function position(x: number, y: number) {
+      await show();
+      await expect(pin).toBeVisible();
+      await expect
+        .poll(async () => {
+          const a = await pin.boundingBox(),
+            b = (await photo.boundingBox())!;
+          return a
+            ? Math.max(
+                Math.abs((a.x + a.width / 2 - b.x) / b.width - x),
+                Math.abs((a.y + a.height / 2 - b.y) / b.height - y),
+              )
+            : 1;
+        })
+        .toBeLessThan(0.025);
+    }
+    await placePin(page, 0.5, 0.5);
+    await position(0.5, 0.5);
+    await pin.click();
+    await expect(list).toHaveAttribute('data-active', 'true');
+    await properties();
+    await placePin(page, 0.6, 0.35);
+    await position(0.6875, 0.35);
+    await pin.press('Enter');
+    await expect(list).toHaveAttribute('data-active', 'true');
+    await properties();
+    await page.getByLabel('Добавить товар', { exact: true }).selectOption('1');
+    const transfer = page.getByLabel('Перенести метку на');
+    await transfer.selectOption('1');
+    await expect(pin).toHaveCount(0);
+    await expect(page.locator('[data-pin="1"]')).toHaveCount(1);
+    await transfer.selectOption('3');
+    await position(0.6875, 0.35);
+    await properties();
+    await button(page, 'Товар 1 ниже').tap();
+    await show();
+    await expect(pin).toHaveText('2');
+    await pin.tap();
+    await expect(list).toHaveAttribute('data-active', 'true');
+    await properties();
+    await page.getByLabel('Вещь для метки').selectOption('3');
+    await placePin(page, 0.1, 0.4);
+    await show();
+    await expect(pin).toBeHidden();
+    await expect(list).toBeVisible();
+    await properties();
+    await page.getByLabel('Кадр на телефоне').selectOption('3:2');
+    if (width === 390) await position(0.1, 0.4);
+    else {
+      await show();
+      await expect(pin).toBeHidden();
+    }
+    await properties();
+    await button(page, 'Убрать метку').click();
+    await expect(pin).toHaveCount(0);
+    await placePin(page, 0.5, 0.5);
+    await page.getByLabel('Товар 2', { exact: true }).selectOption('2');
+    await expect(pin).toHaveCount(0);
+    await page.getByLabel('Товар 2', { exact: true }).selectOption('3');
+    await expect(pin).toHaveCount(0);
+    await page.getByLabel('Вещь для метки').selectOption('3');
+    await placePin(page, 0.5, 0.5);
+    await chooseStudioPhoto(page, button(page, 'Заменить фото'), 4);
+    await page.locator('.pin-editor summary').click();
+    await page.getByLabel('Вещь для метки').selectOption('3');
+    await expect(pin).toHaveCount(0);
+    await placePin(page, 0.5, 0.35);
+    for (const [align, y] of [
+      ['top', 0.7],
+      ['center', 0.2],
+      ['bottom', -1],
+    ] as const) {
+      await page.getByLabel('Выравнивание на телефоне').selectOption(align);
+      if (width === 1440) await position(0.5, 0.34);
+      else if (y < 0) {
+        await show();
+        await expect(pin).toBeHidden();
+      } else await position(0.5, y);
+      await properties();
+    }
+    await page.getByLabel('Вещь для метки').selectOption('1');
+    await page.locator('.pin-source').press('Enter');
+    await page.locator('.pin-source').press('ArrowDown');
+    await expect(page.locator('.pin-source .look-pin')).toHaveCount(2);
+    await button(page, 'Убрать товар 2').tap();
+    await expect(pin).toHaveCount(0);
   });

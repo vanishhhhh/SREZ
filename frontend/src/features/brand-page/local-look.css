@@ -67,3 +67,12 @@
     gap: 24px;
   }
 }
+.local-look li[data-active='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  padding-inline: 8px;
+}
+.local-look a > span[data-number]:before {
+  content: attr(data-number) '. ';
+  font-weight: 700;
+}
