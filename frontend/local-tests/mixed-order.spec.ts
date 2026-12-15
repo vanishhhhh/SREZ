@@ -759,7 +759,7 @@ async function addVideo(page: Page) {
   await expect(frame(page).locator('.local-video h2')).toHaveText('Полевые заметки');
 }
 for (const width of [390, 1440])
-  test('campaign video ' + width, async ({ page }) => {
+  test('campaign video ' + width, async ({ page, browserName }) => {
     await page.setViewportSize({ width, height: 900 });
     const requests: string[] = [];
     page.on('request', (req) => {
@@ -772,8 +772,9 @@ for (const width of [390, 1440])
     await toTop(page, videoID);
     await check(page, [videoID, products]);
     const block = frame(page).locator('.local-video');
-    const video = block.locator('video');
-    const play = block.getByRole('button', { name: 'Смотреть видео' });
+    const player = browserName === 'webkit' ? page.locator('.local-video-parent') : block;
+    const video = player.locator('video');
+    const play = player.getByRole('button', { name: 'Смотреть видео' });
     await expect(play).toBeVisible();
     await expect(video).toHaveAttribute('poster', '/media/assets/1/content');
     await expect(video).not.toHaveAttribute('src');
@@ -788,7 +789,7 @@ for (const width of [390, 1440])
     await page.route(clip, (route) => route.fulfill({ status: 404 }));
     if (width === 390) await play.press('Enter');
     else await play.tap();
-    await expect(block.getByRole('alert')).toContainText('Попробуйте ещё раз');
+    await expect(player.getByRole('alert')).toContainText('Попробуйте ещё раз');
     expect(requests.length).toBeGreaterThan(0);
     await expect(video).not.toHaveAttribute('src');
     await expect(video).toBeHidden();
@@ -802,11 +803,61 @@ for (const width of [390, 1440])
       .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
       .toBeGreaterThan(0);
     await expect(video).toHaveJSProperty('paused', false);
-    await expect(block.getByRole('alert')).toHaveCount(0);
+    await expect(player.getByRole('alert')).toHaveCount(0);
     expect(await size()).toEqual(before);
     await video.press('Space');
     await expect(video).toHaveJSProperty('paused', true);
+    await video.press('Space');
+    await expect(video).toHaveJSProperty('paused', false);
     await (await actions(page, videoID)).locator('[data-move="down"]').press('Enter');
     await check(page, [products, videoID]);
     await expect(block.locator('h2')).toHaveText('Полевые заметки');
   });
+
+test('campaign video direct touch 390', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('campaign.webm')) requests.push(req.url());
+  });
+  await page.goto('/studio/brands/1?tab=page');
+  await insert(page, 'Видео кампании', 'start');
+  await panel(page, 'Открыть предпросмотр');
+  await expect(frame(page).locator('.local-video')).toBeVisible();
+  const overlay = page.locator('.local-video-parent');
+  const block = (await overlay.count()) ? overlay : frame(page).locator('.local-video');
+  const video = block.locator('video');
+  const play = block.getByRole('button', { name: 'Смотреть видео' });
+  await expect(play).toBeInViewport();
+  const box = (await play.boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const target = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.className,
+    [x, y],
+  );
+  expect(requests).toEqual([]);
+  await page.touchscreen.tap(x, y);
+  await expect.poll(() => requests.length, { message: 'Tap target: ' + target }).toBeGreaterThan(0);
+  await expect(video).toHaveJSProperty('paused', false);
+  await expect
+    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0);
+  const rect = (await video.boundingBox())!;
+  // The native play/pause button is on the bottom bar, above the timeline in Chromium.
+  const toggle = () =>
+    page.touchscreen.tap(rect.x + 25, rect.y + rect.height - (browserName === 'webkit' ? 20 : 46));
+  await toggle();
+  await expect(video).toHaveJSProperty('paused', true);
+  await toggle();
+  await expect(video).toHaveJSProperty('paused', false);
+  if (browserName === 'webkit') {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 60);
+    await expect.poll(async () => (await video.boundingBox())!.y).toBeLessThan(rect.y - 20);
+    const slot = frame(page).locator('.local-video-slot');
+    await expect
+      .poll(async () => Math.abs((await slot.boundingBox())!.y - (await video.boundingBox())!.y))
+      .toBeLessThan(2);
+  }
+});

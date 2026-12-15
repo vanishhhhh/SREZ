@@ -53,3 +53,18 @@
   outline: 3px solid white;
   outline-offset: 4px;
 }
+.local-video-slot {
+  aspect-ratio: 16/9;
+}
+.local-video-parent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.local-video-parent button,
+.local-video-parent video[src] {
+  pointer-events: auto;
+}
