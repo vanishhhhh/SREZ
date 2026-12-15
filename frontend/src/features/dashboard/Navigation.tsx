@@ -18,6 +18,13 @@ const workspaceSections = [
     icon: 'M8 3l-6 4 3 5 2-1v10h10V11l2 1 3-5-6-4a4 4 0 0 1-8 0Z',
   },
   {
+    id: 'drops',
+    label: 'Дропы',
+    permission: 'products.manage',
+    group: 'Управление',
+    icon: 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M9 15h6',
+  },
+  {
     id: 'inventory',
     label: 'Склад',
     permission: 'inventory.read',
@@ -91,7 +98,7 @@ export function availableSections({
   return workspaceSections.filter(
     ({ id, permission }) =>
       (!permission || permissions.includes(permission)) &&
-      (!blocked || (id !== 'page' && id !== 'qr' && id !== 'integrations')) &&
+      (!blocked || (id !== 'drops' && id !== 'page' && id !== 'qr' && id !== 'integrations')) &&
       (id !== 'integrations' || role === 'owner'),
   );
 }

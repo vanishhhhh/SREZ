@@ -39,7 +39,7 @@ func variantKey(key string, width int) string {
 }
 
 func hasMediaVariants(purpose string) bool {
-	return purpose == "brand_banner" || purpose == EditorialMediaPurpose
+	return purpose == "brand_banner" || purpose == EditorialMediaPurpose || purpose == DropCoverPurpose
 }
 
 func (m *Media) readVariant(ctx context.Context, asset *MediaAsset, width int) ([]byte, error) {

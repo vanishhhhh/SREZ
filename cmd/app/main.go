@@ -50,6 +50,19 @@ func run() error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	app.startWorkers(ctx)
+	dropsDone := make(chan struct{})
+	go func() {
+		defer close(dropsDone)
+		app.drops.Run(ctx, func(id int64, err error) {
+			log.Printf("drop_release_failed id=%d reason=%s error_type=%T", id, usecase.DropErrorCode(err), err)
+		}, func(b usecase.DropBacklog, e error) {
+			if e != nil {
+				log.Print("drop_backlog_read_failed")
+				return
+			}
+			log.Printf("drop_backlog overdue=%d oldest_seconds=%.1f released_60s=%d max_delay_seconds_60s=%.3f", b.Overdue, b.OldestSeconds, b.Released, b.MaxDelaySeconds)
+		})
+	}()
 	importDone := make(chan struct{})
 	go func() {
 		defer close(importDone)
@@ -79,6 +92,7 @@ func run() error {
 	}()
 	defer func() {
 		cancel()
+		<-dropsDone
 		<-workerDone
 		<-importDone
 		<-fileImportDone

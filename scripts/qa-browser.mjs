@@ -1,16 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve, join, basename } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), frontend = resolve(root, 'frontend');
-const scope = process.argv[2] || 'all';
+const listOnly = process.argv[2] === '--list';
+const scope = listOnly ? 'all' : process.argv[2] || 'all';
 const dedicatedSpecs = {
   'checkout-address': 'checkout-address.spec.ts',
   'inventory-reconciliation': 'inventory-reconciliation.spec.ts',
   'product-file-import': 'product-file-import.spec.ts',
 };
 if (!['all', 'wishlists', 'seller', 'buyer', 'auth', 'public', 'email-verification', 'password-recovery', ...Object.keys(dedicatedSpecs)].includes(scope)) throw Error('Unknown QA browser scope');
-const log = resolve(root, `mvp-browser-${scope}.log`), out = createWriteStream(log);
 const redact = text => text.replace(/((?:\/api)?\/wishlists\/shared\/|\/w\/)[A-Za-z0-9_-]+/g, '$1[redacted]')
   .replace(/([#?&]token=)[A-Za-z0-9_%+-]+/g, '$1[redacted]')
   .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-jwt]')
@@ -34,9 +34,6 @@ function qaContainer(service, port) {
   }
   return name;
 }
-qaContainer('frontend', '5175');
-qaContainer('mailpit', '18025');
-qaContainer('db');
 async function restartQAApp() {
   const container = qaContainer('app');
   // Each spec gets its own in-memory auth/IP window. Keep the actual limiter,
@@ -58,22 +55,43 @@ let files;
 if (scope === 'all') {
   // Discover every active spec, then give each its own native process. This
   // avoids Windows worker reuse fast-fails without skipping/retrying tests.
-  const listing = spawnSync(process.execPath, [cli, 'test', '--list', '--reporter=json'], { cwd: frontend, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
-  if (listing.status !== 0) throw Error('QA test discovery failed');
-  const report = JSON.parse(listing.stdout);
-  const discovered = [...new Set(report.suites.map(suite => basename(suite.file)))];
-  if (!discovered.includes('crm-disabled.spec.ts') || !discovered.includes('crm-workspace.spec.ts')) {
-    throw Error('Expected both the CRM-off and dedicated CRM-on specs in discovery');
+  const listing = spawnSync(process.execPath, [cli, 'test', '--list', '--forbid-only', '--reporter=json'], { cwd: frontend, env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  if (listing.status !== 0) {
+    let errors;
+    try { errors = JSON.parse(listing.stdout).errors; } catch { /* No complete report. */ }
+    for (const error of errors ?? []) console.error('Discovery:', redact(error.message?.split('\n')[0] ?? 'unknown error'));
+    throw Error('QA test discovery failed');
   }
-  files = discovered.filter(file => file !== 'crm-workspace.spec.ts' && !Object.values(dedicatedSpecs).includes(file));
-  if (!files.length || files.some(file => !/^[A-Za-z0-9_.-]+\.spec\.ts$/.test(file))) throw Error('Unexpected spec discovery');
+  const report = JSON.parse(listing.stdout);
+  // Preserve relative paths: two features may both have a "checkout.spec.ts".
+  const discovered = new Set(report.suites.map(suite => suite.file.replaceAll('\\', '/')));
+  const dedicated = new Set(['crm-workspace.spec.ts', ...Object.values(dedicatedSpecs)]);
+  for (const required of ['crm-disabled.spec.ts', ...dedicated]) {
+    if (!discovered.has(required)) throw Error('Missing required browser spec: ' + required);
+  }
+  files = [...discovered].filter(file => !dedicated.has(file));
+  const specPath = /^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_.-]+\.spec\.ts$/;
+  if (!files.length || files.some(file => !specPath.test(file))) throw Error('Unexpected spec discovery');
+  if (listOnly) {
+    writeFileSync(1, JSON.stringify({ regular: files, dedicated: [...dedicated] }, null, 2) + '\n');
+    process.exit(0);
+  }
 } else files = [scope + '.spec.ts'];
+qaContainer('frontend', '5175');
+qaContainer('mailpit', '18025');
+qaContainer('db');
+const log = resolve(root, `mvp-browser-${scope}.log`), out = createWriteStream(log);
 const results = [];
 for (const file of files) {
   await restartQAApp();
   out.write(`\nQA group: ${file}\n`);
   const result = await new Promise(resolveRun => {
-    const child = spawn(process.execPath, [cli, 'test', `e2e/${file}`, '--reporter=list', '--output=' + resolve(frontend, 'test-results', scope + '-' + file.replace('.spec.ts', ''))], { cwd: frontend, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Playwright CLI filters are regexes over absolute paths, not literal file names.
+    const path = resolve(frontend, 'e2e', file).replaceAll('\\', '/');
+    const filter = '/^' + path.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&') + '$/';
+    // Keep sibling output directories so foo.spec.ts cannot clean foo/bar.spec.ts.
+    const output = resolve(frontend, 'test-results', scope + '-' + file.replaceAll('/', '+').replace(/\.spec\.ts$/, ''));
+    const child = spawn(process.execPath, [cli, 'test', filter, '--forbid-only', '--reporter=list', '--output=' + output], { cwd: frontend, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let all = ''; const flushes = [];
     for (const stream of [child.stdout, child.stderr]) {
       let pending = ''; stream.setEncoding('utf8');
@@ -91,7 +109,11 @@ for (const file of files) {
   });
   // The CI runner has no access to local log files after failure. Emit only
   // already-redacted diagnostics; do not upload private browser artifacts.
-  if(result.exitCode!==0)console.error(`Browser spec failed: ${file}. Sanitized diagnostics are in ${log}`);
+  if (result.exitCode !== 0 || result.passed === 0) {
+    const reason = result.exitCode !== 0 ? 'Browser spec failed' : 'No browser tests passed';
+    const prefix = process.env.GITHUB_ACTIONS === 'true' ? '::error file=frontend/e2e/' + file + '::' : '';
+    console.error(prefix + reason + ': ' + file + '. See sanitized output above.');
+  }
   results.push(result);
 }
 const scrub = dir => { try { for (const e of readdirSync(dir, { withFileTypes: true })) { const path = join(dir, e.name); if (e.isDirectory()) scrub(path); else if (/\.(md|json|txt)$/.test(e.name)) { const raw = readFileSync(path, 'utf8'), safe = redact(raw); if (safe !== raw) writeFileSync(path, safe); } } } catch (error) { if (error.code !== 'ENOENT') throw error; } };

@@ -1,0 +1,90 @@
+.drops {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drops .panel,
+.drops h2,
+.drops h3,
+.drops p {
+  margin: 0 0 14px;
+}
+.drops .panel {
+  padding: 20px;
+}
+.drop-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  border: 0;
+  margin: 18px 0;
+  padding: 0;
+  min-width: 0;
+}
+.drops label,
+.drop-actions {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 16px;
+}
+.drops input:not([type='checkbox']),
+.drops textarea,
+.drops select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ddd;
+  background: white;
+  color: inherit;
+  font: inherit;
+  padding: 12px;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.drops textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.drops select {
+  width: auto;
+}
+.drop-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding: 10px 0;
+}
+.drop-info {
+  flex: 1 1 190px;
+}
+.drops img,
+.drop-placeholder {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: #f2f1ef;
+  letter-spacing: 0.14em;
+  margin-bottom: 12px;
+}
+.drop-line img,
+.drop-line .drop-placeholder {
+  width: 110px;
+  aspect-ratio: 4/3;
+  margin: 0;
+}
+.drop-preview p {
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+@media (max-width: 1050px) {
+  .drop-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drops .panel {
+    padding: 14px;
+  }
+}

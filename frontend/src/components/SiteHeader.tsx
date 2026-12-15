@@ -12,6 +12,7 @@ import { brandHeaderStyle } from '../features/brand-page/IdentityStyles';
 const headerLinks = [
   ['/catalog', 'Каталог'],
   ['/brands', 'Бренды'],
+  ['/drops', 'Дропы'],
   ['/wishlists', 'Вишлисты'],
   ['/orders', 'Мои заказы'],
 ];

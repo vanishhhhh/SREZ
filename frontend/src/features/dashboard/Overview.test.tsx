@@ -288,3 +288,14 @@ test('selecting a preset after UTC midnight uses the new date but preview stays 
     vi.useRealTimers();
   }
 });
+
+test('drops require product management and a non-suspended brand', () => {
+  const visible = (status: 'active' | 'draft' | 'suspended', permissions: string[]) =>
+    availableSections({ brand: { status }, role: 'editor', permissions }).some(
+      ({ id }) => id === 'drops',
+    );
+  expect(visible('active', [])).toBe(false);
+  expect(visible('suspended', ['products.manage'])).toBe(false);
+  expect(visible('draft', ['products.manage'])).toBe(true);
+  expect(visible('active', ['products.manage'])).toBe(true);
+});

@@ -111,7 +111,12 @@ export async function login(page: Page, user: Account) {
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expectIdentity(page, user.username);
 }
-export async function seedCatalog(api: APIRequestContext, user: Account, count = 2) {
+export async function seedCatalog(
+  api: APIRequestContext,
+  user: Account,
+  count = 2,
+  status: 'published' | 'draft' = 'published',
+) {
   const tag = suffix(),
     headers = user.headers;
   const made = await api.post('/api/brands', {
@@ -165,9 +170,12 @@ export async function seedCatalog(api: APIRequestContext, user: Account, count =
       { purpose: 'product_image', product_id: product.id, color_id: color.id },
       60 + i * 30,
     );
-    expect(
-      (await api.post('/api/products/' + product.id + '/publish', { headers, data: {} })).status(),
-    ).toBe(200);
+    if (status === 'published')
+      expect(
+        (
+          await api.post('/api/products/' + product.id + '/publish', { headers, data: {} })
+        ).status(),
+      ).toBe(200);
     products.push({ ...product, color, variant, photo });
   }
   return { brand, products, headers };
