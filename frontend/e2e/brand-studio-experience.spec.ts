@@ -73,10 +73,15 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
       ).status(),
     ).toBe(200);
     const baseline = await getPublished();
+    const publicContent = guest.locator('.brand-page-content');
+    const publicFeature = publicContent.locator('[data-block-id="feature"]');
+    const publicNewHeading = publicContent.getByRole('heading', {
+      name: 'Новый редакционный блок',
+      exact: true,
+    });
     await guest.goto(baseURL + publicRoute);
     await expect(guest.locator('.product-tile')).toHaveCount(1);
-    await expect(guest.locator('.brand-page-content .follow-action button')).toBeVisible();
-    const originalDom = await guest.locator('.brand-page-content').innerText();
+    await expect(publicFeature).toHaveAttribute('data-layout', 'photo-left');
 
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -261,14 +266,14 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     expect(await getPublished()).toEqual(baseline);
     await guest.reload();
-    await expect.poll(() => guest.locator('.brand-page-content').innerText()).toBe(originalDom);
+    await expect(publicFeature).toHaveAttribute('data-layout', 'photo-left');
+    await expect(publicNewHeading).toHaveCount(0);
     await button('Опубликовать оформление').click();
     await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
     await guest.reload();
-    await expect(guest.locator('.brand-page-content')).toHaveAttribute(
-      'data-typography',
-      'classic',
-    );
+    await expect(publicContent).toHaveAttribute('data-typography', 'classic');
+    await expect(publicFeature).toHaveAttribute('data-layout', 'photo-right');
+    await expect(publicNewHeading).toHaveCount(2);
     expect((await getPublished()).blocks.map((block: { id: string }) => block.id)).toContain(copy);
 
     const published = await getDraft();

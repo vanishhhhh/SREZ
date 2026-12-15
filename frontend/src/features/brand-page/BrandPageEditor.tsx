@@ -1,3 +1,12 @@
+import { VideoPreview, VideoControls, videoID } from './LocalVideo';
+import { PinEditor, PreviewPins, type Pins } from './LookPins';
+import type { DropVariant } from './BlockLibrary';
+import { LookPreview, lookID } from './LocalLook';
+import { StudioMediaPicker } from './StudioMediaPicker';
+import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
+import type { Collection } from './LocalCollection';
+import { LocalHandles } from './LocalHandle';
+import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
 import { LogoIdentitySettings } from './VisualCompositionSettings';
 import { spacingTokens } from '../../lib/brand-global-style';
 import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
@@ -56,6 +65,14 @@ import { EditorialSettings, HeroSize } from './EditorialSettings';
 import { BrandPageRenderer, useBrandPageProducts } from './BrandPageRenderer';
 
 const compactWorkspace = '(max-width: 1150px)';
+type Placement = { id: string; index: number };
+function placementsFor(ids: string[]): Placement[] {
+  return ids.flatMap((id, index) =>
+    id === sectionID || id === collectionID || id === lookID || id === videoID
+      ? [{ id, index }]
+      : [],
+  );
+}
 type WorkspacePane = 'structure' | 'properties' | 'style' | 'canvas';
 
 const layouts: Record<string, string> = {
@@ -129,7 +146,12 @@ function BrandPageForm({
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const [cropTarget, setCropTarget] = useState<CropTarget>();
-  const [undo, setUndo] = useState<{ before: BrandPageConfig; after: BrandPageBlock[] }>();
+  const [placements, setPlacements] = useState<Placement[]>([]);
+  const [undo, setUndo] = useState<{
+    before: BrandPageConfig;
+    after: BrandPageBlock[];
+    deletion?: { index: number; previous?: string; next?: string };
+  }>();
   const canvas = useRef<HTMLDialogElement>(null);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const libraryButton = useRef<HTMLButtonElement>(null);
@@ -183,6 +205,18 @@ function BrandPageForm({
   useEffect(() => () => pendingWrite.current?.abort(), []);
   const [saved, setSaved] = useState(initial);
   const [config, setConfig] = useState(recovered?.config ?? initial.draft);
+  // Never add the experiment to config (including dirty checks and session recovery).
+  const [section, setSection] = useState<ReturnType<typeof starter>>();
+  const editingSection = sectionMode && section && highlight === sectionID;
+  const [collection, setCollection] = useState<Collection>();
+  const editingCollection = sectionMode && collection && highlight === collectionID;
+  const [look, setLook] = useState<
+    Collection & { photo?: number; ratio?: string; align?: string; pins?: Pins; activePin?: number }
+  >();
+  const editingLook = sectionMode && look && highlight === lookID;
+  const [videoTitle, setVideoTitle] = useState<string>();
+  const editingVideo = sectionMode && videoTitle !== undefined && highlight === videoID;
+  const editingLocal = editingVideo || editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
     editVersion.current += 1;
@@ -238,7 +272,113 @@ function BrandPageForm({
     setPane('canvas');
     setJump({ id: highlight, keyboard: true });
   }
-  const products = useBrandPageProducts(brand.id, String(page));
+  const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
+  // The local demo has four published items. Resolve them independently of catalog navigation.
+  const catalog = useLoad(
+    async (signal) => {
+      if (!sectionMode) return [];
+      const result = await api.products(
+        new URLSearchParams({ brand_id: String(brand.id), limit: '12', page: '1', sort: 'newest' }),
+        signal,
+      );
+      return result.items.filter((p) => p.brand_id === brand.id && p.status === 'published');
+    },
+    [brand.id],
+  );
+  const choices = catalog.data ?? [];
+  const lookItems =
+    sectionMode && look ? look.ids.flatMap((id) => choices.filter((item) => item.id === id)) : [];
+
+  // Only the transient positions live outside the ordinary draft. Both surfaces
+  // consume this same order. Splicing in ascending order also handles adjacent slots.
+  const ids = useMemo(() => {
+    const order = config.blocks.map((item) => item.id);
+    if (sectionMode) for (const { id, index } of placements) order.splice(index, 0, id);
+    return order;
+  }, [config.blocks, placements]);
+  const rows = ids.map((id) => {
+    const block = config.blocks.find((item) => item.id === id);
+    if (block) {
+      const name = brandPageBlocks[block.type].label;
+      const title = block.campaign?.title || block.catalog?.title || block.content.title;
+      return {
+        id,
+        block,
+        diagram: block.type,
+        name,
+        title: title || name,
+        detail: title ? name : undefined,
+      };
+    }
+    if (sectionMode && id === videoID)
+      return {
+        id,
+        block,
+        diagram: 'image' as const,
+        name: 'Видео кампании',
+        title: 'Видео кампании',
+        detail: videoTitle,
+      };
+    const custom = sectionMode && id === sectionID;
+    const outfit = sectionMode && id === lookID;
+    const name = sectionMode
+      ? outfit
+        ? 'Образ с фото'
+        : custom
+          ? 'Своя секция'
+          : 'Подборка товаров'
+      : '';
+    return {
+      id,
+      block,
+      diagram: custom || outfit ? ('photo-text' as const) : ('products' as const),
+      name,
+      title: name,
+      detail: custom ? undefined : ((outfit ? look : collection)?.ids.length ?? 0) + '/3',
+    };
+  });
+  const slots = sectionMode
+    ? placements.map(({ id, index }) => ({
+        index,
+        node:
+          id === videoID && videoTitle !== undefined ? (
+            <VideoPreview key={id} title={videoTitle} selected={editingVideo && !fullscreen} />
+          ) : id === lookID && look ? (
+            <LookPreview
+              key={id}
+              value={look}
+              activate={(activePin) => setLook({ ...look, activePin })}
+              products={choices}
+              selected={!!editingLook && !fullscreen}
+            />
+          ) : id === sectionID && section ? (
+            <SectionPreview
+              device={device}
+              key={id}
+              brandID={brand.id}
+              value={section}
+              products={choices}
+              selected={!!editingSection && !fullscreen}
+            />
+          ) : (
+            collection && (
+              <CollectionPreview
+                key={id}
+                value={collection}
+                products={choices}
+                selected={!!editingCollection && !fullscreen}
+              />
+            )
+          ),
+      }))
+    : undefined;
+  const insertIndex = insertAt === 'start' ? 0 : ids.indexOf(insertAt ?? '') + 1;
+  function insertPosition(id: string, index = insertIndex, ...following: string[]) {
+    if (!sectionMode) return;
+    const order = ids.slice();
+    order.splice(index, 0, id, ...following);
+    setPlacements(placementsFor(order));
+  }
   const action = useAction();
   const toast = useToast();
   const fingerprint = pageFingerprint(config);
@@ -283,6 +423,35 @@ function BrandPageForm({
     () => [...new Set([...localMedia, ...saved.media_ids])],
     [localMedia, saved.media_ids],
   );
+  function dropStarter() {
+    function reason(variant: DropVariant) {
+      if (section) return 'На странице уже есть «Своя секция».';
+      if (variant === 'collection' && collection) return 'На странице уже есть «Подборка товаров».';
+      if (variant === 'look' && look) return 'На странице уже есть «Образ с фото».';
+      if (library.length < (variant === 'look' ? 2 : 1) || !choices.length)
+        return 'Нужны фото и опубликованные вещи бренда.';
+      return '';
+    }
+    return {
+      reason,
+      insert: (variant: DropVariant) => {
+        if (reason(variant)) return;
+        const intro = starter(library[0]);
+        intro.parts = [
+          { id: 1, kind: 'heading', value: 'Новый дроп' },
+          { id: 2, kind: 'text', value: 'Верхняя одежда для прохладных дней.' },
+        ];
+        insertPosition(sectionID, insertIndex, variant === 'look' ? lookID : collectionID);
+        setSection(intro);
+        if (variant === 'collection')
+          setCollection({ heading: 'Вещи дропа', ids: choices.slice(0, 3).map((item) => item.id) });
+        else setLook({ heading: '', photo: library[1], ids: [choices[0].id] });
+        setInsertAt(undefined);
+        selectBlock(sectionID);
+        requestAnimationFrame(() => inspectorTitle.current?.focus());
+      },
+    };
+  }
   const isPublished =
     saved.published_revision !== null && saved.published_revision === saved.revision;
 
@@ -330,11 +499,9 @@ function BrandPageForm({
           ? { ...base, layout: 'split' }
           : base;
     const blocks = config.blocks.slice();
-    blocks.splice(
-      insertAt === 'start' ? 0 : blocks.findIndex((item) => item.id === insertAt) + 1,
-      0,
-      block,
-    );
+    blocks.splice(rows.slice(0, insertIndex).filter((row) => row.block).length, 0, block);
+    setUndo(undefined);
+    insertPosition(id);
     editConfig({
       ...config,
       blocks,
@@ -356,28 +523,45 @@ function BrandPageForm({
     const copy = { ...structuredClone(block), id: `b-${crypto.randomUUID()}` };
     const blocks = config.blocks.slice();
     blocks.splice(blocks.indexOf(block) + 1, 0, copy);
+    setUndo(undefined);
+    insertPosition(copy.id, ids.indexOf(block.id) + 1);
     editConfig({ ...config, blocks });
     selectBlock(copy.id);
     focusBlockControl(copy.id);
   }
-  function removeBlock(block: BrandPageBlock) {
-    if (!removable(block) || uploads > 0) return;
-    const index = config.blocks.indexOf(block);
-    const blocks = config.blocks.filter((item) => item.id !== block.id);
-    setUndo({ before: config, after: blocks });
-    editConfig({
-      ...config,
-      blocks,
-      schema_version:
-        block.type === 'story' && config.schema_version < 3
-          ? 3
-          : block.type === 'contacts' && config.schema_version < 3 && blocks.length === 2
+  function removeBlock(id: string) {
+    const block = config.blocks.find((item) => item.id === id);
+    if (uploads > 0 || (block && !removable(block))) return;
+    const remaining = ids.filter((item) => item !== id);
+    if (sectionMode) setPlacements(placementsFor(remaining));
+    if (block) {
+      const blocks = config.blocks.filter((item) => item.id !== id);
+      const i = config.blocks.indexOf(block);
+      setUndo({
+        before: config,
+        after: blocks,
+        deletion: { index: ids.indexOf(id), previous: blocks[i - 1]?.id, next: blocks[i]?.id },
+      });
+      editConfig({
+        ...config,
+        blocks,
+        schema_version:
+          block.type === 'story' && config.schema_version < 3
             ? 3
-            : config.schema_version,
-    });
-    const next = blocks[Math.min(index, blocks.length - 1)];
-    if (block.id === highlight) selectBlock(next.id, 'properties', false);
-    focusBlockControl(next.id);
+            : block.type === 'contacts' && config.schema_version < 3 && blocks.length === 2
+              ? 3
+              : config.schema_version,
+      });
+    } else if (sectionMode) {
+      setUndo(undefined);
+      if (id === sectionID) setSection(undefined);
+      if (id === videoID) setVideoTitle(undefined);
+      if (id === lookID) setLook(undefined);
+      if (id === collectionID) setCollection(undefined);
+    }
+    const next = remaining[Math.min(ids.indexOf(id), remaining.length - 1)];
+    if (id === highlight) selectBlock(next, 'properties', false);
+    focusBlockControl(next);
   }
   function removable(block: BrandPageBlock) {
     return (
@@ -402,19 +586,24 @@ function BrandPageForm({
       index < 0 ||
       index === destination ||
       destination < 0 ||
-      destination >= config.blocks.length
+      destination >= rows.length
     )
       return;
-    const blocks = config.blocks.slice();
-    const [block] = blocks.splice(index, 1);
-    blocks.splice(destination, 0, block);
-    setUndo({ before: config, after: blocks });
-    editConfig({ ...config, blocks });
+    const order = rows.slice();
+    const [moved] = order.splice(index, 1);
+    order.splice(destination, 0, moved);
+    const blocks = order.flatMap((row) => (row.block ? [row.block] : []));
+    if (sectionMode) setPlacements(placementsFor(order.map((row) => row.id)));
+    if (blocks.some((item, i) => item !== config.blocks[i])) {
+      setUndo({ before: config, after: blocks });
+      editConfig({ ...config, blocks });
+    }
+    if (sectionMode) setJump({ id: moved.id });
     if (trigger)
       requestAnimationFrame(() => {
         if (!trigger.isConnected) return;
         if (trigger.matches(':disabled'))
-          document.getElementById(`studio-select-${block.id}`)?.focus();
+          document.getElementById(`studio-select-${moved.id}`)?.focus();
         else trigger.focus();
       });
   }
@@ -495,9 +684,10 @@ function BrandPageForm({
   }
 
   const selectedBlock = config.blocks.find((block) => block.id === highlight) || config.blocks[0];
+  const selectedID = editingLocal ? highlight : selectedBlock.id;
   const block = selectedBlock;
   const definition = brandPageBlocks[block.type];
-  const blockLabel = `блок ${config.blocks.indexOf(block) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
+  const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
     ...(identity && !hasHero ? ['hero' as const] : []),
     ...editorialBlocks,
@@ -591,6 +781,7 @@ function BrandPageForm({
           </div>
         </div>
         <div className="studio-workspace__status" aria-live="polite">
+          {sectionMode && <strong>Локальный прототип</strong>}
           <span>{brand.status === 'active' ? 'Бренд опубликован' : 'Бренд скрыт'}</span>
           <span>
             {saved.published
@@ -747,7 +938,9 @@ function BrandPageForm({
           <div className="studio-pane__heading">
             <h3>Блоки</h3>
             <span>
-              {config.blocks.length} / {config.schema_version === 1 ? 4 : 20}
+              {sectionMode
+                ? 'Всего ' + rows.length
+                : config.blocks.length + ' / ' + (config.schema_version === 1 ? 4 : 20)}
             </span>
             <Button
               variant="ghost"
@@ -796,7 +989,13 @@ function BrandPageForm({
             variant="outline"
             ref={libraryButton}
             disabled={config.blocks.length >= 20 || uploads > 0}
-            onClick={() => setInsertAt(selectedBlock.id)}
+            onClick={() =>
+              setInsertAt(
+                sectionMode && !section && !collection && !look && videoTitle === undefined
+                  ? 'start'
+                  : selectedID,
+              )
+            }
           >
             Добавить блок
           </Button>
@@ -809,6 +1008,16 @@ function BrandPageForm({
                   schema_version: undo.before.schema_version,
                   blocks: undo.before.blocks,
                 });
+                // Keep the original slot within the current gap between ordinary neighbors.
+                const gap = undo.deletion;
+                if (sectionMode && gap) {
+                  const start = gap.previous ? ids.indexOf(gap.previous) + 1 : 0;
+                  const end = gap.next ? ids.indexOf(gap.next) : ids.length;
+                  const at = Math.max(start, Math.min(gap.index, end));
+                  setPlacements(
+                    placements.map((p) => (p.index >= at ? { ...p, index: p.index + 1 } : p)),
+                  );
+                }
                 setUndo(undefined);
               }}
             >
@@ -816,14 +1025,14 @@ function BrandPageForm({
             </Button>
           )}
           <ol className="brand-builder__blocks studio-outline">
-            {config.blocks.map((item, index) => {
-              const label = `блок ${index + 1}, ${brandPageBlocks[item.type].label}${item.content.title ? ', ' + item.content.title : ''}`;
+            {rows.map((item, index) => {
+              const label = `блок ${index + 1}, ${item.name}${item.block?.content.title ? ', ' + item.block.content.title : ''}`;
               return (
                 <li
                   key={item.id}
                   data-editor-id={item.id}
-                  data-editor-block={item.type}
-                  data-active={item.id === selectedBlock.id}
+                  data-editor-block={item.block?.type ?? item.id}
+                  data-active={item.id === selectedID}
                   data-drop={dropTarget === item.id}
                   onDragOver={(event) => {
                     if (dragging) {
@@ -834,10 +1043,7 @@ function BrandPageForm({
                   onDrop={(event) => {
                     if (!dragging) return;
                     event.preventDefault();
-                    move(
-                      config.blocks.findIndex((entry) => entry.id === dragging),
-                      index,
-                    );
+                    move(ids.indexOf(dragging), index);
                     setDragging(undefined);
                     setDropTarget(undefined);
                   }}
@@ -865,20 +1071,13 @@ function BrandPageForm({
                       type="button"
                       className="studio-outline__select"
                       aria-label={`Настроить ${label}`}
-                      aria-current={item.id === selectedBlock.id ? 'true' : undefined}
+                      aria-current={item.id === selectedID ? 'true' : undefined}
                       onClick={() => selectBlock(item.id)}
                     >
-                      <BlockDiagram type={item.type} />
+                      <BlockDiagram type={item.diagram} />
                       <span>
-                        <strong>
-                          {item.campaign?.title ||
-                            item.catalog?.title ||
-                            item.content.title ||
-                            brandPageBlocks[item.type].label}
-                        </strong>
-                        {(item.content.title || item.campaign?.title || item.catalog?.title) && (
-                          <small>{brandPageBlocks[item.type].label}</small>
-                        )}
+                        <strong>{item.title}</strong>
+                        {item.detail && <small>{item.detail}</small>}
                       </span>
                     </button>
                     <details className="studio-outline__menu">
@@ -898,7 +1097,7 @@ function BrandPageForm({
                         <Button
                           variant="ghost"
                           data-move="down"
-                          disabled={index === config.blocks.length - 1 || uploads > 0}
+                          disabled={index === rows.length - 1 || uploads > 0}
                           aria-label={`Переместить ${label} ниже`}
                           onClick={(event) => move(index, index + 1, event.currentTarget)}
                         >
@@ -911,12 +1110,12 @@ function BrandPageForm({
                         >
                           На холсте
                         </Button>
-                        {removable(item) && (
+                        {(!item.block || removable(item.block)) && (
                           <Button
                             variant="ghost"
                             disabled={uploads > 0}
                             aria-label={`Удалить ${label}`}
-                            onClick={() => removeBlock(item)}
+                            onClick={() => removeBlock(item.id)}
                           >
                             Удалить
                           </Button>
@@ -1025,10 +1224,39 @@ function BrandPageForm({
             </div>
           )}
           <PreviewViewport
+            onCatalogStep={sectionMode ? (step) => setPage((current) => current + step) : undefined}
+            overlay={
+              sectionMode && !uploads
+                ? (doc, scale) => (
+                    <>
+                      {look?.pins && Object.keys(look.pins).length > 0 && (
+                        <PreviewPins
+                          doc={doc}
+                          scale={scale}
+                          pins={look.pins}
+                          items={lookItems}
+                          active={look.activePin}
+                          activate={(activePin) => setLook({ ...look, activePin })}
+                        />
+                      )}
+                      {!fullscreen && (
+                        <LocalHandles
+                          doc={doc}
+                          scale={scale}
+                          ids={ids}
+                          labels={rows.map((row) => row.name)}
+                          move={move}
+                          edit={(id) => selectBlock(id)}
+                        />
+                      )}
+                    </>
+                  )
+                : undefined
+            }
             device={device}
             fullscreen={fullscreen}
             focus={jump}
-            selectedID={selectedBlock?.id}
+            selectedID={selectedID}
             crop={
               activeCrop
                 ? {
@@ -1038,7 +1266,12 @@ function BrandPageForm({
                   }
                 : undefined
             }
-            onSelect={fullscreen ? undefined : (id) => selectBlock(id, 'properties', false)}
+            onSelect={
+              fullscreen
+                ? undefined
+                : (id) =>
+                    selectBlock(id, sectionMode && id === videoID ? 'canvas' : 'properties', false)
+            }
             onEscape={fullscreen ? closePreview : undefined}
           >
             {identity ? (
@@ -1055,7 +1288,8 @@ function BrandPageForm({
                 products={products}
                 onPage={setPage}
                 preview={device}
-                selectedID={fullscreen ? undefined : selectedBlock?.id}
+                selectedID={fullscreen ? undefined : selectedID}
+                previewSlots={slots}
               />
             </main>
             {identity && <SiteFooter storefront config={config} />}
@@ -1092,7 +1326,17 @@ function BrandPageForm({
           </div>
           <div className="studio-pane__heading">
             <h3 ref={inspectorTitle} tabIndex={-1}>
-              {stylePanel ? 'Стиль страницы' : definition.label}
+              {stylePanel
+                ? 'Стиль страницы'
+                : editingVideo
+                  ? 'Видео кампании'
+                  : editingLook
+                    ? 'Образ с фото'
+                    : editingCollection
+                      ? 'Подборка товаров'
+                      : editingSection
+                        ? 'Своя секция'
+                        : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1165,24 +1409,111 @@ function BrandPageForm({
                 )}
               </div>
             </div>
+          ) : editingVideo && videoTitle !== undefined ? (
+            <VideoControls
+              title={videoTitle}
+              change={setVideoTitle}
+              remove={() => removeBlock(videoID)}
+            />
+          ) : editingLook && look ? (
+            <CollectionControls
+              key={lookID}
+              value={look}
+              products={choices}
+              change={(next) => {
+                const pins = { ...look.pins };
+                for (const id of look.ids) if (!next.ids.includes(id)) delete pins[id];
+                setLook({
+                  ...look,
+                  ids: next.ids,
+                  pins,
+                  activePin: look.activePin && pins[look.activePin] ? look.activePin : undefined,
+                });
+              }}
+              remove={() => removeBlock(lookID)}
+              photoPicker={
+                <>
+                  <StudioMediaPicker
+                    libraryOnly
+                    brandID={brand.id}
+                    library={library}
+                    current={look.photo}
+                    label={look.photo ? 'Заменить фото' : 'Добавить фото'}
+                    disabled={false}
+                    choose={(photo) => {
+                      if (photo !== look.photo)
+                        setLook({ ...look, photo, pins: undefined, activePin: undefined });
+                    }}
+                  />
+                  <Field label="Кадр на телефоне">
+                    <select
+                      value={look.ratio ?? '4:5'}
+                      onChange={(event) => setLook({ ...look, ratio: event.target.value })}
+                    >
+                      <option>4:5</option>
+                      <option>1:1</option>
+                      <option>3:2</option>
+                    </select>
+                  </Field>
+                  <Field label="Выравнивание на телефоне">
+                    <select
+                      value={look.align ?? 'center'}
+                      onChange={(event) => setLook({ ...look, align: event.target.value })}
+                    >
+                      <option value="top">Сверху</option>
+                      <option value="center">По центру</option>
+                      <option value="bottom">Снизу</option>
+                    </select>
+                  </Field>
+                  {look.photo && (
+                    <PinEditor
+                      key={look.photo}
+                      photo={look.photo}
+                      items={lookItems}
+                      pins={look.pins ?? {}}
+                      change={(pins) => setLook({ ...look, pins, activePin: undefined })}
+                    />
+                  )}
+                </>
+              }
+            />
+          ) : editingCollection && collection ? (
+            <CollectionControls
+              value={collection}
+              products={choices}
+              change={setCollection}
+              remove={() => removeBlock(collectionID)}
+            />
+          ) : editingSection && section ? (
+            <SectionControls
+              index={ids.indexOf(sectionID)}
+              count={ids.length - 1}
+              moveSection={(destination) => move(ids.indexOf(sectionID), destination)}
+              value={section}
+              change={setSection}
+              library={library}
+              brandID={brand.id}
+              products={choices}
+              remove={() => removeBlock(sectionID)}
+            />
           ) : (
             <StudioCropContext.Provider value={startCrop}>
               <div className="studio-inspector" key={block.id}>
                 <Field label="Позиция блока">
                   <select
-                    value={config.blocks.indexOf(block)}
+                    value={ids.indexOf(block.id)}
                     disabled={uploads > 0}
                     onChange={(event) =>
                       move(
-                        config.blocks.indexOf(block),
+                        ids.indexOf(block.id),
                         Number(event.currentTarget.value),
                         event.currentTarget,
                       )
                     }
                   >
-                    {config.blocks.map((entry, index) => (
+                    {rows.map((entry, index) => (
                       <option key={entry.id} value={index}>
-                        {index + 1}. {brandPageBlocks[entry.type].label}
+                        {index + 1}. {entry.name}
                       </option>
                     ))}
                   </select>
@@ -1282,12 +1613,57 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
+          drop={sectionMode ? dropStarter() : undefined}
+          addVideo={
+            sectionMode && videoTitle === undefined
+              ? () => {
+                  insertPosition(videoID);
+                  setVideoTitle('');
+                  setInsertAt(undefined);
+                  selectBlock(videoID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
+          addLook={
+            sectionMode && !look
+              ? () => {
+                  insertPosition(lookID);
+                  setLook({ heading: '', ids: [] });
+                  setInsertAt(undefined);
+                  selectBlock(lookID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
+          addCollection={
+            sectionMode && !collection
+              ? () => {
+                  insertPosition(collectionID);
+                  setCollection({ heading: 'Подборка товаров', ids: [] });
+                  setInsertAt(undefined);
+                  selectBlock(collectionID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
+          addSection={
+            sectionMode && !section
+              ? () => {
+                  insertPosition(sectionID);
+                  setSection(starter(library[0]));
+                  setInsertAt(undefined);
+                  selectBlock(sectionID);
+                  requestAnimationFrame(() => inspectorTitle.current?.focus());
+                }
+              : undefined
+          }
           types={addable}
-          positions={config.blocks.map((item) => ({
+          positions={rows.map((item) => ({
             id: item.id,
-            label: item.content.title || brandPageBlocks[item.type].label,
+            label: item.block?.content.title || item.name,
           }))}
-          selected={selectedBlock.id}
+          selected={selectedID}
           position={insertAt}
           setPosition={setInsertAt}
           add={addBlock}
