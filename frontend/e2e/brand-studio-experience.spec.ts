@@ -247,11 +247,27 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
       'data-typography',
       'classic',
     );
-    await expect(canvas.locator('.product-tile__favorite')).toBeDisabled();
+    async function checkTileActions(size: number, inset: number) {
+      const tile = canvas.locator('.product-tile').first();
+      for (const [selector, side] of [
+        ['.product-tile__favorite', 'right'],
+        ['.wishlist-save--compact', 'left'],
+      ] as const) {
+        const action = tile.locator(selector);
+        await expect(action).toBeDisabled();
+        await expect(action).toHaveCSS('width', size + 'px');
+        await expect(action).toHaveCSS('height', size + 'px');
+        await expect(action).toHaveCSS('top', inset + 'px');
+        await expect(action).toHaveCSS(side, inset + 'px');
+        await expect(action).toHaveCSS('opacity', '1');
+      }
+    }
     await expect(iframe).toHaveCSS('width', '1440px');
+    await checkTileActions(42, 12);
     await page.screenshot({ path: info.outputPath('studio-full-desktop.png') });
     await viewer.getByRole('button', { name: 'Телефон', exact: true }).click();
     await expect(iframe).toHaveCSS('width', '390px');
+    await checkTileActions(36, 8);
     await page.screenshot({ path: info.outputPath('studio-full-mobile.png') });
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);

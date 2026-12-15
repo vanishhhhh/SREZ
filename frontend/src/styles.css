@@ -3086,6 +3086,13 @@ fieldset.selection-block {
 .product-tile > .wishlist-save--compact {
   left: var(--tile-action-inset);
 }
+#preview-root .product-tile > .product-tile__favorite:disabled,
+#preview-root .product-tile > .wishlist-save--compact:disabled {
+  opacity: 1;
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
 .product-title-row {
   display: flex;
   align-items: flex-start;
