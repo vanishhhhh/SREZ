@@ -1,3 +1,4 @@
+import { DropsPage, DropPage } from './features/storefront/PublicDrops';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -115,6 +116,8 @@ const router = createBrowserRouter([
         <Route handle="storefront">
           <Route index element={<HomePage />} />
           <Route path="catalog" element={<CatalogPage />} />
+          <Route path="drops" element={<DropsPage />} />
+          <Route path="drops/:slug" element={<DropPage />} />
           <Route path="products/:productId" element={<ProductPage />} />
           <Route path="brands" element={<BrandsPage />} />
           <Route path="brands/:slug" element={<BrandPage />} />
