@@ -226,3 +226,35 @@ test('removing one due drop keeps the shared backoff', async () => {
   await advance(60000);
   expect(request).toHaveBeenCalledTimes(6);
 });
+test('simultaneous deadlines share the pending read without aborting it', async () => {
+  const items = [overdue, ...[2, 3].map((id) => ({ ...drop, id, slug: 'drop-' + id }))];
+  let finish!: () => void;
+  request
+    .mockResolvedValueOnce({ items })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ items: items.map((d) => ({ ...d, server_time: d.release_at })) });
+        }),
+    )
+    .mockResolvedValue({ items: [] });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <DropsPage />
+      </MemoryRouter>,
+    ),
+  );
+  const signal = request.mock.calls[1][1].signal;
+  await advance(1000);
+  expect(signal.aborted).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => finish());
+  await advance(4999);
+  expect(request).toHaveBeenCalledTimes(2);
+  await advance(1);
+  expect(request).toHaveBeenCalledTimes(3);
+  await advance(60000);
+  expect(request).toHaveBeenCalledTimes(3);
+});

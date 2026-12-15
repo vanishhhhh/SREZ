@@ -62,6 +62,7 @@ function useReleases(path: string, detail = false) {
     };
   }, [running]);
   const { poll } = load;
+  const pending = useRef<{ poll: typeof poll; read: Promise<void> } | null>(null);
   const lastPollEnd = useRef(0);
   const attempts = useRef(new Map<string, number>());
   const [finished, setFinished] = useState(false);
@@ -88,9 +89,13 @@ function useReleases(path: string, detail = false) {
       else void refresh();
     }
     async function refresh() {
-      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
-      await poll();
+      // Deadlines can change while the same feed is still loading. Join its read.
+      if (pending.current?.poll !== poll) pending.current = { poll, read: poll() };
+      const current = pending.current;
+      await current.read;
+      if (pending.current === current) pending.current = null;
       if (stopped) return;
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
       lastPollEnd.current = performance.now();
       schedule();
     }
