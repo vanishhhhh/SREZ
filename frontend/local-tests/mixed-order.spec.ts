@@ -393,10 +393,11 @@ for (const width of [1440, 390])
       await panel(page, 'Структура');
       await button(page, 'Добавить блок').click();
       await page.locator('.studio-dialog select').selectOption(products);
-      return button(page, 'Вставить дроп');
+      return button(page, 'Добавить шаблон: Дроп: вступление + образ');
     }
     async function blocked(reason: string) {
       await expect(await open()).toBeDisabled();
+      await expect(button(page, 'Добавить шаблон: Дроп: вступление + подборка')).toBeDisabled();
       await expect(page.locator('.studio-dialog')).toContainText(reason);
       await button(page, 'Закрыть').click();
     }
@@ -446,7 +447,7 @@ test('undo deletion survives drop insertion', async ({ page }) => {
   await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
   await button(page, 'Добавить блок').click();
   await page.locator('.studio-dialog select').selectOption('start');
-  await button(page, 'Вставить дроп').click();
+  await button(page, 'Добавить шаблон: Дроп: вступление + подборка').click();
   await check(page, [section, collection, products]);
   await button(page, 'Отменить последнее действие').click();
   await check(page, [section, collection, products, id]);
@@ -457,20 +458,32 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/studio/brands/1?tab=page');
     await panel(page, 'Структура');
-    const list = page.getByRole('radio', { name: 'Вступление + подборка' });
-    const outfit = page.getByRole('radio', { name: 'Вступление + образ' });
+    const list = button(page, 'Добавить шаблон: Дроп: вступление + подборка');
+    const outfit = button(page, 'Добавить шаблон: Дроп: вступление + образ');
+    const library = page.getByRole('dialog', { name: 'Библиотека блоков' });
     await button(page, 'Добавить блок').click();
-    await expect(list).toBeChecked();
-    await outfit.check();
-    await button(page, 'Вставить дроп').click();
+    const grid = library.locator('.studio-block-library');
+    await expect(grid.getByRole('button', { name: 'Добавить: Обложка' })).toBeVisible();
+    await expect(
+      grid.getByRole('button', { name: 'Добавить шаблон: Дроп: вступление + образ' }),
+    ).toHaveClass('studio-block-card');
+    await expect(library.getByRole('radio')).toHaveCount(0);
+    await expect(list).toBeEnabled();
+    if (width === 1440) {
+      await outfit.focus();
+      await outfit.press('Enter');
+    } else {
+      await outfit.tap();
+    }
     await check(page, [section, look, products]);
     await (await actions(page, section)).getByRole('button', { name: /Удалить/ }).click();
     await panel(page, 'Структура');
     await button(page, 'Добавить блок').click();
     await expect(outfit).toBeDisabled();
-    await expect(list).toBeChecked();
+    await expect(outfit).toHaveAccessibleDescription(/уже есть «Образ с фото»/);
+    await expect(list).toBeEnabled();
     await page.locator('.studio-dialog select').selectOption(look);
-    await button(page, 'Вставить дроп').click();
+    await list.click();
     await check(page, [look, section, collection, products]);
     await expect(frame(page).locator('.local-look a')).toHaveCount(1);
     await expect(frame(page).locator('.local-collection .product-tile')).toHaveCount(3);
