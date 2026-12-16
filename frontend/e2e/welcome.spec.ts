@@ -1122,8 +1122,11 @@ test('catalog applies filters and keeps product links on the current origin acro
 test('catalog wishlist action opens the picker and returns focus', async ({ page }) => {
   await fixtures(page, { signedIn: true, userID: 1 });
   await page.goto('/catalog');
-  const picker = page.locator('.wishlist-save--compact').first();
+  await expect(page.getByRole('button', { name: 'Меню профиля', exact: true })).toBeVisible();
+  const picker = page.getByRole('button', { name: `Добавить ${card.name} в вишлист`, exact: true });
+  await expect(picker).toBeEnabled();
   await picker.focus();
+  await expect(picker).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Сохранить в подборку' });
   await expect(dialog).toBeVisible();

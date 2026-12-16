@@ -12,7 +12,7 @@ import (
 	"srez/internal/usecase"
 )
 
-func TestPersonalStatistics(t *testing.T) {
+func TestPostgresPersonalStatistics(t *testing.T) {
 	f := inventorySandboxFixture(t)
 	ctx := postgresql.SyntheticFulfillmentTestContext(t.Context())
 	enableSyntheticInventory(t, f, f.variant)
