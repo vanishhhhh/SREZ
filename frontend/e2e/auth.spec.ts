@@ -269,6 +269,32 @@ test.describe('auth UI and controlled failure responses', () => {
     await dialog.getByRole('button', { name: 'Продолжить без сохранения' }).click();
     await expect(edit).toBeFocused();
   });
+  test('profile return respects focus moved to the mobile menu before the next frame', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/account#edit');
+    await expect(page.getByLabel('Имя', { exact: true })).toBeFocused();
+    const menu = page.getByRole('button', { name: 'Открыть меню' });
+    await menu.evaluate((button) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.personal-heading')) return;
+        observer.disconnect();
+        button.focus();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.locator('.profile-editor a[href="/account"]').click();
+    await expect(page.locator('.personal-heading')).toBeVisible();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(menu).toBeFocused();
+  });
   test('403 and 409 profile errors retain the session and unsaved form', async ({ page }) => {
     let refreshes = 0;
     let patchStatus = 403;

@@ -239,8 +239,13 @@ export function AccountPage() {
     const returning = wasEditing.current && !editing;
     wasEditing.current = editing;
     if (!returning) return;
-    // Let the discard dialog close and native history restore scroll first.
-    const frame = requestAnimationFrame(() => editLink.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      // WebKit may still report the closing dialog. Respect focus moved elsewhere.
+      const active = document.activeElement;
+      if (!active || active === document.body || active.closest('dialog.confirm-dialog')) {
+        editLink.current?.focus();
+      }
+    });
     return () => cancelAnimationFrame(frame);
   }, [editing]);
   if (!user) return null;
