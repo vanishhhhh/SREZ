@@ -20,7 +20,7 @@ test('photo order and custom section stay in the draft until publication', async
     const endpoint = '/api/brands/' + brand.id + '/page';
     const read = async () => (await api.get(endpoint + '/manage', { headers })).json();
     const state = await read();
-    const images = [];
+    const images: { media_id: number; alt: string; ratio: string }[] = [];
     for (const alt of ['Север', 'Юг']) {
       const { media_id } = await uploadFixture(
         api,
@@ -36,7 +36,17 @@ test('photo order and custom section stay in the draft until publication', async
       layout: 'diptych',
       content: { source: 'editorial', images },
     };
-    const config = { ...state.draft, schema_version: 3, blocks: [grid, ...state.draft.blocks] };
+    const selection = {
+      id: 'selection',
+      type: 'collection',
+      layout: 'grid',
+      content: { source: 'brand_selection', title: 'Выбор марки', product_ids: [products[0].id] },
+    };
+    const config = {
+      ...state.draft,
+      schema_version: 3,
+      blocks: [grid, ...state.draft.blocks, selection],
+    };
     expect(
       (
         await api.put(endpoint + '/draft', { headers, data: { revision: state.revision, config } })
@@ -187,6 +197,9 @@ test('photo order and custom section stay in the draft until publication', async
         guest.locator('[data-brand-block=custom-section] .local-copy > a'),
       ).toHaveAttribute('href', '/catalog?brand_id=' + brand.id);
       await expect(guest.locator('[data-block-id=pair] img').first()).toHaveAttribute('alt', 'Юг');
+      await expect(guest.locator('[data-block-id=selection] .product-tile h3')).toHaveText(
+        products[0].name,
+      );
       await noOverflow(guest);
     }
     await page
@@ -206,7 +219,79 @@ test('photo order and custom section stay in the draft until publication', async
       await expect(guest.locator('[data-brand-block=custom-section] [data-slot] p')).toHaveText(
         (width === 390 ? [3, 1, 2] : [1, 2, 3]).map((i) => 'Номер ' + i),
       );
+      await expect(guest.locator('[data-block-id=selection] .product-tile h3')).toHaveText(
+        products[0].name,
+      );
       await noOverflow(guest);
+    }
+    // Put each target first so both handles are in view, including on a phone.
+    for (const columns of [false, true]) {
+      const current = await read();
+      const blocks = current.draft.blocks;
+      const custom = blocks.find((block: { type: string }) => block.type === 'custom-section');
+      const target = columns
+        ? {
+            ...custom,
+            custom: {
+              ...custom.custom,
+              phoneOrder: '123',
+              slots: custom.custom.slots.map((slot: { id: number }, i: number) => ({
+                ...slot,
+                image: i < 2,
+                photo: images[i]?.media_id,
+              })),
+            },
+          }
+        : {
+            ...grid,
+            id: 'rail',
+            type: 'horizontal-gallery',
+            layout: 'carousel',
+            content: { ...grid.content, size: 'compact' },
+          };
+      const next = [target, ...blocks.filter((block: { id: string }) => block.id !== target.id)];
+      const response = await api.put(endpoint + '/draft', {
+        headers,
+        data: { revision: current.revision, config: { ...current.draft, blocks: next } },
+      });
+      expect(response.ok()).toBe(true);
+      await page.reload();
+      const buttons = page.locator('.studio-photo-handles button[data-block="' + target.id + '"]');
+      const saveOrder = async (reversed: boolean) => {
+        await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+        await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+        const draft = (await read()).draft;
+        expect(draft.blocks.map((block: { id: string }) => block.id)).toEqual(
+          next.map((block) => block.id),
+        );
+        const top = draft.blocks[0];
+        const ordered = reversed ? [...images].reverse() : images;
+        if (columns)
+          expect(top.custom.slots.slice(0, 2).map((slot: { photo: number }) => slot.photo)).toEqual(
+            ordered.map((image) => image.media_id),
+          );
+        else expect(top.content.images).toEqual(ordered);
+      };
+      for (const width of [1440, 390]) {
+        for (const touch of [false, true]) {
+          if (width === 390) {
+            await page.setViewportSize({ width, height: 900 });
+            if (await open.isVisible()) await open.tap();
+            await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
+          }
+          await expect(buttons.nth(1)).toBeVisible();
+          if (touch) {
+            const a = (await buttons.first().boundingBox())!;
+            const b = (await buttons.nth(1).boundingBox())!;
+            await swipe(a.x + 20, a.y + 20, b.x + 23, b.y + 23, true);
+          } else await drag();
+          if (width === 390) {
+            await page.getByRole('button', { name: 'К редактированию' }).tap();
+            await page.setViewportSize({ width: 1440, height: 940 });
+          }
+          await saveOrder(!touch);
+        }
+      }
     }
   } finally {
     await guest.close();
