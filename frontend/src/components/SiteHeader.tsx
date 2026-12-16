@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
+import { useHeaderMenu } from './useHeaderMenu';
 import type { MouseEvent } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/Auth';
 import { Avatar, Icon } from './ui';
 import { useBuyer } from '../features/buyer/Buyer';
+import { ProfileMenu } from './ProfileMenu';
 import { HeaderWordmark } from './HeaderWordmark';
 import type { Brand } from '../lib/types';
 import type { BrandPageConfig } from '../lib/brand-page';
@@ -55,59 +57,16 @@ export function SiteHeader({
   const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
   const navigationID = preview ? 'preview-navigation' : 'main-navigation';
   const style = brandHeaderStyle(config);
-  const [menu, setMenu] = useState(false);
-  const header = useRef<HTMLElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const navigation = useRef<HTMLElement>(null);
+  const { menu, setMenu, header, menuButton, navigation, closeMenu } = useHeaderMenu<HTMLElement>();
   const signInLabel =
     auth.status === 'checking'
       ? 'Проверяем вход'
       : auth.status === 'unavailable'
         ? 'Проверить вход'
         : 'Войти';
-  const closeMenu = useCallback(() => {
-    setMenu(false);
-    menuButton.current?.focus();
-  }, []);
-  useEffect(() => {
-    const scope = header.current;
-    if (!menu || !scope) return;
-    const doc = scope.ownerDocument;
-    let pointerStartedInside = false;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      pointerStartedInside = event.composedPath().includes(scope);
-      if (!pointerStartedInside) setMenu(false);
-    };
-    const handleFocusIn = (event: FocusEvent) => {
-      // A tap can move focus outside before click. Keep its link available for activation.
-      if (!pointerStartedInside && !event.composedPath().includes(scope)) setMenu(false);
-    };
-    function finishPointerActivation() {
-      pointerStartedInside = false;
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      pointerStartedInside = false;
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      closeMenu();
-    }
-
-    doc.addEventListener('pointerdown', handlePointerDown, true);
-    doc.addEventListener('focusin', handleFocusIn);
-    doc.addEventListener('click', finishPointerActivation);
-    doc.addEventListener('keydown', handleKeyDown);
-    navigation.current?.querySelector('a')?.focus({ preventScroll: true });
-    return () => {
-      doc.removeEventListener('pointerdown', handlePointerDown, true);
-      doc.removeEventListener('focusin', handleFocusIn);
-      doc.removeEventListener('click', finishPointerActivation);
-      doc.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [menu, closeMenu]);
   useEffect(() => {
     setMenu(false);
-  }, [location.pathname, showAppNavigation]);
+  }, [location.pathname, showAppNavigation, setMenu]);
 
   return (
     <header
@@ -206,10 +165,18 @@ export function SiteHeader({
                   </>
                 )}
                 {auth.status === 'authenticated' && auth.user ? (
-                  <Link to="/account" className="account-link" aria-label="Мой профиль">
-                    <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
-                    <span>{auth.user.username}</span>
-                  </Link>
+                  !brand && !preview ? (
+                    <ProfileMenu
+                      key={auth.user.id}
+                      user={auth.user}
+                      onOpen={() => setMenu(false)}
+                    />
+                  ) : (
+                    <Link to="/account" className="account-link" aria-label="Мой профиль">
+                      <Avatar name={auth.user.display_name} url={auth.user.avatar_url} />
+                      <span>{auth.user.username}</span>
+                    </Link>
+                  )
                 ) : (
                   <Link
                     to={auth.status === 'unavailable' ? '/unavailable' : '/login'}

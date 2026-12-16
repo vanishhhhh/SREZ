@@ -148,6 +148,7 @@ for (const width of [1440, 390]) {
     await addLook(page);
     await placePin(page, 0.5, 0.5);
     await addVideo(page);
+    await selectFiles(page);
     const original = defaultBrandPage();
     const draft = {
       ...original,
@@ -187,6 +188,7 @@ test('expired session recovers only the ordinary configuration', async ({ page }
   await addLook(page);
   await placePin(page, 0.5, 0.5);
   await addVideo(page);
+  await selectFiles(page);
   const save = '**/api/brands/1/page/draft';
   const refresh = '**/api/auth/refresh';
   await page.route(save, (r) =>
@@ -861,3 +863,123 @@ test('campaign video direct touch 390', async ({ page, browserName }) => {
       .toBeLessThan(2);
   }
 });
+
+const demoClip = 'local-tests/campaign.webm';
+const demoPoster = 'src/features/storefront/editorial/guest-cover.webp';
+async function selectFiles(page: Page) {
+  await page.getByLabel('Файл видео', { exact: true }).setInputFiles(demoClip);
+  await page.getByLabel('Файл постера', { exact: true }).setInputFiles(demoPoster);
+  await expect(page.getByText('campaign.webm', { exact: true })).toBeVisible();
+  await expect(page.getByText('guest-cover.webp', { exact: true })).toBeVisible();
+}
+for (const width of [390, 1440])
+  test('local campaign files ' + width, async ({ page, browserName }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => {
+      const urls = new Set<string>();
+      const create = URL.createObjectURL,
+        revoke = URL.revokeObjectURL;
+      URL.createObjectURL = (object) => {
+        const url = create(object);
+        if (object instanceof File) urls.add(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        urls.delete(url);
+        revoke(url);
+      };
+      Object.assign(window, { fileUrls: urls });
+    });
+    const urls = () =>
+      page.evaluate(() => Array.from(Reflect.get(window, 'fileUrls') as Set<string>));
+    const media: string[] = [];
+    page.on('request', (req) => {
+      if (
+        req.resourceType() === 'media' ||
+        req.url().includes('campaign.webm') ||
+        req.method() === 'PUT'
+      )
+        media.push(req.url());
+    });
+    await page.goto('/studio/brands/1?tab=page');
+    await insert(page, 'Видео кампании', products);
+    await selectFiles(page);
+    await toTop(page, videoID);
+    await check(page, [videoID, products]);
+    const player =
+      browserName === 'webkit'
+        ? page.locator('.local-video-parent')
+        : frame(page).locator('.local-video');
+    const video = player.locator('video');
+    const play = player.getByRole('button', { name: 'Смотреть видео' });
+    await panel(page, 'Открыть предпросмотр');
+    await expect(play).toBeInViewport();
+    await expect(video).toHaveAttribute('poster', /^blob:/);
+    await expect(video).not.toHaveAttribute('src');
+    const poster = await video.getAttribute('poster');
+    expect(await urls()).toEqual([poster]);
+    expect(media).toEqual([]);
+    const box = (await play.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(video).toHaveAttribute('src', /^blob:/);
+    await expect
+      .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
+      .toBeGreaterThan(0);
+    await video.press('Space');
+    await expect(video).toHaveJSProperty('paused', true);
+
+    const source = await video.getAttribute('src');
+    expect(await urls()).toEqual([poster, source]);
+    await panel(page, 'Свойства');
+    const picture = page.getByLabel('Файл постера');
+    const file = page.getByLabel('Файл видео');
+    await picture.setInputFiles('src/features/storefront/editorial/home-landscape.webp');
+    await expect(page.getByText('home-landscape.webp', { exact: true })).toBeVisible();
+    await expect(video).not.toHaveAttribute('poster', poster!);
+    await expect(video).toHaveAttribute('src', source!);
+    const second = await video.getAttribute('poster');
+    expect(await urls()).toEqual([source, second]);
+    await file.setInputFiles({
+      name: 'invalid.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('abc'),
+    });
+    await expect(page.getByRole('alert')).toContainText('MP4');
+    await expect(video).toHaveAttribute('src', source!);
+    await file.setInputFiles({
+      name: 'broken.webm',
+      mimeType: 'video/webm',
+      buffer: Buffer.from('abc'),
+    });
+    await expect(video).not.toHaveAttribute('src');
+    expect(await urls()).toEqual([second]);
+    await picture.setInputFiles({
+      name: 'bad.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('abc'),
+    });
+    await expect(page.getByRole('alert')).toContainText('открыть изображение');
+    await expect(video).toHaveAttribute('poster', second!);
+    await panel(page, 'Открыть предпросмотр');
+    await play.press('Enter');
+    await expect(player.getByRole('alert')).toContainText('замените видео');
+    await panel(page, 'Свойства');
+    await button(page, 'Убрать видео').click();
+    await expect(video).toHaveAttribute('poster', second!);
+    expect(await urls()).toEqual([second]);
+    await file.setInputFiles(demoClip);
+    await button(page, 'Убрать постер').click();
+    await expect(video).toHaveAttribute('poster', '/media/assets/1/content');
+    await expect(page.getByText('campaign.webm', { exact: true })).toBeVisible();
+    expect(await urls()).toEqual([]);
+    await picture.setInputFiles(demoPoster);
+    await expect(video).toHaveAttribute('poster', /^blob:/);
+    await panel(page, 'Открыть предпросмотр');
+    await play.press('Enter');
+    await expect(video).toHaveJSProperty('paused', false);
+    await panel(page, 'Свойства');
+    await button(page, 'Удалить блок видео').click();
+    await expect(video).toHaveCount(0);
+    expect(await urls()).toEqual([]);
+    expect(media.filter((url) => !url.startsWith('blob:'))).toEqual([]);
+  });

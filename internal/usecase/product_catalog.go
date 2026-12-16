@@ -27,6 +27,7 @@ type ProductQuery struct {
 	FollowingUserID    int64 // Set only by the authenticated feed.
 	Category           entities.ProductCategory
 	BrandID            int64
+	ProductIDs         []int64
 	MinPrice, MaxPrice *int64
 	Size, Color, Sort  string
 	Search             string
@@ -47,6 +48,9 @@ func NormalizeProductQuery(q ProductQuery) (ProductQuery, error) {
 		entities.CategoryOuterwear, entities.CategoryFootwear, entities.CategoryAccessories, entities.CategoryOther:
 	default:
 		return invalid("category")
+	}
+	if len(q.ProductIDs) > 0 && (q.BrandID <= 0 || !entities.ValidSelectionIDs(q.ProductIDs)) {
+		return invalid("product_ids")
 	}
 	if q.BrandID < 0 {
 		return invalid("brand_id")

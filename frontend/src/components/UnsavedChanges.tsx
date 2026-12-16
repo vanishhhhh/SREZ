@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
-import { useBeforeUnload, useBlocker } from 'react-router-dom';
+import { matchPath, useBeforeUnload, useBlocker } from 'react-router-dom';
 import { Confirm } from './ui';
 
 type Actions = {
@@ -43,7 +43,11 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       ({ currentLocation, nextLocation }) =>
         entries.current.size > 0 &&
         (currentLocation.pathname !== nextLocation.pathname ||
-          currentLocation.search !== nextLocation.search),
+          currentLocation.search !== nextLocation.search ||
+          // The profile editor is a separate view. Ordinary fragments remain scroll targets.
+          (currentLocation.hash === '#edit' &&
+            nextLocation.hash !== '#edit' &&
+            !!matchPath('/account', currentLocation.pathname))),
       [],
     ),
   );

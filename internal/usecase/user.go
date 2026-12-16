@@ -14,7 +14,16 @@ var (
 	ErrEmptyUserUpdate = errors.New("empty user update")
 )
 
+type ProfileStatistics struct {
+	JoinedAt      time.Time `db:"created_at" json:"joined_at"`
+	Days          int64     `db:"days" json:"days"`
+	Purchases     int64     `db:"purchases" json:"purchases"`
+	Favorites     int64     `db:"favorites" json:"favorites"`
+	Subscriptions int64     `db:"subscriptions" json:"subscriptions"`
+}
+
 type UserRepository interface {
+	Statistics(context.Context, int64) (ProfileStatistics, error)
 	List(ctx context.Context) ([]entities.User, error)
 	// Get returns nil if the ID does not exist.
 	Get(ctx context.Context, id int64) (*entities.User, error)
@@ -107,4 +116,8 @@ func (u *Users) Delete(ctx context.Context, id int64) error {
 		return ErrUserNotFound
 	}
 	return nil
+}
+
+func (u *Users) Statistics(ctx context.Context, actor int64) (ProfileStatistics, error) {
+	return u.repo.Statistics(ctx, actor)
 }

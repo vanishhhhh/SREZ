@@ -8,6 +8,7 @@ import { errorText, money } from '../../lib/format';
 import { applyFilters, filtersFrom, filterNames, countThings } from '../../lib/catalog-query';
 import type { CatalogFilters } from '../../lib/catalog-query';
 import { Button, Empty, Icon, Field, Notice, PageTitle } from '../../components/ui';
+import './catalog.css';
 import { ProductCollection, Pagination } from './shared';
 
 export function CatalogPage() {
@@ -166,55 +167,57 @@ export function CatalogPage() {
     params.has(name) ? [[name, params.get(name)!]] : [],
   );
   return (
-    <div className="container page">
-      <PageTitle title="Каталог" />
-      <search className="catalog-search">
-        <form action="/catalog" method="get" onSubmit={submitSearch} aria-label="Поиск товаров">
-          <label htmlFor="catalog-search" className="field__label">
-            Поиск товаров
-          </label>
-          <div className="catalog-search__controls">
-            <input
-              id="catalog-search"
-              type="search"
-              name="q"
-              value={search}
-              placeholder="Название, бренд или категория"
-              enterKeyHint="search"
-              spellCheck={false}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setShowSuggestions(true);
-              }}
-              onFocus={() => setShowSuggestions(true)}
-              onCompositionStart={() => setComposing(true)}
-              onCompositionEnd={() => setComposing(false)}
-              aria-describedby="catalog-search-hint"
-            />
-            <Button type="submit">Найти</Button>
-          </div>
-          <p id="catalog-search-hint" className="field__hint">
-            {searchError || 'Можно искать по названию, бренду, категории и описанию.'}
-          </p>
-          {showSuggestions && suggestions.length > 0 && (
-            <ul className="catalog-search__suggestions" aria-label="Подсказки поиска">
-              {suggestions.map((item) => (
-                <li key={item.id}>
-                  <Link to={'/products/' + item.id}>
-                    <span>{item.name}</span>
-                    {item.brand_name && (
-                      <span className="catalog-search__brand">{item.brand_name}</span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {showSuggestions && suggestionsError && (
-            <p className="field__hint">Подсказки недоступны.</p>
-          )}
-        </form>
-      </search>
+    <div className="container page catalog-page editorial-products">
+      <div className="catalog-masthead">
+        <PageTitle title="Каталог" />
+        <search className="catalog-search">
+          <form action="/catalog" method="get" onSubmit={submitSearch} aria-label="Поиск товаров">
+            <label htmlFor="catalog-search" className="sr-only">
+              Поиск товаров
+            </label>
+            <div className="catalog-search__controls">
+              <input
+                id="catalog-search"
+                type="search"
+                name="q"
+                value={search}
+                placeholder="Название, бренд или категория"
+                enterKeyHint="search"
+                spellCheck={false}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setShowSuggestions(true);
+                }}
+                onFocus={() => setShowSuggestions(true)}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                aria-describedby="catalog-search-hint"
+              />
+              <Button type="submit">Найти</Button>
+            </div>
+            <p id="catalog-search-hint" className={searchError ? 'field__hint' : 'sr-only'}>
+              {searchError || 'Можно искать по названию, бренду, категории и описанию.'}
+            </p>
+            {showSuggestions && suggestions.length > 0 && (
+              <ul className="catalog-search__suggestions" aria-label="Подсказки поиска">
+                {suggestions.map((item) => (
+                  <li key={item.id}>
+                    <Link to={'/products/' + item.id}>
+                      <span>{item.name}</span>
+                      {item.brand_name && (
+                        <span className="catalog-search__brand">{item.brand_name}</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {showSuggestions && suggestionsError && (
+              <p className="field__hint">Подсказки недоступны.</p>
+            )}
+          </form>
+        </search>
+      </div>
       <div className="catalog-layout">
         <aside
           ref={filterPanel}
@@ -223,6 +226,11 @@ export function CatalogPage() {
         >
           <div className="filter-heading">
             <h2>Фильтры</h2>
+            {open && (
+              <button className="filter-collapse text-button" onClick={closeFilters}>
+                Свернуть
+              </button>
+            )}
             <button className="text-button" onClick={reset}>
               Сбросить
             </button>

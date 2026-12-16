@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import {
   createBrowserRouter,
   createRoutesFromElements,
+  matchPath,
   Outlet,
   Route,
   RouterProvider,
@@ -66,7 +67,11 @@ function RouteEffects() {
                                   ? 'Регистрация'
                                   : pathname === '/account'
                                     ? 'Профиль'
-                                    : 'Студия';
+                                    : matchPath('/drops', pathname)
+                                      ? 'Дропы'
+                                      : matchPath('/drops/:slug', pathname)
+                                        ? 'Дроп'
+                                        : 'Студия';
     document.title = title + ' — SREZ';
 
     if (previousPath.current === pathname) return;

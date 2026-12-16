@@ -29,7 +29,12 @@ test('seller: owner creates brand and product entirely in UI, publishes, invites
     await page.goto('/register');
     await registerInUI(page, api, 'Владелец бренда QA');
     await expect(page).toHaveURL(/\/account$/);
-    await page.getByRole('main').getByRole('link', { name: 'Студия бренда', exact: true }).click();
+    const menu = page.getByRole('button', { name: 'Открыть меню' });
+    if (await menu.isVisible()) await menu.click();
+    await page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Студия бренда', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/studio$/);
     await page
       .locator('.dashboard-main')

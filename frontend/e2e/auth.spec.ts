@@ -37,6 +37,17 @@ async function anonymous(page: Page) {
 
 test.describe('auth UI and controlled failure responses', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/api/profile/statistics', (r) =>
+      r.fulfill({
+        json: {
+          joined_at: '2026-02-01T00:00:00Z',
+          days: 1,
+          purchases: 0,
+          favorites: 0,
+          subscriptions: 0,
+        },
+      }),
+    );
     await page.route('**/api/favorites', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/v2/cart', (r) =>
       r.fulfill({ json: quoteFixture({ items: [], total_kopecks: 0 }) }),
@@ -195,6 +206,95 @@ test.describe('auth UI and controlled failure responses', () => {
     expect(registrations).toBe(1);
     expect(logins).toBe(0);
   });
+  test('profile draft survives cancelled navigation and saves before returning focus', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.route('**/api/profile', (route) =>
+      route.fulfill({
+        json: {
+          ...fixtureProfile,
+          ...(route.request().method() === 'PATCH' ? route.request().postDataJSON() : {}),
+        },
+      }),
+    );
+    await page.goto('/account');
+    const edit = page.locator('.personal-heading a');
+    await edit.click();
+    const name = page.getByLabel('Имя', { exact: true });
+    await expect(name).toBeFocused();
+    await name.fill('Новое имя');
+    const back = page.locator('.profile-editor a[href="/account"]');
+    await back.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Остались несохранённые изменения' });
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(back).toBeFocused();
+    await expect(name).toHaveValue('Новое имя');
+    await page.getByRole('button', { name: 'Выйти из аккаунта' }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(name).toHaveValue('Новое имя');
+    await page.getByRole('button', { name: 'Сохранить профиль' }).click();
+    await expect(page.getByText('Изменения профиля сохранены.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Сохранить профиль' })).toBeDisabled();
+    await back.press('Enter');
+    await expect(edit).toBeFocused();
+    await expect(page.locator('#personal-name')).toHaveText('Новое имя');
+  });
+  test('profile draft guards Back and Forward and restores focus after discard', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.goto('/account');
+    const edit = page.locator('.personal-heading a');
+    await edit.click();
+    const name = page.getByLabel('Имя', { exact: true });
+    await name.fill('Черновик');
+    await page.goBack();
+    const dialog = page.getByRole('dialog', { name: 'Остались несохранённые изменения' });
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(page).toHaveURL(/\/account#edit$/);
+    await expect(name).toHaveValue('Черновик');
+    await page.goBack();
+    await dialog.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await expect(edit).toBeFocused();
+    await page.goForward();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue(fixtureProfile.display_name);
+    await page.locator('.profile-editor a[href="/account"]').click();
+    await name.waitFor({ state: 'detached' });
+    await page.goBack();
+    await name.fill('Второй черновик');
+    await page.goForward();
+    await dialog.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await expect(edit).toBeFocused();
+  });
+  test('profile return respects focus moved to the mobile menu before the next frame', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/account#edit');
+    await expect(page.getByLabel('Имя', { exact: true })).toBeFocused();
+    const menu = page.getByRole('button', { name: 'Открыть меню' });
+    await menu.evaluate((button) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.personal-heading')) return;
+        observer.disconnect();
+        button.focus();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.locator('.profile-editor a[href="/account"]').click();
+    await expect(page.locator('.personal-heading')).toBeVisible();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(menu).toBeFocused();
+  });
   test('403 and 409 profile errors retain the session and unsaved form', async ({ page }) => {
     let refreshes = 0;
     let patchStatus = 403;
@@ -211,7 +311,7 @@ test.describe('auth UI and controlled failure responses', () => {
           })
         : route.fulfill({ json: fixtureProfile }),
     );
-    await page.goto('/account');
+    await page.goto('/account#edit');
     await page.getByLabel('Имя', { exact: true }).fill('Новое имя');
     await page.getByRole('button', { name: 'Сохранить профиль', exact: true }).click();
     await expect(page.getByRole('alert').first()).toContainText('недостаточно прав');
@@ -219,7 +319,7 @@ test.describe('auth UI and controlled failure responses', () => {
     patchStatus = 409;
     await page.getByRole('button', { name: 'Сохранить профиль', exact: true }).click();
     await expect(page.getByRole('alert').first()).toContainText('Данные изменились');
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/account#edit$/);
     expect(refreshes).toBe(1);
   });
   test('expired refresh after a private 401 returns to login without looping', async ({ page }) => {
@@ -238,7 +338,7 @@ test.describe('auth UI and controlled failure responses', () => {
         ? route.fulfill({ status: 401, json: { error: 'invalid access token' } })
         : route.fulfill({ json: fixtureProfile }),
     );
-    await page.goto('/account');
+    await page.goto('/account#edit');
     await page.getByLabel('Имя', { exact: true }).fill('Новое имя');
     await page.getByRole('button', { name: 'Сохранить профиль', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -252,6 +352,7 @@ test.describe('auth UI and controlled failure responses', () => {
       fails ? route.abort() : route.fulfill({ status: 204 }),
     );
     await page.goto('/account');
+    await page.getByRole('button', { name: 'Меню профиля' }).click();
     await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
     await expect(page.getByRole('alert').first()).toContainText('Не удалось связаться');
     await expect(page).toHaveURL(/\/account$/);
@@ -332,6 +433,7 @@ test('real Go: registration, username/email login, profile, reload, concurrent t
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole('link', { name: 'Редактировать профиль' }).click();
   await page.getByLabel('Имя', { exact: true }).fill('Автор SREZ Auth');
   await page.getByRole('button', { name: 'Сохранить профиль', exact: true }).click();
   await expect(page.locator('.account-summary h2')).toHaveText('Автор SREZ Auth');
@@ -355,7 +457,7 @@ test('real Go: registration, username/email login, profile, reload, concurrent t
   try {
     await Promise.all([page.reload(), second.goto('/account')]);
     await expect(page.locator('.account-summary h2')).toHaveText('Автор SREZ Auth');
-    await expect(second.locator('.account-summary h2')).toHaveText('Автор SREZ Auth');
+    await expect(second.locator('#personal-name')).toHaveText('Автор SREZ Auth');
     expect(
       (
         await context.request.post('/api/auth/login', {
@@ -404,13 +506,15 @@ test('real Go: registration, username/email login, profile, reload, concurrent t
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole('button', { name: 'Меню профиля' }).click();
   await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
   await expect(page).toHaveURL(new URL('/', baseURL!).href);
   await page.goto('/account');
   await page.getByLabel('Email или имя пользователя', { exact: true }).fill(username);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.locator('.account-summary h2')).toHaveText('Автор SREZ Auth');
+  await expect(page.locator('#personal-name')).toHaveText('Автор SREZ Auth');
+  await page.getByRole('button', { name: 'Меню профиля' }).click();
   await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
   await expect(page).toHaveURL(new URL('/', baseURL!).href);
   await page.goto('/account');

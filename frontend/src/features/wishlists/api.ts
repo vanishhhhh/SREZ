@@ -4,6 +4,7 @@ import { readProductCard } from '../../lib/public-data';
 import type { ProductCard } from '../../lib/types';
 
 export type WishlistSummary = {
+  preview_urls?: string[];
   id: number;
   title: string;
   description: string;
@@ -54,6 +55,12 @@ export function readWishlistSummary(value: unknown): WishlistSummary {
       ['private', 'public'].includes(String(value.visibility)) &&
       int(value.item_count) &&
       value.item_count <= 200 &&
+      (value.preview_urls === undefined ||
+        (Array.isArray(value.preview_urls) &&
+          value.preview_urls.length <= Math.min(value.item_count, 4) &&
+          value.preview_urls.every(
+            (url) => typeof url === 'string' && /^\/media\/assets\/[1-9]\d*\/content$/.test(url),
+          ))) &&
       date(value.created_at) &&
       date(value.updated_at),
   );

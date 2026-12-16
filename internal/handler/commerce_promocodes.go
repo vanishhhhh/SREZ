@@ -153,6 +153,9 @@ func buyerOrderV2(order entities.Order, codes map[int64]string) gin.H {
 		dto := pricing(gross, line.DiscountKopecks)
 		dto["product_variant_id"], dto["product_id"], dto["brand_id"] = line.ProductVariantID, line.ProductID, line.BrandID
 		dto["unit_price_kopecks"], dto["quantity"] = moneyText(line.UnitPriceKopecks), line.Quantity
+		if line.ImageURL != "" {
+			dto["image_url"] = line.ImageURL
+		}
 		dto["product_name"], dto["color"], dto["size"] = line.ProductName, line.Color, line.Size
 		items = append(items, dto)
 	}

@@ -1,9 +1,14 @@
-import { VideoPreview, VideoControls, videoID } from './LocalVideo';
+import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
-import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
+import {
+  SelectionControls,
+  CollectionControls,
+  CollectionPreview,
+  collectionID,
+} from './LocalCollection';
 import type { Collection } from './LocalCollection';
 import { LocalHandles } from './LocalHandle';
 import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
@@ -214,8 +219,8 @@ function BrandPageForm({
     Collection & { photo?: number; ratio?: string; align?: string; pins?: Pins; activePin?: number }
   >();
   const editingLook = sectionMode && look && highlight === lookID;
-  const [videoTitle, setVideoTitle] = useState<string>();
-  const editingVideo = sectionMode && videoTitle !== undefined && highlight === videoID;
+  const [localVideo, setLocalVideo] = useState<LocalCampaign>();
+  const editingVideo = sectionMode && localVideo !== undefined && highlight === videoID;
   const editingLocal = editingVideo || editingSection || editingCollection || editingLook;
   const editVersion = useRef(0);
   function editConfig(next: SetStateAction<BrandPageConfig>) {
@@ -273,6 +278,7 @@ function BrandPageForm({
     setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
+  const hasSelection = config.blocks.some((item) => item.type === 'collection');
   // The local demo has four published items. Resolve them independently of catalog navigation.
   const catalog = useLoad(
     async (signal) => {
@@ -317,7 +323,7 @@ function BrandPageForm({
         diagram: 'image' as const,
         name: 'Видео кампании',
         title: 'Видео кампании',
-        detail: videoTitle,
+        detail: localVideo?.title,
       };
     const custom = sectionMode && id === sectionID;
     const outfit = sectionMode && id === lookID;
@@ -341,8 +347,8 @@ function BrandPageForm({
     ? placements.map(({ id, index }) => ({
         index,
         node:
-          id === videoID && videoTitle !== undefined ? (
-            <VideoPreview key={id} title={videoTitle} selected={editingVideo && !fullscreen} />
+          id === videoID && localVideo !== undefined ? (
+            <VideoPreview key={id} value={localVideo} selected={editingVideo && !fullscreen} />
           ) : id === lookID && look ? (
             <LookPreview
               key={id}
@@ -416,7 +422,10 @@ function BrandPageForm({
       ? 'Из стиля страницы · ' + spacingTokens[config.style.spacing]
       : 'Из стиля страницы · По умолчанию'
     : undefined;
-  const writeLimited = config.schema_version > (saved.max_write_version ?? 3);
+  const canAddCollection =
+    saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
+  const writeLimited =
+    config.schema_version > (saved.max_write_version ?? 3) || (hasSelection && !canAddCollection);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
   const library = useMemo(
@@ -426,7 +435,8 @@ function BrandPageForm({
   function dropStarter() {
     function reason(variant: DropVariant) {
       if (section) return 'На странице уже есть «Своя секция».';
-      if (variant === 'collection' && collection) return 'На странице уже есть «Подборка товаров».';
+      if (variant === 'collection' && (collection || hasSelection))
+        return 'На странице уже есть «Подборка товаров».';
       if (variant === 'look' && look) return 'На странице уже есть «Образ с фото».';
       if (library.length < (variant === 'look' ? 2 : 1) || !choices.length)
         return 'Нужны фото и опубликованные вещи бренда.';
@@ -473,6 +483,7 @@ function BrandPageForm({
     setLocalMedia((current) => [id, ...current]);
   }
   function addBlock(type: BlockType) {
+    if (type === 'collection' && !canAddCollection) return;
     if (
       config.blocks.length >= 20 ||
       uploads > 0 ||
@@ -555,7 +566,7 @@ function BrandPageForm({
     } else if (sectionMode) {
       setUndo(undefined);
       if (id === sectionID) setSection(undefined);
-      if (id === videoID) setVideoTitle(undefined);
+      if (id === videoID) setLocalVideo(undefined);
       if (id === lookID) setLook(undefined);
       if (id === collectionID) setCollection(undefined);
     }
@@ -566,6 +577,7 @@ function BrandPageForm({
   function removable(block: BrandPageBlock) {
     return (
       block.type === 'story' ||
+      block.type === 'collection' ||
       block.type === 'contacts' ||
       (identity && block.type === 'hero') ||
       block.content.source === 'editorial'
@@ -689,6 +701,7 @@ function BrandPageForm({
   const definition = brandPageBlocks[block.type];
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
+    ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
     ...(identity && !hasHero ? ['hero' as const] : []),
     ...editorialBlocks,
     ...(!config.blocks.some((item) => item.type === 'story') ? ['story' as const] : []),
@@ -991,7 +1004,7 @@ function BrandPageForm({
             disabled={config.blocks.length >= 20 || uploads > 0}
             onClick={() =>
               setInsertAt(
-                sectionMode && !section && !collection && !look && videoTitle === undefined
+                sectionMode && !section && !collection && !look && localVideo === undefined
                   ? 'start'
                   : selectedID,
               )
@@ -1409,10 +1422,10 @@ function BrandPageForm({
                 )}
               </div>
             </div>
-          ) : editingVideo && videoTitle !== undefined ? (
+          ) : editingVideo && localVideo !== undefined ? (
             <VideoControls
-              title={videoTitle}
-              change={setVideoTitle}
+              value={localVideo}
+              change={setLocalVideo}
               remove={() => removeBlock(videoID)}
             />
           ) : editingLook && look ? (
@@ -1518,6 +1531,26 @@ function BrandPageForm({
                     ))}
                   </select>
                 </Field>
+                {block.type === 'collection' && (
+                  <SelectionControls
+                    brandID={brand.id}
+                    value={{
+                      heading: block.content.title ?? '',
+                      ids: block.content.product_ids ?? [],
+                    }}
+                    change={({ heading, ids }) =>
+                      changeBlock({
+                        ...block,
+                        content: {
+                          source: 'brand_selection',
+                          ...(heading && { title: heading }),
+                          ...(ids.length && { product_ids: ids }),
+                        },
+                      })
+                    }
+                    remove={() => removeBlock(block.id)}
+                  />
+                )}
                 {block.content.source === 'editorial' && (
                   <Button
                     variant="outline"
@@ -1615,10 +1648,10 @@ function BrandPageForm({
         <BlockLibrary
           drop={sectionMode ? dropStarter() : undefined}
           addVideo={
-            sectionMode && videoTitle === undefined
+            sectionMode && localVideo === undefined
               ? () => {
                   insertPosition(videoID);
-                  setVideoTitle('');
+                  setLocalVideo({ title: '' });
                   setInsertAt(undefined);
                   selectBlock(videoID);
                   requestAnimationFrame(() => inspectorTitle.current?.focus());
@@ -1637,7 +1670,7 @@ function BrandPageForm({
               : undefined
           }
           addCollection={
-            sectionMode && !collection
+            sectionMode && !collection && !hasSelection
               ? () => {
                   insertPosition(collectionID);
                   setCollection({ heading: 'Подборка товаров', ids: [] });

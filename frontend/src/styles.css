@@ -1022,49 +1022,6 @@ select:disabled {
   font-size: var(--font-size-action);
   min-height: 42px;
 }
-.brand-directory {
-  border-top: 1px solid var(--ink);
-}
-.brand-directory__row {
-  display: grid;
-  grid-template-columns: 45px 1.25fr 1fr;
-  gap: 30px;
-  align-items: center;
-  padding: 35px 0;
-  border-bottom: 1px solid var(--line);
-  transition: padding 0.2s;
-}
-.brand-directory__row:hover {
-  padding-inline: 12px;
-}
-.brand-directory__row > .mono {
-  color: var(--muted);
-}
-.brand-directory__name {
-  display: flex;
-  align-items: center;
-  gap: 25px;
-}
-.brand-directory__name h2 {
-  font-size: clamp(24px, 3vw, 42px);
-  letter-spacing: -0.045em;
-  overflow-wrap: anywhere;
-}
-.brand-directory__name .media {
-  width: 60px;
-  height: 60px;
-  flex-shrink: 0;
-}
-.brand-directory__row p {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  line-height: 1.7;
-}
 .brand-hero {
   background: #242423;
   position: relative;
@@ -2006,20 +1963,6 @@ select:disabled {
   .editor-image-grid {
     gap: 10px;
   }
-  .brand-directory__row {
-    gap: 20px;
-    grid-template-columns: 35px 1.3fr 1fr 30px;
-  }
-  .brand-directory__name {
-    gap: 15px;
-  }
-  .brand-directory__name .media {
-    width: 48px;
-    height: 48px;
-  }
-  .brand-directory__row p {
-    font-size: 11px;
-  }
 }
 @media (max-width: 850px) {
   .main-nav {
@@ -2109,16 +2052,6 @@ select:disabled {
   }
   .catalog-toolbar select {
     max-width: 185px;
-  }
-  .brand-directory__row {
-    grid-template-columns: 25px 1fr 25px;
-    gap: 20px;
-  }
-  .brand-directory__row > p {
-    display: none;
-  }
-  .brand-directory__name h2 {
-    font-size: 32px;
   }
   .brand-story {
     gap: 35px;
@@ -2398,24 +2331,6 @@ select:disabled {
   }
   .empty-state__mark {
     font-size: 30px;
-  }
-  .brand-directory__row {
-    padding-block: 26px;
-    gap: 14px;
-    grid-template-columns: 20px minmax(0, 1fr);
-  }
-  .brand-directory__name {
-    gap: 13px;
-  }
-  .brand-directory__name .media {
-    height: 40px;
-    width: 40px;
-  }
-  .brand-directory__name h2 {
-    font-size: 25px;
-  }
-  .brand-directory__row > .mono {
-    font-size: 9px;
   }
   .brand-hero {
     min-height: 290px;
@@ -2894,7 +2809,6 @@ select:disabled {
   height: 38px;
   margin: 24px 0 42px;
 }
-.brand-directory__name .media img,
 .product-brand__heading .media img,
 .brand-story__identity .media img {
   object-fit: contain;

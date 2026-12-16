@@ -1,4 +1,5 @@
-import { Icon } from '../../components/ui';
+import { useHeaderMenu } from '../../components/useHeaderMenu';
+import { Avatar, Icon } from '../../components/ui';
 import { Link, NavLink } from 'react-router-dom';
 import type { MyBrand } from '../../lib/types';
 
@@ -153,37 +154,57 @@ export const brandHome = (id: string | number) => '/studio/brands/' + id;
 export function sectionFor(tab: string | null, order?: string) {
   return order ? (tab === 'delivery' ? 'delivery' : 'orders') : (tab ?? 'overview');
 }
-export function WorkspaceHeader({ username }: { username: string }) {
+export function WorkspaceHeader({
+  username,
+  displayName,
+  avatar = '',
+}: {
+  username: string;
+  displayName?: string;
+  avatar?: string;
+}) {
+  const { menu, setMenu, menuButton, header, navigation } = useHeaderMenu<HTMLDivElement>();
   return (
     <header className="workspace-header">
-      <Link className="workspace-wordmark" to="/studio">
-        <strong>SREZ</strong> Brand Workspace
+      <Link className="workspace-wordmark" to="/studio" aria-label="SREZ Brand Workspace">
+        <strong>SREZ</strong>
+        <span>Brand Workspace</span>
       </Link>
-      <Link className="workspace-return" to="/catalog">
-        Назад к маркетплейсу
+      <Link className="workspace-return" to="/catalog" aria-label="Назад к маркетплейсу">
+        <Icon name="back" size={16} />
+        <span>Назад к маркетплейсу</span>
       </Link>
-      <details
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector('summary')?.focus();
-          }
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-        }}
-      >
-        <summary aria-label="Меню аккаунта">
-          <span>{username}</span> ⌄
-        </summary>
-        <nav aria-label="Аккаунт">
+      <div className="workspace-user" ref={header}>
+        <button
+          type="button"
+          ref={menuButton}
+          onClick={() => setMenu(!menu)}
+          aria-label="Меню аккаунта"
+          aria-expanded={menu}
+          aria-controls="workspace-account"
+        >
+          <Avatar name={displayName || username} url={avatar} />
+          <span className="workspace-username">{username}</span>
+          <svg
+            aria-hidden="true"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          >
+            <path d="m3 6 5 5 5-5" />
+          </svg>
+        </button>
+        <nav id="workspace-account" ref={navigation} hidden={!menu} aria-label="Аккаунт">
           <Link to="/account">Мой профиль</Link>
           <Link to="/orders">Мои заказы</Link>
           <Link to="/favorites">Избранное</Link>
           <Link to="/cart">Корзина</Link>
           <Link to="/">Главная SREZ</Link>
         </nav>
-      </details>
+      </div>
     </header>
   );
 }
