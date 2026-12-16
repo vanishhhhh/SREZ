@@ -159,12 +159,12 @@ jobs:
       - name: Required CRM browser scenarios on a disposable fixture
         if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         run: node scripts/qa-crm-workspace.mjs
+      - name: Required Bitrix24 desktop and mobile scenarios on a disposable simulator
+        if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
+        run: node scripts/qa-crm-workspace.mjs bitrix24
       - name: Required product file import browser scenarios on a disposable fixture
         if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         run: node scripts/qa-crm-workspace.mjs file-import
-      - name: Required Bitrix24 desktop and mobile scenarios on a disposable simulator
-        if: ${{ !cancelled() }}
-        run: node scripts/qa-crm-workspace.mjs bitrix24
       - name: Stop test services
         if: always()
         run: |
