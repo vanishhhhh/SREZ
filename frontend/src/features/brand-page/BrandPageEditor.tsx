@@ -1,4 +1,6 @@
 import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
+import { LookControls, LookLayer, lookIDs } from './ShopLook';
+import { useSelectionProducts } from './LocalCollection';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
@@ -287,6 +289,18 @@ function BrandPageForm({
     setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
+  const [selectedPin, selectPin] = useState<number>();
+  const outfitBlock = config.blocks.find((b) => b.look);
+  const outfit = outfitBlock?.look;
+  const outfitProducts = useSelectionProducts(brand.id, lookIDs(outfit));
+  const lookAllowed = saved.look_writes === true && (saved.max_write_version ?? 3) >= 2;
+  const incomplete =
+    outfit &&
+    (!outfit.photo
+      ? 'Выберите фото образа'
+      : !outfit.pins.length
+        ? 'Выберите хотя бы одну вещь'
+        : '');
   const hasCustom = config.blocks.some((b) => b.type === 'custom-section');
   const customAllowed = saved.custom_section_writes === true && (saved.max_write_version ?? 3) >= 2;
   const needsCatalog = sectionMode || config.blocks.some((b) => b.custom && b.id === highlight);
@@ -444,6 +458,7 @@ function BrandPageForm({
     saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
   const writeLimited =
     config.schema_version > (saved.max_write_version ?? 3) ||
+    (outfit && !lookAllowed) ||
     (hasCustom && !customAllowed) ||
     (hasSelection && !canAddCollection);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
@@ -528,6 +543,7 @@ function BrandPageForm({
     setLocalMedia((current) => [id, ...current]);
   }
   function addBlock(type: BlockType) {
+    if (type === 'shop-look' && !lookAllowed) return;
     if (type === 'custom-section' && !customAllowed) return;
     if (type === 'collection' && !canAddCollection) return;
     if (
@@ -544,6 +560,7 @@ function BrandPageForm({
       type,
       layout: definition.layouts[0],
       content: { source: definition.source },
+      ...(type === 'shop-look' && { look: { ratio: '4:5', align: 'center', pins: [] } }),
       ...(type === 'custom-section' && { custom: emptySection() }),
     };
     const block =
@@ -624,6 +641,7 @@ function BrandPageForm({
   function removable(block: BrandPageBlock) {
     return (
       block.type === 'story' ||
+      block.type === 'shop-look' ||
       block.type === 'custom-section' ||
       block.type === 'collection' ||
       block.type === 'contacts' ||
@@ -668,7 +686,7 @@ function BrandPageForm({
       });
   }
   function save(publish: boolean) {
-    if (publish && !canPublish) return;
+    if (publish && (!canPublish || incomplete)) return;
     if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
       return;
     const controller = new AbortController();
@@ -749,6 +767,7 @@ function BrandPageForm({
   const definition = brandPageBlocks[block.type];
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
+    ...(!sectionMode && lookAllowed && !outfit ? ['shop-look' as const] : []),
     ...(!sectionMode && customAllowed && !hasCustom ? ['custom-section' as const] : []),
     ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
     ...(identity && !hasHero ? ['hero' as const] : []),
@@ -911,6 +930,7 @@ function BrandPageForm({
                 action.busy ||
                 dirty ||
                 writeLimited ||
+                !!incomplete ||
                 !saved.revision ||
                 isPublished ||
                 conflict
@@ -923,6 +943,9 @@ function BrandPageForm({
       </header>
       <div className="studio-workspace__messages">
         <Notice error>{action.error}</Notice>
+        {incomplete && (
+          <Notice>Образ с фото · {incomplete}. До этого можно сохранить только черновик.</Notice>
+        )}
         {recovered && dirty && !action.error && (
           <Notice>Несохранённые правки восстановлены после повторного входа.</Notice>
         )}
@@ -1303,6 +1326,21 @@ function BrandPageForm({
                             move={movePhoto}
                           />
                         )}
+                      {outfitBlock && outfit?.photo && (
+                        <LookLayer
+                          doc={doc}
+                          scale={scale}
+                          look={outfit}
+                          selected={selectedPin}
+                          select={selectPin}
+                          products={outfitProducts.data ?? []}
+                          change={
+                            fullscreen || !lookAllowed
+                              ? undefined
+                              : (next) => changeBlock({ ...outfitBlock, look: next })
+                          }
+                        />
+                      )}
                       {sectionMode && look?.pins && Object.keys(look.pins).length > 0 && (
                         <PreviewPins
                           doc={doc}
@@ -1363,6 +1401,8 @@ function BrandPageForm({
                 onPage={setPage}
                 preview={device}
                 selectedID={fullscreen ? undefined : selectedID}
+                selectedPin={selectedPin}
+                lookProducts={outfitProducts.data ?? []}
                 previewSlots={slots}
               />
             </main>
@@ -1557,6 +1597,17 @@ function BrandPageForm({
               products={choices}
               change={setCollection}
               remove={() => removeBlock(collectionID)}
+            />
+          ) : !editingLocal && block.look ? (
+            <LookControls
+              key={block.id}
+              value={block.look}
+              change={(next) => changeBlock({ ...block, look: next })}
+              brandID={brand.id}
+              library={library}
+              onStart={startUpload}
+              onUpload={registerMedia}
+              remove={() => removeBlock(block.id)}
             />
           ) : !editingLocal && block.custom ? (
             <SectionControls

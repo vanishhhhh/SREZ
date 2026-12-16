@@ -282,3 +282,50 @@ func TestBrandPageInactiveProduct(t *testing.T) {
 	section.Parts = []entities.SectionPart{}
 	save(nil)
 }
+
+func TestBrandPageLookRollout(t *testing.T) {
+	f := newPVMFixture(t, true)
+	ctx := context.Background()
+	draft := entities.DefaultBrandPage(entities.BrandAppearance{})
+	draft.SchemaVersion = 2
+	center := 0.5
+	pin := entities.LookPin{ProductID: f.product, X: &center, Y: &center}
+	look := &entities.BrandLook{Ratio: "4:5", Align: "center", Pins: []entities.LookPin{pin}}
+	draft.Blocks = append(draft.Blocks, entities.BrandPageBlock{ID: "look", Type: entities.BrandPageLook, Layout: "look", Content: entities.BrandPageContent{Source: "look"}, Look: look})
+	if _, err := f.m.SaveBrandPage(ctx, f.owner, f.brand, 0, draft); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("default gate: %v", err)
+	}
+	writer := usecase.NewManagement(postgresql.NewManagement(f.db))
+	writer.EnableLookWrites()
+	saved, err := writer.SaveBrandPage(ctx, f.owner, f.brand, 0, draft)
+	pvmCheck(t, err)
+	read, err := f.m.EditBrandPage(ctx, f.owner, f.brand)
+	pvmCheck(t, err)
+	if read.LookWrites || read.Draft.Blocks[4].Look.Pins[0].ProductID != f.product {
+		t.Fatal("read-only look")
+	}
+	if _, err = f.m.PublishBrandPage(ctx, f.owner, f.brand, saved.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("disabled publish: %v", err)
+	}
+	if _, err = writer.PublishBrandPage(ctx, f.owner, f.brand, saved.Revision); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("missing photo: %v", err)
+	}
+	invalid := func() {
+		t.Helper()
+		if _, err := writer.SaveBrandPage(ctx, f.owner, f.brand, saved.Revision, draft); !errors.Is(err, entities.ErrInvalidValue) {
+			t.Fatalf("accepted invalid look: %v", err)
+		}
+	}
+	look.Pins = append(look.Pins, pin)
+	invalid()
+	look.Pins = look.Pins[:1]
+	look.Pins[0].X = nil
+	invalid()
+	look.Pins[0] = pin
+	look.Pins[0].ProductID += 100
+	invalid()
+	look.Pins[0] = pin
+	_, err = f.m.ChangeProduct(ctx, f.owner, f.product, usecase.ProductPatch{}, "unpublish")
+	pvmCheck(t, err)
+	invalid()
+}

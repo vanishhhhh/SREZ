@@ -40,6 +40,7 @@ type BrandComposition struct {
 }
 
 type BrandPageBlock struct {
+	Look         *BrandLook         `json:"look,omitempty"`
 	Custom       *CustomSection     `json:"custom,omitempty"`
 	Style        *BrandBlockStyle   `json:"style,omitempty"`
 	PhotoGrid    *BrandPhotoGrid    `json:"photo_grid,omitempty"`
@@ -141,6 +142,7 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
+	LookWrites              bool             `json:"look_writes"`
 	CustomSectionWrites     bool             `json:"custom_section_writes"`
 	CollectionWritesEnabled bool             `json:"collection_writes_enabled"`
 	MaxWriteVersion         int              `json:"max_write_version"`

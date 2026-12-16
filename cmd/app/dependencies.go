@@ -126,6 +126,9 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
 		}
 	}
+	if os.Getenv("SREZ_BRAND_PAGE_LOOK_WRITES") == "true" {
+		management.EnableLookWrites()
+	}
 	switch os.Getenv("SREZ_BRAND_PAGE_COLLECTION_WRITES") {
 	case "", "false":
 	case "true":

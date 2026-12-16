@@ -119,7 +119,7 @@ export function PinEditor({
 }
 
 // Project normalized source coordinates through the same cover crop as the image.
-function project(pin: Point, image: HTMLImageElement, rect: DOMRect, vertical: number) {
+export function project(pin: Point, image: HTMLImageElement, rect: DOMRect, vertical: number) {
   const zoom = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
   const w = image.naturalWidth * zoom,
     h = image.naturalHeight * zoom;

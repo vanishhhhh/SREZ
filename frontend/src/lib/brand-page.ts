@@ -38,6 +38,7 @@ export const brandPageBlocks = {
       'stacked',
     ],
   },
+  'shop-look': { label: 'Образ с фото', source: 'look', layouts: ['look'] },
   collection: { label: 'Подборка товаров', source: 'brand_selection', layouts: ['grid'] },
   products: { label: 'Товары', source: 'brand_catalog', layouts: ['grid'] },
   contacts: { label: 'Контакты', source: 'brand_contacts', layouts: ['inline'] },
@@ -70,7 +71,7 @@ export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as c
 export type BlockType = keyof typeof brandPageBlocks;
 export type EditorialBlock = Exclude<
   BlockType,
-  'hero' | 'story' | 'products' | 'contacts' | 'custom-section' | 'collection'
+  'hero' | 'story' | 'products' | 'contacts' | 'custom-section' | 'collection' | 'shop-look'
 >;
 export const editorialBlocks: EditorialBlock[] = [
   'image',
@@ -104,7 +105,14 @@ export const compositionChoices = {
 export type BrandComposition = {
   [K in keyof typeof compositionChoices]?: (typeof compositionChoices)[K][number];
 };
+export type ShopLook = {
+  photo?: number;
+  ratio: string;
+  align: string;
+  pins: (BrandPageCrop & { product_id: number })[];
+};
 export type BrandPageBlock = {
+  look?: ShopLook;
   custom?: Section;
   style?: BlockStyle;
   composition?: BrandComposition;
@@ -142,6 +150,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  look_writes?: boolean;
   custom_section_writes?: boolean;
   collection_writes_enabled?: boolean;
   max_write_version?: number;
@@ -222,6 +231,30 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
+  if (v.type === 'shop-look') {
+    const l = v.look;
+    return (
+      version >= 2 &&
+      v.layout === 'look' &&
+      c.source === 'look' &&
+      Object.keys(c).length === 1 &&
+      Object.keys(v).every((key) => ['id', 'type', 'content', 'layout', 'look'].includes(key)) &&
+      object(l) &&
+      (l.photo === undefined || positiveID(l.photo)) &&
+      typeof l.ratio === 'string' &&
+      ['4:5', '1:1', '3:2'].includes(l.ratio) &&
+      typeof l.align === 'string' &&
+      ['top', 'center', 'bottom'].includes(l.align) &&
+      Array.isArray(l.pins) &&
+      l.pins.length <= 3 &&
+      l.pins.every(
+        (pin) =>
+          object(pin) && positiveID(pin.product_id) && cropNumber(pin.x) && cropNumber(pin.y),
+      ) &&
+      new Set(l.pins.map((pin) => pin.product_id)).size === l.pins.length
+    );
+  }
+  if (v.look !== undefined) return false;
   if (v.type === 'custom-section')
     return (
       version >= 2 &&
@@ -403,6 +436,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    look_writes: v.look_writes === true,
     custom_section_writes: v.custom_section_writes === true,
     collection_writes_enabled: v.collection_writes_enabled === true,
     ...(positiveID(v.max_write_version) ? { max_write_version: v.max_write_version } : {}),

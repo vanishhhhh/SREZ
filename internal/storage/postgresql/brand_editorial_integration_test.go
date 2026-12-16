@@ -169,6 +169,14 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 	}
 	writer := usecase.NewManagement(postgresql.NewManagement(db))
 	writer.EnableCustomSectionWrites()
+	lookWriter := usecase.NewManagement(postgresql.NewManagement(db))
+	lookWriter.EnableLookWrites()
+	outfit := entities.DefaultBrandPage(entities.BrandAppearance{})
+	outfit.SchemaVersion = 2
+	outfit.Blocks = append(outfit.Blocks, entities.BrandPageBlock{ID: "look", Type: entities.BrandPageLook, Layout: "look", Content: entities.BrandPageContent{Source: "look"}, Look: &entities.BrandLook{Photo: &foreign, Ratio: "4:5", Align: "center", Pins: []entities.LookPin{}}})
+	if _, err = lookWriter.SaveBrandPage(ctx, owner, brandID, 2, outfit); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("accepted foreign look photo: %v", err)
+	}
 	custom.Slots[0].Photo = &foreign
 	if _, err = writer.SaveBrandPage(ctx, owner, brandID, 2, section); !errors.Is(err, entities.ErrInvalidValue) {
 		t.Fatalf("accepted foreign hidden slot: %v", err)

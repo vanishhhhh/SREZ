@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { account, login, noOverflow, requireMVP, seedCatalog } from './mvp-fixtures';
 import { uploadFixture } from './media-fixture';
-import { addStudioBlock, chooseStudioPhoto } from './studio-fixtures';
+import { studioSwipe, addStudioBlock, chooseStudioPhoto } from './studio-fixtures';
 
 test.use({ hasTouch: true });
 test('photo order and custom section stay in the draft until publication', async ({
@@ -121,45 +121,7 @@ test('photo order and custom section stay in the draft until publication', async
     await first.scrollIntoViewIfNeeded();
     await expect(handle.first()).toBeVisible();
     await expect(handle.nth(1)).toBeVisible();
-    // Playwright's touchscreen API only exposes tap. Use native engine input for swipes.
-    type Touch = {
-      type: 'touchStart' | 'touchMove' | 'touchEnd';
-      touchPoints: { x: number; y: number; id: number }[];
-    };
-    type WKPage = {
-      _connection: {
-        toImpl: (page: unknown) => {
-          delegate: {
-            _pageProxySession: { send: (method: string, event: Touch) => Promise<unknown> };
-          };
-        };
-      };
-    };
-    async function swipe(x: number, y: number, toX: number, toY: number, reorder = false) {
-      const chromium = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
-      const wk =
-        browserName === 'webkit'
-          ? (page as unknown as WKPage)._connection.toImpl(page).delegate._pageProxySession
-          : null;
-      for (let i = 0; i <= 9; i++) {
-        const ratio = Math.min(1, i / 8);
-        const event: Touch = {
-          type: i === 0 ? 'touchStart' : i === 9 ? 'touchEnd' : 'touchMove',
-          touchPoints: [
-            { x: Math.round(x + (toX - x) * ratio), y: Math.round(y + (toY - y) * ratio), id: 1 },
-          ],
-        };
-        if (chromium)
-          await chromium.send(
-            'Input.dispatchTouchEvent',
-            i === 9 ? { type: 'touchEnd', touchPoints: [] } : event,
-          );
-        else if (wk) await wk.send('Input.dispatchTouchEvent', event);
-        if (i === 8 && reorder)
-          await expect(page.locator('.studio-photo-handles output')).toBeVisible();
-      }
-      await chromium?.detach();
-    }
+    const swipe = studioSwipe(page, browserName);
     if (browserName === 'chromium' || browserName === 'webkit') {
       const a = (await handle.first().boundingBox())!;
       const b = (await handle.nth(1).boundingBox())!;

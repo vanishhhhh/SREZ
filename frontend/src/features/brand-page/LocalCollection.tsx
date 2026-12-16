@@ -32,7 +32,7 @@ export function SelectionControls({
   brandID,
   value,
   ...actions
-}: Actions & { brandID: number; value: Collection }) {
+}: Actions & { brandID: number; photoPicker?: React.ReactNode; value: Collection }) {
   const [page, setPage] = useState(1);
   const selected = useSelectionProducts(brandID, value.ids);
   const catalog = useLoad(
