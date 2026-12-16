@@ -256,11 +256,7 @@ function Listing({
               <h3>{d.title}</h3>
               {campaign && items.length === 1 && d.description && <p>{d.description}</p>}
               <ReleaseTime drop={d} elapsed={load.elapsed} campaign={campaign} />
-              {campaign && (
-                <span className="release-link">
-                  К дропу <span aria-hidden="true">↗</span>
-                </span>
-              )}
+              {campaign && <span className="release-link">К дропу</span>}
             </>
           );
           return (
@@ -310,15 +306,15 @@ export function DropPage() {
   if (!d) return <Loading />;
   const published = d.status === 'released' || d.status === 'archived';
   return (
-    <article className="container releases">
+    <article className="container releases drop-detail editorial-products">
       <div className="release-story">
         <Cover src={d.cover_url} />
         <div>
           <Link className="eyebrow" to={'/brands/' + encodeURIComponent(d.brand_slug)}>
-            {d.brand_name} ↗
+            {d.brand_name}
           </Link>
           <h1>{d.title}</h1>
-          <ReleaseTime drop={d} elapsed={load.elapsed} />
+          <ReleaseTime drop={d} elapsed={load.elapsed} campaign />
           {load.finished && (
             <Button disabled={load.loading} onClick={load.reload}>
               Обновить
@@ -337,7 +333,7 @@ export function DropPage() {
           )}
         </div>
       ) : (
-        <div className="release-grid">
+        <div className="product-grid drop-teasers">
           {d.teasers?.map((t) => (
             <div key={t.position}>
               <Media src={t.image_url} alt="" />

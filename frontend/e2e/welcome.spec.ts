@@ -321,16 +321,17 @@ for (const width of [390, 1440, 1920]) {
     await expect(main.locator('.home-brands .brand-tile')).toHaveCount(5);
     await expect(main.locator('.home-brands .brand-tile__cover').first()).toHaveCSS(
       'aspect-ratio',
-      '4 / 3',
+      '16 / 10',
     );
     if (width === 390) {
       const tiles = main.locator('.home-brands .brand-tile');
       const [lead, second, third] = await tiles.evaluateAll((nodes) =>
         nodes.map((node) => node.getBoundingClientRect()),
       );
-      expect(second.width).toBeLessThan(lead.width / 2);
-      expect(third.top).toBeCloseTo(second.top, 0);
-      expect(third.left).toBeGreaterThan(second.right);
+      expect(second.width).toBeCloseTo(lead.width, 0);
+      expect(third.left).toBeCloseTo(lead.left, 0);
+      expect(second.top).toBeGreaterThan(lead.bottom);
+      expect(third.top).toBeGreaterThan(second.bottom);
     }
     await expect(main.locator('.welcome > *')).toHaveCount(3);
     expect(
@@ -551,6 +552,17 @@ test('public brands are ranked by verified recent creation, capped and omitted w
     'Бренд 1',
   ]);
   await expect(links.first()).toHaveAttribute('href', '/brands/brand-31');
+  const boxes = await links
+    .locator('.brand-tile__cover')
+    .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+  for (const [a, b] of [
+    [0, 1],
+    [2, 3],
+    [3, 4],
+  ]) {
+    expect(boxes[a].bottom).toBeCloseTo(boxes[b].bottom, 0);
+    expect(boxes[a].width).toBeCloseTo(boxes[b].width, 0);
+  }
   const cardWidth = (await links.first().boundingBox())!.width;
   identity.publicBrands = [{ ...from(31, 2), banner_url: '' }];
   await page.reload();
@@ -1022,12 +1034,14 @@ test('public campaigns adapt to feed size and preserve status and links', async 
   });
   await page.goto('/drops');
   await expect(page.getByText('Пока нет дропов')).toBeVisible();
+  await expect(page).toHaveTitle('Дропы — SREZ');
   for (count of [1, 2, 3, 4]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
     const cards = page.locator('.campaigns .release-grid > a');
     await expect(cards).toHaveCount(count);
     const first = cards.first();
+    await expect(first.locator('.release-link')).toHaveText('К дропу');
     await expect(first).toHaveAttribute('href', '/drops/edition-0');
     await expect(first.locator('.media__fallback')).toBeVisible();
     const cover = (await first.locator('.release-photo').boundingBox())!;
@@ -1229,5 +1243,103 @@ test('cart quantity and totals reflect the server quote on mobile', async ({ pag
   await expect(total).toHaveText(/8\s500\s₽/);
   await page.getByRole('link', { name: 'К итогам заказа' }).click();
   await expect(page.locator('#basket-summary')).toBeInViewport();
+  await expectNoOverflow(page);
+});
+
+test('brand discovery preserves subscription controls and readable mobile descriptions', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: true, userID: 1 });
+  let following = false;
+  await page.route('**/api/me/follows**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/1')) {
+      expect(route.request().method()).toBe(following ? 'DELETE' : 'PUT');
+      following = !following;
+      return route.fulfill({ status: 204 });
+    }
+    const items =
+      url.searchParams.get('view') === 'following' && !following
+        ? []
+        : [
+            {
+              brand: { ...brand, banner_url: '', logo_url: '' },
+              following,
+              followers: Number(following),
+            },
+          ];
+    return route.fulfill({
+      json: { items, total: items.length, subscriptions: Number(following) },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/brands');
+  const entry = page.locator('.brand-directory__row');
+  await expect(entry.locator('p')).toBeVisible();
+  await expect(entry.locator('.brand-tile__initial')).toHaveText(brand.name);
+  await expect(entry).toHaveAttribute('href', '/brands/kontur');
+  await page.getByRole('button', { name: 'Подписаться', exact: true }).click();
+  await page.getByRole('button', { name: 'Подписки (1)' }).click();
+  await expect(page).toHaveURL(/view=following/);
+  await expectNoOverflow(page);
+  await page.getByRole('button', { name: 'Вы подписаны' }).click();
+  await expect(page.getByText('Пока нет подписок')).toBeVisible();
+});
+
+test('scheduled drop preserves teaser names and hides purchase controls', async ({ page }) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  const name = 'Куртка · Ночь';
+  await page.route('**/api/drops/night', (route) =>
+    route.fulfill({
+      json: {
+        id: 5,
+        slug: 'night',
+        brand_name: brand.name,
+        brand_slug: brand.slug,
+        title: 'Ночь',
+        description: 'Коллекция',
+        status: 'scheduled',
+        release_at: dateFromNow(day),
+        server_time: new Date().toISOString(),
+        teasers: [{ position: 1, name }],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/drops/night');
+  await expect(page).toHaveTitle('Дроп — SREZ');
+  await expect(page.locator('.drop-teasers h3')).toHaveText(name);
+  await expect(page.locator('.drop-detail .release-time strong')).toHaveText(/дн/);
+  await expect(page.locator('.drop-detail .product-tile')).toHaveCount(0);
+  await expectNoOverflow(page);
+});
+
+test('released drop uses catalog tiles with product links', async ({ page }) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  await page.route('**/api/drops/day', (route) =>
+    route.fulfill({
+      json: {
+        id: 6,
+        slug: 'day',
+        brand_name: brand.name,
+        brand_slug: brand.slug,
+        title: 'День',
+        description: 'Коллекция',
+        status: 'released',
+        release_at: dateFromNow(-day),
+        released_at: dateFromNow(-day),
+        server_time: new Date().toISOString(),
+        cards: [card],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/drops/day');
+  await expect(page.locator('.drop-detail .release-time strong')).toHaveText('Вышел');
+  await expect(page.locator('.drop-detail .product-tile__link')).toHaveAttribute(
+    'href',
+    '/products/' + card.id,
+  );
+  await expect(page.locator('.drop-teasers')).toHaveCount(0);
   await expectNoOverflow(page);
 });

@@ -104,15 +104,17 @@ export function BrandsPage() {
     setParams(next);
   }
   return (
-    <div className="container page">
-      <PageTitle title="Бренды" />
-      <div className="follow-tabs">
-        <Button aria-pressed={!only} variant={only ? 'ghost' : 'solid'} onClick={() => go(false)}>
-          Все бренды
-        </Button>
-        <Button aria-pressed={only} variant={only ? 'solid' : 'ghost'} onClick={() => go(true)}>
-          Подписки ({data?.subscriptions ?? '…'})
-        </Button>
+    <div className="container page brand-discovery">
+      <div className="directory-heading">
+        <PageTitle title="Бренды" />
+        <div className="follow-tabs">
+          <Button aria-pressed={!only} variant={only ? 'ghost' : 'solid'} onClick={() => go(false)}>
+            Все бренды
+          </Button>
+          <Button aria-pressed={only} variant={only ? 'solid' : 'ghost'} onClick={() => go(true)}>
+            Подписки ({data?.subscriptions ?? '…'})
+          </Button>
+        </div>
       </div>
       {loading && !data ? (
         <BrandSkeletons />
@@ -128,22 +130,19 @@ export function BrandsPage() {
         </Link>
       ) : data?.items.length ? (
         <div className="brand-directory">
-          {data.items.map((item, i) => {
+          {data.items.map((item) => {
             const { brand } = item;
             return (
-              <div key={brand.id} className="follow-row">
+              <article key={brand.id} className="follow-row">
                 <Link to={'/brands/' + brand.slug} className="brand-directory__row">
-                  <span className="mono">{String((page - 1) * 24 + i + 1).padStart(2, '0')}</span>
-                  <div className="brand-directory__name">
-                    <div className="directory-cover">
-                      <BrandCover brand={brand} />
-                    </div>
-                    <h2>{brand.name}</h2>
+                  <div className="directory-cover">
+                    <BrandCover brand={brand} />
                   </div>
-                  <p>{brand.description}</p>
+                  <h2>{brand.name}</h2>
+                  {brand.description && <p>{brand.description}</p>}
                 </Link>
                 <Follow item={item} reload={reload} />
-              </div>
+              </article>
             );
           })}
         </div>

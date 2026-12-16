@@ -3,6 +3,9 @@
 .welcome,
 .catalog-page,
 .favorites-page,
+.brand-discovery,
+.product-page,
+.drop-detail,
 .campaigns {
   --editorial-gap: clamp(14px, 1.7vw, 28px);
   --photo-radius: clamp(8px, 0.8vw, 14px);
@@ -19,6 +22,9 @@
   .welcome,
   .catalog-page,
   .favorites-page,
+  .brand-discovery,
+  .product-page,
+  .drop-detail,
   .campaigns {
     --glass-fill: rgb(252 251 246 / 77%);
     --glass-dark: rgb(26 28 23 / 65%);
@@ -360,4 +366,13 @@
   .catalog-page .product-tile__angle {
     transform: none;
   }
+}
+
+.product-page .product-gallery > .media {
+  border-radius: var(--photo-radius);
+}
+.product-page .product-title-row h1 {
+  font-weight: 550;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
 }

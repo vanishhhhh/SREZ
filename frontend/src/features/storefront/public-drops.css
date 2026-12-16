@@ -50,8 +50,7 @@
   font-size: clamp(20px, 2vw, 32px);
   letter-spacing: -0.035em;
 }
-.release-photo,
-.release-grid > div > .media {
+.release-photo {
   aspect-ratio: 4/5;
   margin-bottom: 18px;
   overflow: hidden;
@@ -187,8 +186,8 @@
   background: var(--glass-dark);
   color: white;
   border: 1px solid #ffffff73;
-  box-shadow: var(--glass-shadow);
-  padding: 10px 16px;
+  padding: 8px 13px;
+  max-width: calc(100% - 28px);
   border-radius: 99px;
 }
 .campaigns .release-grid a:nth-child(-n + 3) .release-time strong {
@@ -204,7 +203,7 @@
   margin-top: 18px;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  min-height: 44px;
   font-weight: 650;
   font-size: 13px;
   padding: 10px 18px;
@@ -270,4 +269,69 @@
   .campaigns .release-grid a:hover img {
     transform: scale(1.025);
   }
+}
+
+:is(.campaigns, .drop-detail) .eyebrow {
+  font-weight: 650;
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  color: #55564c;
+}
+:is(.campaigns, .drop-detail) .release-time strong {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0.015em;
+}
+:is(.campaigns, .drop-detail) time {
+  font-weight: 500;
+  line-height: 1.5;
+}
+.drop-detail .release-story {
+  margin-bottom: clamp(44px, 6vw, 104px);
+}
+.drop-detail .release-photo {
+  border-radius: var(--photo-radius);
+  margin: 0;
+}
+.drop-detail .release-story a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.drop-detail h1 {
+  font-size: clamp(38px, 5vw, 84px);
+  font-weight: 600;
+  margin: 14px 0 24px;
+}
+.drop-detail .release-time {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px 20px;
+  font-size: 14px;
+}
+.drop-detail .release-time strong {
+  padding: 9px 14px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.drop-detail .release-story p {
+  color: #505148;
+  max-width: 48ch;
+  margin-top: 24px;
+}
+.drop-detail h2 {
+  font-weight: 600;
+}
+.drop-teasers .media {
+  aspect-ratio: 3/4;
+  border-radius: var(--photo-radius);
+}
+.drop-teasers h3 {
+  margin: 12px 0 0;
+  font-weight: 500;
+  font-size: clamp(14px, 1.1vw, 17px);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
