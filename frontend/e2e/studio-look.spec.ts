@@ -140,6 +140,47 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await expect(item).toContainText(products[1].name);
     await expect(item).not.toContainText(products[0].name);
     await expect(guest.locator('[data-brand-block=products]')).toBeVisible();
+
+    // The catalog changed while Studio was open. Save a different block.
+    await addStudioBlock(page, 'text');
+    const copy = 'Новая заметка в черновике';
+    await page.getByLabel('Текст', { exact: true }).fill(copy);
+    await save();
+    const warning = page.getByText(/Уберите или замените недоступный товар/);
+    await expect(warning).toBeVisible();
+    await expect(publish).toBeDisabled();
+    await page.reload();
+    await expect(warning).toBeVisible();
+    await expect(preview.getByText(copy)).toBeVisible();
+    const retained = await read();
+    expect(
+      retained.draft.blocks.find((b: { type: string }) => b.type === 'shop-look').look,
+    ).toEqual(look);
+    expect(retained.published).toEqual(saved.draft);
+    expect(
+      (
+        await api.post(path + '/publish', { headers, data: { revision: retained.revision } })
+      ).status(),
+    ).toBe(400);
+    expect((await read()).published).toEqual(saved.draft);
+    await guest.reload();
+    await expect(targets).toHaveCount(1);
+    await expect(guest.getByText(copy)).toHaveCount(0);
+    await page
+      .locator('[data-editor-block=shop-look]')
+      .getByRole('button', { name: /Настроить/ })
+      .click();
+    await expect(page.getByLabel('Товар 1', { exact: true }).locator('option:checked')).toHaveText(
+      'Товар недоступен',
+    );
+    await page.getByRole('button', { name: 'Убрать товар 1', exact: true }).click();
+    await save();
+    await expect(warning).toHaveCount(0);
+    await publish.click();
+    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await guest.reload();
+    await expect(guest.getByText(copy)).toBeVisible();
+    await expect(targets).toHaveCount(1);
   } finally {
     await guest.close();
     await api.dispose();

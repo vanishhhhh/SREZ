@@ -294,13 +294,18 @@ function BrandPageForm({
   const outfit = outfitBlock?.look;
   const outfitProducts = useSelectionProducts(brand.id, lookIDs(outfit));
   const lookAllowed = saved.look_writes === true && (saved.max_write_version ?? 3) >= 2;
+  const unavailablePin =
+    outfitProducts.data &&
+    outfit?.pins.some((pin) => !outfitProducts.data?.some((item) => item.id === pin.product_id));
   const incomplete =
     outfit &&
     (!outfit.photo
       ? 'Выберите фото образа'
       : !outfit.pins.length
         ? 'Выберите хотя бы одну вещь'
-        : '');
+        : unavailablePin
+          ? 'Уберите или замените недоступный товар перед публикацией'
+          : '');
   const hasCustom = config.blocks.some((b) => b.type === 'custom-section');
   const customAllowed = saved.custom_section_writes === true && (saved.max_write_version ?? 3) >= 2;
   const needsCatalog = sectionMode || config.blocks.some((b) => b.custom && b.id === highlight);
@@ -704,6 +709,8 @@ function BrandPageForm({
             : await api.saveBrandPage(brand.id, revision, sent, signal);
         } catch (error) {
           if (signal.aborted) return;
+          if (outfit?.pins.length && error instanceof ApiError && error.status === 400)
+            void outfitProducts.reload();
           if (!(error instanceof ApiError) || ![0, 409, 502, 503, 504, 500].includes(error.status))
             throw error;
           state = await api.brandPageEditor(brand.id, signal);
@@ -723,6 +730,7 @@ function BrandPageForm({
           }
         }
         if (signal.aborted) return;
+        if (!publish && outfit?.pins.length) void outfitProducts.reload();
         setSaved(state);
         setConfig((current) => (current === sent ? state.draft : current));
         setConflict(false);
@@ -1600,7 +1608,7 @@ function BrandPageForm({
             />
           ) : !editingLocal && block.look ? (
             <LookControls
-              key={block.id}
+              key={block.id + (unavailablePin ? '-unavailable' : '')}
               value={block.look}
               change={(next) => changeBlock({ ...block, look: next })}
               brandID={brand.id}

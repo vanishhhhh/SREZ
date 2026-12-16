@@ -327,5 +327,27 @@ func TestBrandPageLookRollout(t *testing.T) {
 	look.Pins[0] = pin
 	_, err = f.m.ChangeProduct(ctx, f.owner, f.product, usecase.ProductPatch{}, "unpublish")
 	pvmCheck(t, err)
+	// A pin already stored in this block can survive an unrelated edit.
+	draft.Blocks[0].Layout = "split"
+	saved, err = writer.SaveBrandPage(ctx, f.owner, f.brand, saved.Revision, draft)
+	pvmCheck(t, err)
+	read, err = f.m.EditBrandPage(ctx, f.owner, f.brand)
+	pvmCheck(t, err)
+	retained := read.Draft.Blocks[4].Look.Pins[0]
+	if read.Draft.Blocks[0].Layout != "split" || retained.ProductID != pin.ProductID || *retained.X != center || *retained.Y != center {
+		t.Fatal("lost edit or saved pin")
+	}
+	moved := 0.75
+	look.Pins[0].X = &moved
+	invalid()
+	look.Pins[0] = pin
+	draft.Blocks[4].ID = "other-look"
+	invalid()
+	draft.Blocks[4].ID = "look"
+	look.Pins = []entities.LookPin{}
+	saved, err = writer.SaveBrandPage(ctx, f.owner, f.brand, saved.Revision, draft)
+	pvmCheck(t, err)
+	// Once removed, the unavailable product cannot be added back.
+	look.Pins = []entities.LookPin{pin}
 	invalid()
 }
