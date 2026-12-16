@@ -14,21 +14,23 @@ type BrandPageLayout string
 type BrandPageSource string
 
 const (
-	BrandPageHero     BrandPageBlockType = "hero"
-	BrandPageStory    BrandPageBlockType = "story"
-	BrandPageProducts BrandPageBlockType = "products"
-	BrandPageContacts BrandPageBlockType = "contacts"
+	BrandPageHero       BrandPageBlockType = "hero"
+	BrandPageStory      BrandPageBlockType = "story"
+	BrandPageProducts   BrandPageBlockType = "products"
+	BrandPageCollection BrandPageBlockType = "collection"
+	BrandPageContacts   BrandPageBlockType = "contacts"
 )
 
 type BrandPageContent struct {
-	Source  BrandPageSource  `json:"source"`
-	Images  []BrandPageImage `json:"images,omitempty"`
-	Title   string           `json:"title,omitempty"`
-	Text    string           `json:"text,omitempty"`
-	Size    string           `json:"size,omitempty"`
-	Align   string           `json:"align,omitempty"`
-	Gap     string           `json:"gap,omitempty"`
-	Columns string           `json:"columns,omitempty"`
+	ProductIDs []int64          `json:"product_ids,omitempty"`
+	Source     BrandPageSource  `json:"source"`
+	Images     []BrandPageImage `json:"images,omitempty"`
+	Title      string           `json:"title,omitempty"`
+	Text       string           `json:"text,omitempty"`
+	Size       string           `json:"size,omitempty"`
+	Align      string           `json:"align,omitempty"`
+	Gap        string           `json:"gap,omitempty"`
+	Columns    string           `json:"columns,omitempty"`
 }
 
 type BrandComposition struct {
@@ -139,11 +141,12 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
-	CustomSectionWrites bool             `json:"custom_section_writes"`
-	MaxWriteVersion     int              `json:"max_write_version"`
-	MediaIDs            []int64          `json:"media_ids"`
-	Draft               BrandPageConfig  `json:"draft"`
-	Published           *BrandPageConfig `json:"published"`
-	Revision            int64            `json:"revision"`
-	PublishedRevision   *int64           `json:"published_revision"`
+	CustomSectionWrites     bool             `json:"custom_section_writes"`
+	CollectionWritesEnabled bool             `json:"collection_writes_enabled"`
+	MaxWriteVersion         int              `json:"max_write_version"`
+	MediaIDs                []int64          `json:"media_ids"`
+	Draft                   BrandPageConfig  `json:"draft"`
+	Published               *BrandPageConfig `json:"published"`
+	Revision                int64            `json:"revision"`
+	PublishedRevision       *int64           `json:"published_revision"`
 }

@@ -3,7 +3,12 @@ import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
-import { CollectionControls, CollectionPreview, collectionID } from './LocalCollection';
+import {
+  SelectionControls,
+  CollectionControls,
+  CollectionPreview,
+  collectionID,
+} from './LocalCollection';
 import type { Collection } from './LocalCollection';
 import { emptySection } from '../../lib/custom-section';
 import { PhotoHandles, photoSlots } from './PhotoHandles';
@@ -285,6 +290,8 @@ function BrandPageForm({
   const hasCustom = config.blocks.some((b) => b.type === 'custom-section');
   const customAllowed = saved.custom_section_writes === true && (saved.max_write_version ?? 3) >= 2;
   const needsCatalog = sectionMode || config.blocks.some((b) => b.custom && b.id === highlight);
+  const hasSelection = config.blocks.some((item) => item.type === 'collection');
+  // The local demo has four published items. Resolve them independently of catalog navigation.
   const catalog = useLoad(
     async (signal) => {
       if (!needsCatalog) return [];
@@ -433,8 +440,12 @@ function BrandPageForm({
       ? 'Из стиля страницы · ' + spacingTokens[config.style.spacing]
       : 'Из стиля страницы · По умолчанию'
     : undefined;
+  const canAddCollection =
+    saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
   const writeLimited =
-    (hasCustom && !customAllowed) || config.schema_version > (saved.max_write_version ?? 3);
+    config.schema_version > (saved.max_write_version ?? 3) ||
+    (hasCustom && !customAllowed) ||
+    (hasSelection && !canAddCollection);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
   const library = useMemo(
@@ -444,7 +455,8 @@ function BrandPageForm({
   function dropStarter() {
     function reason(variant: DropVariant) {
       if (section) return 'На странице уже есть «Своя секция».';
-      if (variant === 'collection' && collection) return 'На странице уже есть «Подборка товаров».';
+      if (variant === 'collection' && (collection || hasSelection))
+        return 'На странице уже есть «Подборка товаров».';
       if (variant === 'look' && look) return 'На странице уже есть «Образ с фото».';
       if (library.length < (variant === 'look' ? 2 : 1) || !choices.length)
         return 'Нужны фото и опубликованные вещи бренда.';
@@ -517,6 +529,7 @@ function BrandPageForm({
   }
   function addBlock(type: BlockType) {
     if (type === 'custom-section' && !customAllowed) return;
+    if (type === 'collection' && !canAddCollection) return;
     if (
       config.blocks.length >= 20 ||
       uploads > 0 ||
@@ -612,6 +625,7 @@ function BrandPageForm({
     return (
       block.type === 'story' ||
       block.type === 'custom-section' ||
+      block.type === 'collection' ||
       block.type === 'contacts' ||
       (identity && block.type === 'hero') ||
       block.content.source === 'editorial'
@@ -736,6 +750,7 @@ function BrandPageForm({
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
     ...(!sectionMode && customAllowed && !hasCustom ? ['custom-section' as const] : []),
+    ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
     ...(identity && !hasHero ? ['hero' as const] : []),
     ...editorialBlocks,
     ...(!config.blocks.some((item) => item.type === 'story') ? ['story' as const] : []),
@@ -1591,6 +1606,26 @@ function BrandPageForm({
                     ))}
                   </select>
                 </Field>
+                {block.type === 'collection' && (
+                  <SelectionControls
+                    brandID={brand.id}
+                    value={{
+                      heading: block.content.title ?? '',
+                      ids: block.content.product_ids ?? [],
+                    }}
+                    change={({ heading, ids }) =>
+                      changeBlock({
+                        ...block,
+                        content: {
+                          source: 'brand_selection',
+                          ...(heading && { title: heading }),
+                          ...(ids.length && { product_ids: ids }),
+                        },
+                      })
+                    }
+                    remove={() => removeBlock(block.id)}
+                  />
+                )}
                 {block.content.source === 'editorial' && (
                   <Button
                     variant="outline"
@@ -1711,7 +1746,7 @@ function BrandPageForm({
               : undefined
           }
           addCollection={
-            sectionMode && !collection
+            sectionMode && !collection && !hasSelection
               ? () => {
                   insertPosition(collectionID);
                   setCollection({ heading: 'Подборка товаров', ids: [] });

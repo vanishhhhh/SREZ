@@ -36,6 +36,9 @@ func catalogSelection(q usecase.ProductQuery) (string, []any) {
 	if q.Category != "" {
 		add(" AND p.category = $%d", q.Category)
 	}
+	if len(q.ProductIDs) > 0 {
+		add(" AND p.id = ANY($%d)", pq.Array(q.ProductIDs))
+	}
 	if q.BrandID != 0 {
 		add(" AND p.brand_id = $%d", q.BrandID)
 	}
@@ -94,7 +97,7 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 	if err != nil {
 		return nil, err
 	}
-	if q.FollowingUserID == 0 && p.index != nil && q.Search == "" && q.Sort != "relevance" {
+	if len(q.ProductIDs) == 0 && q.FollowingUserID == 0 && p.index != nil && q.Search == "" && q.Sort != "relevance" {
 		return p.browseIndexed(ctx, q)
 	}
 	if q.Search != "" {

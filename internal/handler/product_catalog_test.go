@@ -50,6 +50,7 @@ func TestCatalogQueryAndPageHeaders(t *testing.T) {
 
 func TestCatalogQueryErrorsDoNotCallStorage(t *testing.T) {
 	for _, query := range []string{
+		"product_ids=1", "brand_id=1&product_ids=1,1", "brand_id=1&product_ids=0", "brand_id=1&product_ids=1,2,3,4", "brand_id=1&product_ids=1,x",
 		"category=unknown", "category=", "brand_id=0", "brand_id=-1", "brand_id=abc", "brand_id=9223372036854775808",
 		"min_price=-1", "max_price=-1", "min_price=2&max_price=1", "min_price=1.5", "min_price=9223372036854775808",
 		"sort=price_asc%3BDROP%20TABLE%20users", "sort=", "sort=relevance", "sort=relevance&q=%20", "page=0", "page=-1", "page=x", "page=1.1",

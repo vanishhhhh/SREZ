@@ -1,4 +1,5 @@
 import { CustomSectionView } from './LocalSection';
+import { CollectionPreview, useSelectionProducts } from './LocalCollection';
 import { resolveBlockStyle } from '../../lib/brand-global-style';
 import { HeroMedia } from './ResponsiveMedia';
 import { CampaignHero } from './CampaignHero';
@@ -32,6 +33,30 @@ export function useBrandPageProducts(brandID: number, page: string, limit = '12'
         signal,
       ),
     [brandID, page, limit],
+  );
+}
+
+function ProductSelection({
+  brandID,
+  block,
+  preview,
+  attributes,
+}: {
+  brandID: number;
+  block: BrandPageBlock;
+  preview: boolean;
+  attributes: ReturnType<typeof compositionAttributes>;
+}) {
+  const ids = block.content.product_ids ?? [];
+  const result = useSelectionProducts(brandID, ids);
+  if (!preview && !result.data?.length) return null;
+  return (
+    <CollectionPreview
+      attributes={attributes}
+      value={{ heading: block.content.title ?? '', ids }}
+      products={result.data ?? []}
+      preview={preview}
+    />
   );
 }
 
@@ -119,6 +144,16 @@ export function BrandPageRenderer({
                   selected={block.id === selectedID}
                 />
               )
+            );
+          case 'collection':
+            return (
+              <ProductSelection
+                key={block.id}
+                brandID={brand.id}
+                block={block}
+                attributes={attributes}
+                preview={!!preview}
+              />
             );
           case 'hero': {
             if (block.campaign) {

@@ -12,6 +12,9 @@ var ErrBrandPageWritesLimited = errors.New("brand page version is read-only duri
 // EnableCustomSectionWrites is an independent reader-first rollout gate.
 func (m *Management) EnableCustomSectionWrites() { m.customSectionWrites = true }
 
+// EnableCollectionWrites opts in at startup after all readers support the block.
+func (m *Management) EnableCollectionWrites() { m.collectionWritesEnabled = true }
+
 // LimitBrandPageWrites is applied once at startup, before routes are served.
 // Read support remains independent of the write gate.
 func (m *Management) LimitBrandPageWrites(version int) error {
@@ -90,22 +93,28 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			if err := change(&page); err != nil {
 				return err
 			}
+			// Check both draft writes and publication under the existing brand lock.
 			for _, block := range page.Draft.Blocks {
-				if block.Custom == nil {
-					continue
-				}
-				if !m.customSectionWrites {
+				if block.Type == entities.BrandPageCollection && !m.collectionWritesEnabled {
 					return ErrBrandPageWritesLimited
 				}
-				for _, part := range block.Custom.Parts {
-					if part.ProductID == nil {
-						continue
+				ids := block.Content.ProductIDs
+				if block.Custom != nil {
+					if !m.customSectionWrites {
+						return ErrBrandPageWritesLimited
 					}
-					product, err := tx.Product(ctx, *part.ProductID)
+					for _, part := range block.Custom.Parts {
+						if part.ProductID != nil {
+							ids = append(ids, *part.ProductID)
+						}
+					}
+				}
+				for _, productID := range ids {
+					product, err := tx.Product(ctx, productID)
 					if err != nil {
 						return err
 					}
-					if product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished || brand.Status() != entities.BrandActive {
+					if brand.Status() != entities.BrandActive || product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished {
 						return entities.ErrInvalidValue
 					}
 				}
@@ -115,6 +124,7 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			}
 		}
 		page.CustomSectionWrites = m.customSectionWrites
+		page.CollectionWritesEnabled = m.collectionWritesEnabled
 		page.MaxWriteVersion = m.brandPageWriteVersion
 		page.MediaIDs, err = tx.BrandEditorialMedia(ctx)
 		return err

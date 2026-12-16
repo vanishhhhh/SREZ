@@ -1,22 +1,82 @@
+import { useState } from 'react';
+import { api } from '../../lib/api';
+import { useLoad } from '../../lib/hooks';
+import { Pagination } from '../storefront/shared';
+import type { compositionAttributes } from './Composition';
 import { Button, Field, Media, ProductTile } from '../../components/ui';
 import type { ProductCard } from '../../lib/types';
 import css from './local-collection.css?inline';
 
-export const collectionID = 'local:collection';
+export const collectionID = import.meta.env.DEV ? 'local:collection' : '';
 export type Collection = { heading: string; ids: number[] };
 type Props = { value: Collection; products: ProductCard[] };
+
+export function useSelectionProducts(brandID: number, ids: number[]) {
+  return useLoad(
+    async (signal) => {
+      if (!ids.length) return [];
+      const page = await api.products(
+        new URLSearchParams({ brand_id: String(brandID), product_ids: ids.join(',') }),
+        signal,
+      );
+      return page.items.filter(
+        (item) => item.brand_id === brandID && item.status === 'published' && ids.includes(item.id),
+      );
+    },
+    [brandID, ids],
+  );
+}
+
+type Actions = { change: (next: Collection) => void; remove: () => void };
+export function SelectionControls({
+  brandID,
+  value,
+  ...actions
+}: Actions & { brandID: number; value: Collection }) {
+  const [page, setPage] = useState(1);
+  const selected = useSelectionProducts(brandID, value.ids);
+  const catalog = useLoad(
+    (signal) =>
+      api.products(
+        new URLSearchParams({
+          brand_id: String(brandID),
+          page: String(page),
+          sort: 'newest',
+          limit: '30',
+        }),
+        signal,
+      ),
+    [brandID, page],
+  );
+  const choices = catalog.data?.items ?? [];
+  const products = [
+    ...choices,
+    ...(selected.data ?? []).filter((item) => !choices.some((p) => p.id === item.id)),
+  ];
+  return (
+    <>
+      {(catalog.error || selected.error) && <p role="alert">{catalog.error || selected.error}</p>}
+      {catalog.data && catalog.data.pages > 1 && (
+        <Pagination data={catalog.data} onPage={setPage} />
+      )}
+      {catalog.data?.total === 0 && <p>Пока нет опубликованных товаров.</p>}
+      <CollectionControls publishedBlock value={value} products={products} {...actions} />
+    </>
+  );
+}
 
 export function CollectionControls({
   value,
   products,
   change,
+  publishedBlock,
   photoPicker,
   remove,
-}: Props & {
-  photoPicker?: React.ReactNode;
-  change: (next: Collection) => void;
-  remove: () => void;
-}) {
+}: Props &
+  Actions & {
+    publishedBlock?: boolean;
+    photoPicker?: React.ReactNode;
+  }) {
   const { ids } = value;
   function move(i: number, by: number) {
     const next = ids.slice();
@@ -38,6 +98,11 @@ export function CollectionControls({
           <option value="" disabled>
             Выберите вещь
           </option>
+          {id && !products.some((item) => item.id === id) && (
+            <option value={id} disabled>
+              Товар недоступен
+            </option>
+          )}
           {products.map((product) => (
             <option
               key={product.id}
@@ -54,7 +119,7 @@ export function CollectionControls({
   return (
     <div className="studio-inspector local-curation">
       <style>{css}</style>
-      <p>Локальный прототип · Только в предпросмотре</p>
+      {import.meta.env.DEV && !publishedBlock && <p>Локальный прототип · Только в предпросмотре</p>}
       {photoPicker ?? (
         <Field label="Заголовок подборки">
           <input
@@ -71,7 +136,7 @@ export function CollectionControls({
         const product = products.find((p) => p.id === id);
         return (
           <div className="local-pick" key={id}>
-            {product && <Media alt="" src={product.preview_image_url} />}
+            {product ? <Media alt="" src={product.preview_image_url} /> : <span />}
             {picker(i)}
             <div>
               <button
@@ -109,11 +174,23 @@ export function CollectionControls({
   );
 }
 
-export function CollectionPreview({ value, products, selected }: Props & { selected: boolean }) {
+export function CollectionPreview({
+  value,
+  products,
+  selected,
+  attributes,
+  preview = true,
+}: Props & {
+  selected?: boolean;
+  attributes?: ReturnType<typeof compositionAttributes>;
+  preview?: boolean;
+}) {
   return (
     <section
-      data-block-id={collectionID}
-      data-preview-selected={selected || undefined}
+      {...(attributes ?? {
+        'data-block-id': collectionID,
+        'data-preview-selected': selected || undefined,
+      })}
       className="local-collection container"
     >
       <style>{css}</style>
@@ -122,7 +199,7 @@ export function CollectionPreview({ value, products, selected }: Props & { selec
       <div>
         {value.ids.map((id) => {
           const product = products.find((item) => item.id === id);
-          return product && <ProductTile key={id} product={product} preview />;
+          return product && <ProductTile key={id} product={product} preview={preview} />;
         })}
       </div>
     </section>
