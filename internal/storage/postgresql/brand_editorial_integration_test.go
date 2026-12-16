@@ -195,6 +195,74 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 	if err != nil || read.Published == nil || read.Published.Blocks[4].Custom == nil || read.CustomSectionWrites {
 		t.Fatalf("read-only section: %v", err)
 	}
+	t.Run("published custom layout controls guest delivery", func(t *testing.T) {
+		upload(outsider, foreignID, "brand_logo")
+		_, err := management.ChangeBrand(ctx, outsider, foreignID, usecase.BrandPatch{Description: &desc}, "patch")
+		pvmCheck(t, err)
+		_, err = management.ChangeBrand(ctx, outsider, foreignID, usecase.BrandPatch{}, "publish")
+		pvmCheck(t, err)
+		column := upload(outsider, foreignID, usecase.EditorialMediaPurpose)
+		hidden := upload(outsider, foreignID, usecase.EditorialMediaPurpose)
+		custom.Photo = &foreign
+		custom.Slots[0].Image = true
+		custom.Slots[0].Photo = &column
+		custom.Slots[1].Photo = &hidden
+		rev := read.Revision
+		save := func() {
+			state, e := writer.SaveBrandPage(ctx, outsider, foreignID, rev, section)
+			pvmCheck(t, e)
+			rev = state.Revision
+		}
+		publish := func() {
+			state, e := writer.PublishBrandPage(ctx, outsider, foreignID, rev)
+			pvmCheck(t, e)
+			rev = state.Revision
+		}
+		check := func(columns, shared bool) {
+			t.Helper()
+			b, e := postgresql.NewBrands(db).GetActiveBySlug(ctx, "editorial-other")
+			pvmCheck(t, e)
+			s := b.PublishedPage().Blocks[4].Custom
+			if (s.Photo != nil) == columns || (s.Slots[0].Photo != nil) != columns || s.Slots[1].Photo != nil {
+				t.Fatalf("guest layout leaked hidden photos: %+v", s)
+			}
+			state, e := management.EditBrandPage(ctx, outsider, foreignID)
+			pvmCheck(t, e)
+			if len(state.Published.MediaIDs()) < 3 {
+				t.Fatal("editor lost retained photos")
+			}
+			for asset, visible := range map[int64]bool{foreign: !columns || shared, column: columns, hidden: false} {
+				_, e = repo.ReadableAsset(ctx, outsider, asset)
+				pvmCheck(t, e)
+				_, e = repo.ReadableAsset(ctx, 0, asset)
+				if visible && e != nil || !visible && !errors.Is(e, usecase.ErrResourceHidden) {
+					t.Fatalf("asset %d visible=%v: %v", asset, visible, e)
+				}
+			}
+		}
+		save()
+		publish()
+		check(false, false)
+		// Earlier Studio builds marked every retained published photo public.
+		_, err = db.ExecContext(ctx, `INSERT INTO brand_page_media(brand_id,published,asset_id) VALUES ($1,true,$2)`, foreignID, hidden)
+		pvmCheck(t, err)
+		check(false, false)
+		custom.Layout = "Три колонки"
+		save()
+		check(false, false)
+		publish()
+		check(true, false)
+		section.Blocks = append(section.Blocks, photo("shared", foreign))
+		save()
+		publish()
+		check(true, true)
+		section.Blocks = section.Blocks[:5]
+		custom.Layout = "Во всю ширину"
+		save()
+		check(true, true)
+		publish()
+		check(false, false)
+	})
 
 	v3 := entities.DefaultBrandPage(entities.BrandAppearance{})
 	v3.SchemaVersion = 3

@@ -1,5 +1,7 @@
 package entities
 
+import "slices"
+
 const BrandPageCustom BrandPageBlockType = "custom-section"
 
 type CustomSection struct {
@@ -56,4 +58,27 @@ func (s *CustomSection) valid() bool {
 		seen[part.ID] = true
 	}
 	return true
+}
+
+// PublicView removes inactive photo references without changing either editor snapshot.
+func (p BrandPageConfig) PublicView() BrandPageConfig {
+	for i, block := range p.Blocks {
+		if block.Custom == nil {
+			continue
+		}
+		p.Blocks = slices.Clone(p.Blocks)
+		section := *block.Custom
+		section.Slots = slices.Clone(section.Slots)
+		columns := section.Layout == "Три колонки"
+		if columns {
+			section.Photo = nil
+		}
+		for j, slot := range section.Slots {
+			if !columns || !slot.Image {
+				section.Slots[j].Photo = nil
+			}
+		}
+		p.Blocks[i].Custom = &section
+	}
+	return p
 }

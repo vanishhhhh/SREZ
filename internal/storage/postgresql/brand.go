@@ -48,6 +48,10 @@ func (r brandRow) brand() (*entities.Brand, error) {
 		// standard public fallback; never substitute the draft.
 		log.Printf("brand_page_published_unreadable brand_id=%d", r.ID)
 	}
+	if page != nil {
+		public := page.PublicView()
+		page = &public
+	}
 	return entities.RestoreBrand(entities.BrandState{PublishedPage: page, ID: r.ID, Name: r.Name, Slug: r.Slug, Description: r.Description, LogoURL: r.LogoURL, BannerURL: r.BannerURL, LogoMediaID: r.LogoMediaID.Int64, BannerMediaID: r.BannerMediaID.Int64,
 		Contacts:   entities.BrandContacts{Email: r.Email, TelegramURL: r.TelegramURL, WebsiteURL: r.WebsiteURL},
 		Appearance: entities.BrandAppearance{AccentColor: r.AccentColor, BackgroundColor: r.BackgroundColor, TextColor: r.TextColor}, Status: r.Status, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
