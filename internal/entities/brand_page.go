@@ -38,6 +38,7 @@ type BrandComposition struct {
 }
 
 type BrandPageBlock struct {
+	Custom       *CustomSection     `json:"custom,omitempty"`
 	Style        *BrandBlockStyle   `json:"style,omitempty"`
 	PhotoGrid    *BrandPhotoGrid    `json:"photo_grid,omitempty"`
 	SectionStyle *BrandSectionStyle `json:"section_style,omitempty"`
@@ -138,10 +139,11 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
-	MaxWriteVersion   int              `json:"max_write_version"`
-	MediaIDs          []int64          `json:"media_ids"`
-	Draft             BrandPageConfig  `json:"draft"`
-	Published         *BrandPageConfig `json:"published"`
-	Revision          int64            `json:"revision"`
-	PublishedRevision *int64           `json:"published_revision"`
+	CustomSectionWrites bool             `json:"custom_section_writes"`
+	MaxWriteVersion     int              `json:"max_write_version"`
+	MediaIDs            []int64          `json:"media_ids"`
+	Draft               BrandPageConfig  `json:"draft"`
+	Published           *BrandPageConfig `json:"published"`
+	Revision            int64            `json:"revision"`
+	PublishedRevision   *int64           `json:"published_revision"`
 }

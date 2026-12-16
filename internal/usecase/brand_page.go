@@ -9,6 +9,9 @@ import (
 
 var ErrBrandPageWritesLimited = errors.New("brand page version is read-only during rollout")
 
+// EnableCustomSectionWrites is an independent reader-first rollout gate.
+func (m *Management) EnableCustomSectionWrites() { m.customSectionWrites = true }
+
 // LimitBrandPageWrites is applied once at startup, before routes are served.
 // Read support remains independent of the write gate.
 func (m *Management) LimitBrandPageWrites(version int) error {
@@ -87,10 +90,31 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			if err := change(&page); err != nil {
 				return err
 			}
+			for _, block := range page.Draft.Blocks {
+				if block.Custom == nil {
+					continue
+				}
+				if !m.customSectionWrites {
+					return ErrBrandPageWritesLimited
+				}
+				for _, part := range block.Custom.Parts {
+					if part.ProductID == nil {
+						continue
+					}
+					product, err := tx.Product(ctx, *part.ProductID)
+					if err != nil {
+						return err
+					}
+					if product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished || brand.Status() != entities.BrandActive {
+						return entities.ErrInvalidValue
+					}
+				}
+			}
 			if err := tx.SaveBrandPage(ctx, page); err != nil {
 				return err
 			}
 		}
+		page.CustomSectionWrites = m.customSectionWrites
 		page.MaxWriteVersion = m.brandPageWriteVersion
 		page.MediaIDs, err = tx.BrandEditorialMedia(ctx)
 		return err

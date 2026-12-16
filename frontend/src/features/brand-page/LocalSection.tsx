@@ -1,3 +1,15 @@
+import {
+  emptySection,
+  settings,
+  orders,
+  type Kind,
+  type Slot,
+  type Part,
+  type Section,
+} from '../../lib/custom-section';
+import { useEffect, useState } from 'react';
+import { useLoad } from '../../lib/hooks';
+import { api } from '../../lib/api';
 import { Link } from 'react-router-dom';
 import { Button, Field, Media, ProductTile } from '../../components/ui';
 import type { ProductCard } from '../../lib/types';
@@ -12,23 +24,10 @@ const labels = {
   button: 'Кнопка',
   product: 'Карточка товара',
 };
-type Kind = keyof typeof labels;
-type Part = { id: number; kind: Kind; value: string; productID?: number };
-type Slot = { id: number; image: boolean; text: string; photo?: number };
-const orders = ['123', '132', '213', '231', '312', '321'];
-export function starter(photo?: number) {
-  return {
-    photo,
-    slots: [1, 2, 3].map((id): Slot => ({ id, image: false, text: '' })),
-    phoneOrder: orders[0],
-    right: false,
-    layout: '70/30',
-    overlay: true,
-    align: 'Слева',
-    space: 'Обычные',
-    surface: 'Песок',
-    mobile: 'Фото первым',
-    parts: [
+export function starter(photo?: number): Section {
+  const section = emptySection(photo);
+  if (import.meta.env.DEV)
+    section.parts = [
       { id: 1, kind: 'heading', value: 'Полевые заметки' },
       {
         id: 2,
@@ -37,10 +36,9 @@ export function starter(photo?: number) {
           'Сняли осеннюю коллекцию на окраине города. Плотный хлопок, свободный крой и длинные плащи для прогулок у воды.',
       },
       { id: 3, kind: 'button', value: 'Смотреть вещи' },
-    ] as Part[],
-  };
+    ];
+  return section;
 }
-type Section = ReturnType<typeof starter>;
 
 export function SectionControls({
   value,
@@ -51,6 +49,8 @@ export function SectionControls({
   index,
   count,
   moveSection,
+  upload,
+  movePhoto,
   remove,
 }: {
   value: Section;
@@ -60,9 +60,15 @@ export function SectionControls({
   products: ProductCard[];
   index: number;
   count: number;
+  upload?: { onStart: () => null | (() => void); onUpload: (id: number) => void };
+  movePhoto?: (from: number, to: number) => void;
   moveSection: (index: number) => void;
   remove: () => void;
 }) {
+  const picker = upload
+    ? { ...upload, uploadLabel: 'Загрузить фото секции' }
+    : { libraryOnly: true as const };
+  const photos = value.slots.filter((s) => s.image && s.photo);
   const { parts, photo } = value;
   function patch(update: Partial<Section>) {
     change({ ...value, ...update });
@@ -90,7 +96,9 @@ export function SectionControls({
   const common = (
     <>
       <style>{css}</style>
-      <p>Локальный прототип · Только в предпросмотре. При обновлении страницы секция исчезнет.</p>
+      {sectionMode && (
+        <p>Локальный прототип · Только в предпросмотре. При обновлении страницы секция исчезнет.</p>
+      )}
       <div role="group" aria-label="Позиция секции" className="studio-segments">
         <Button variant="outline" disabled={index === 0} onClick={() => moveSection(index - 1)}>
           Выше
@@ -99,7 +107,7 @@ export function SectionControls({
           Ниже
         </Button>
       </div>
-      {setting('layout', 'Макет', ['50/50', '70/30', 'Во всю ширину', 'Три колонки'])}
+      {setting('layout', 'Макет', settings.layout)}
     </>
   );
   const removeButton = (
@@ -139,7 +147,7 @@ export function SectionControls({
               {slot.image ? (
                 <div className="local-photo-picker">
                   <StudioMediaPicker
-                    libraryOnly
+                    {...picker}
                     brandID={brandID}
                     library={library}
                     current={slot.photo}
@@ -147,6 +155,26 @@ export function SectionControls({
                     disabled={false}
                     choose={(photo) => update({ photo })}
                   />
+                  {movePhoto && slot.photo && photos.length > 1 && (
+                    <div>
+                      {[-1, 1].map((by) => {
+                        const i = photos.indexOf(slot);
+                        return (
+                          <button
+                            type="button"
+                            key={by}
+                            disabled={!photos[i + by]}
+                            aria-label={
+                              'Переместить фото ' + (i + 1) + (by < 0 ? ' назад' : ' вперёд')
+                            }
+                            onClick={() => movePhoto(i, i + by)}
+                          >
+                            {by < 0 ? '↑' : '↓'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {slot.photo && (
                     <Button variant="ghost" onClick={() => update({ photo: undefined })}>
                       Убрать фото
@@ -182,16 +210,16 @@ export function SectionControls({
           Текст поверх фото
         </label>
       )}
-      {setting('mobile', 'На телефоне', ['Фото первым', 'Текст первым'])}
+      {setting('mobile', 'На телефоне', settings.mobile)}
       <details>
         <summary>Оформление</summary>
-        {setting('align', 'Выравнивание', ['Слева', 'По центру', 'Справа'])}
-        {setting('space', 'Отступы', ['Компактные', 'Обычные', 'Большие'])}
-        {setting('surface', 'Фон', ['Песок', 'Белый', 'Графит'])}
+        {setting('align', 'Выравнивание', settings.align)}
+        {setting('space', 'Отступы', settings.space)}
+        {setting('surface', 'Фон', settings.surface)}
       </details>
       <div className="local-photo-picker">
         <StudioMediaPicker
-          libraryOnly
+          {...picker}
           brandID={brandID}
           library={library}
           current={photo}
@@ -250,6 +278,11 @@ export function SectionControls({
                   value={part.productID}
                   onChange={(e) => update({ productID: Number(e.target.value) })}
                 >
+                  {!products.some((p) => p.id === part.productID) && (
+                    <option value={part.productID} disabled>
+                      Товар недоступен
+                    </option>
+                  )}
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -283,6 +316,7 @@ export function SectionControls({
       })}
       <Field label="Добавить элемент">
         <select
+          disabled={parts.length >= 12}
           value=""
           onChange={(e) => {
             const kind = e.target.value as Kind;
@@ -292,7 +326,8 @@ export function SectionControls({
                 {
                   id: Math.max(0, ...parts.map((p) => p.id)) + 1,
                   kind,
-                  value: kind === 'button' ? 'Смотреть вещи' : labels[kind],
+                  value:
+                    kind === 'product' ? '' : kind === 'button' ? 'Смотреть вещи' : labels[kind],
                   productID: kind === 'product' ? products[0].id : undefined,
                 },
               ],
@@ -320,19 +355,31 @@ export function SectionPreview({
   brandID,
   products,
   selected,
+  blockID = sectionID,
+  preview = true,
 }: {
   value: Section;
   brandID: number;
   products: ProductCard[];
   device: 'desktop' | 'mobile';
   selected: boolean;
+  blockID?: string;
+  preview?: boolean;
 }) {
   const { photo, layout } = value;
+  const photos = value.slots.filter((s) => s.image && s.photo);
+  if (
+    !preview &&
+    layout === 'Три колонки' &&
+    !value.slots.some((slot) => (slot.image ? slot.photo : slot.text.trim()))
+  )
+    return null;
   if (layout === 'Три колонки')
     return (
       <section
         className="local-columns"
-        data-block-id={sectionID}
+        data-block-id={blockID}
+        data-brand-block={blockID === sectionID ? undefined : 'custom-section'}
         data-preview-selected={selected || undefined}
       >
         <style>{css}</style>
@@ -343,13 +390,22 @@ export function SectionPreview({
             )
           : value.slots
         ).map((slot) => (
-          <div key={slot.id} data-slot={slot.id}>
+          <div
+            key={slot.id}
+            data-slot={slot.id}
+            data-section-photo={preview && photos.includes(slot) ? photos.indexOf(slot) : undefined}
+          >
             {slot.image && slot.photo ? (
-              <Media authenticated eager src={'/media/assets/' + slot.photo + '/content'} alt="" />
+              <Media
+                authenticated={preview}
+                eager
+                src={'/media/assets/' + slot.photo + '/content'}
+                alt=""
+              />
             ) : !slot.image && slot.text.trim() ? (
               <p>{slot.text}</p>
             ) : (
-              <p>Колонка {slot.id} · Добавьте фото или текст</p>
+              preview && <p>Колонка {slot.id} · Добавьте фото или текст</p>
             )}
           </div>
         ))}
@@ -358,11 +414,13 @@ export function SectionPreview({
   const parts = value.parts.filter((part) =>
     part.kind === 'product' ? products.some((p) => p.id === part.productID) : part.value.trim(),
   );
+  if (!preview && !photo && !parts.length) return null;
   const wide = layout === 'Во всю ширину';
   return (
     <section
       className="local-section"
-      data-block-id={sectionID}
+      data-block-id={blockID}
+      data-brand-block={blockID === sectionID ? undefined : 'custom-section'}
       data-preview-selected={selected || undefined}
       data-layout={wide ? 'wide' : layout}
       data-right={value.right}
@@ -376,7 +434,7 @@ export function SectionPreview({
       {photo && (
         <Media
           className="local-picture"
-          authenticated
+          authenticated={preview}
           eager
           src={'/media/assets/' + photo + '/content'}
           alt=""
@@ -404,7 +462,7 @@ export function SectionPreview({
                 return (
                   product && (
                     <div className="local-product" key={part.id}>
-                      <ProductTile product={product} preview />
+                      <ProductTile product={product} preview={preview} />
                     </div>
                   )
                 );
@@ -413,7 +471,74 @@ export function SectionPreview({
           })}
         </div>
       )}
-      {!photo && !parts.length && <p>Добавьте фото или текст.</p>}
+      {preview && !photo && !parts.length && <p>Добавьте фото или текст.</p>}
     </section>
   );
+}
+
+export function CustomSectionView({
+  value,
+  brandID,
+  id,
+  preview,
+  selected,
+}: {
+  value: Section;
+  brandID: number;
+  id: string;
+  preview?: 'desktop' | 'mobile';
+  selected: boolean;
+}) {
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width:760px)').matches);
+  useEffect(() => {
+    if (preview) return;
+    const query = matchMedia('(max-width:760px)');
+    const update = () => setMobile(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [preview]);
+  const ids =
+    value.layout === 'Три колонки'
+      ? []
+      : value.parts.flatMap((p) => (p.productID ? [p.productID] : []));
+  const cards = useLoad((signal) => sectionProducts(brandID, signal, ids), [brandID, ids]);
+  return (
+    <SectionPreview
+      value={value}
+      brandID={brandID}
+      blockID={id}
+      device={preview ?? (mobile ? 'mobile' : 'desktop')}
+      products={cards.data ?? []}
+      preview={!!preview}
+      selected={selected}
+    />
+  );
+}
+
+// Resolve public cards independently of the visitor's catalog page. The picker
+// needs all choices, while the storefront can stop as soon as it has the IDs.
+export async function sectionProducts(brandID: number, signal: AbortSignal, ids?: number[]) {
+  const found: ProductCard[] = [];
+  if (ids?.length === 0) return found;
+  for (let page = 1; ; page++) {
+    const result = await api.products(
+      new URLSearchParams({
+        brand_id: String(brandID),
+        page: String(page),
+        limit: '100',
+        sort: 'newest',
+      }),
+      signal,
+    );
+    found.push(
+      ...result.items.filter(
+        (item) =>
+          item.brand_id === brandID &&
+          item.status === 'published' &&
+          (!ids || ids.includes(item.id)),
+      ),
+    );
+    if (page >= result.pages || ids?.every((id) => found.some((item) => item.id === id)))
+      return found;
+  }
 }

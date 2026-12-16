@@ -66,6 +66,7 @@ type ManagementRepository interface {
 type Management struct {
 	repo                  ManagementRepository
 	brandPageWriteVersion int
+	customSectionWrites   bool
 	inventoryQA           bool
 }
 

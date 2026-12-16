@@ -160,6 +160,42 @@ func TestPostgresEditorialMediaSnapshotsAndRetention(t *testing.T) {
 		return entities.BrandPageBlock{ID: blockID, Type: entities.BrandPageImageBlock, Layout: "contained",
 			Content: entities.BrandPageContent{Source: "editorial", Images: []entities.BrandPageImage{{MediaID: aid}}}}
 	}
+	custom := entities.CustomSection{Layout: "70/30", PhoneOrder: "123", Align: "Слева", Space: "Обычные", Surface: "Песок", Mobile: "Фото первым", Slots: []entities.SectionSlot{{ID: 1}, {ID: 2}, {ID: 3}}, Parts: []entities.SectionPart{}}
+	section := entities.DefaultBrandPage(entities.BrandAppearance{})
+	section.SchemaVersion = 2
+	section.Blocks = append(section.Blocks, entities.BrandPageBlock{ID: "custom", Type: entities.BrandPageCustom, Layout: "section", Content: entities.BrandPageContent{Source: "custom"}, Custom: &custom})
+	if _, err = management.SaveBrandPage(ctx, owner, brandID, 2, section); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("custom writes enabled by default: %v", err)
+	}
+	writer := usecase.NewManagement(postgresql.NewManagement(db))
+	writer.EnableCustomSectionWrites()
+	custom.Slots[0].Photo = &foreign
+	if _, err = writer.SaveBrandPage(ctx, owner, brandID, 2, section); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("accepted foreign hidden slot: %v", err)
+	}
+	custom.Slots[0].Photo = nil
+	custom.Photo = &foreign
+	if _, err = writer.SaveBrandPage(ctx, owner, brandID, 2, section); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("accepted foreign section photo: %v", err)
+	}
+	custom.Photo = nil
+	published, err := writer.SaveBrandPage(ctx, owner, foreignID, 0, section)
+	if !errors.Is(err, usecase.ErrResourceHidden) {
+		t.Fatalf("unauthorized section write: %v", err)
+	}
+	published, err = writer.SaveBrandPage(ctx, outsider, foreignID, 0, section)
+	pvmCheck(t, err)
+	if _, err = management.PublishBrandPage(ctx, outsider, foreignID, published.Revision); !errors.Is(err, usecase.ErrBrandPageWritesLimited) {
+		t.Fatalf("custom publish enabled by default: %v", err)
+	}
+	if _, err = writer.PublishBrandPage(ctx, outsider, foreignID, published.Revision); err != nil {
+		t.Fatal(err)
+	}
+	read, err := management.EditBrandPage(ctx, outsider, foreignID)
+	if err != nil || read.Published == nil || read.Published.Blocks[4].Custom == nil || read.CustomSectionWrites {
+		t.Fatalf("read-only section: %v", err)
+	}
+
 	v3 := entities.DefaultBrandPage(entities.BrandAppearance{})
 	v3.SchemaVersion = 3
 	v3.Blocks[1].Layout = "editorial-reversed"

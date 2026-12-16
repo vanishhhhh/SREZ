@@ -1,3 +1,4 @@
+import { CustomSectionView } from './LocalSection';
 import { resolveBlockStyle } from '../../lib/brand-global-style';
 import { HeroMedia } from './ResponsiveMedia';
 import { CampaignHero } from './CampaignHero';
@@ -106,6 +107,19 @@ export function BrandPageRenderer({
           }),
         };
         switch (block.type) {
+          case 'custom-section':
+            return (
+              block.custom && (
+                <CustomSectionView
+                  key={block.id}
+                  id={block.id}
+                  value={block.custom}
+                  brandID={brand.id}
+                  preview={preview}
+                  selected={block.id === selectedID}
+                />
+              )
+            );
           case 'hero': {
             if (block.campaign) {
               return (

@@ -5,6 +5,7 @@ import { StudioDialog } from './StudioDialog';
 const cards: Record<BlockType, [string, string]> = {
   hero: ['hero', 'Первая фотография или типографическая обложка'],
   story: ['pair', 'История марки из профиля бренда'],
+  'custom-section': ['pair', 'Фото, текст, кнопка и карточка товара'],
   products: ['grid', 'Товары марки и переход к фильтрам'],
   contacts: ['text', 'Сайт, почта и социальные каналы'],
   image: ['hero', 'Один сильный кадр с подписью'],

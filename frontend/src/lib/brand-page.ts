@@ -1,3 +1,4 @@
+import { validSection, type Section } from './custom-section';
 import { validBlockStyle, validGlobalStyle } from './brand-global-style';
 import type { BlockStyle, GlobalStyle } from './brand-global-style';
 import {
@@ -22,6 +23,7 @@ export type BrandPageAppearance = {
 };
 
 export const brandPageBlocks = {
+  'custom-section': { label: 'Своя секция', source: 'custom', layouts: ['section'] },
   hero: { label: 'Обложка', source: 'brand_banner', layouts: ['full-width', 'split'] },
   story: {
     label: 'О бренде',
@@ -65,7 +67,10 @@ export const brandPageBlocks = {
 export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as const;
 
 export type BlockType = keyof typeof brandPageBlocks;
-export type EditorialBlock = Exclude<BlockType, 'hero' | 'story' | 'products' | 'contacts'>;
+export type EditorialBlock = Exclude<
+  BlockType,
+  'hero' | 'story' | 'products' | 'contacts' | 'custom-section'
+>;
 export const editorialBlocks: EditorialBlock[] = [
   'image',
   'photo-text',
@@ -99,6 +104,7 @@ export type BrandComposition = {
   [K in keyof typeof compositionChoices]?: (typeof compositionChoices)[K][number];
 };
 export type BrandPageBlock = {
+  custom?: Section;
   style?: BlockStyle;
   composition?: BrandComposition;
   campaign?: BrandPageCampaign;
@@ -134,6 +140,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  custom_section_writes?: boolean;
   max_write_version?: number;
 };
 
@@ -212,6 +219,16 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
+  if (v.type === 'custom-section')
+    return (
+      version >= 2 &&
+      v.layout === 'section' &&
+      c.source === 'custom' &&
+      Object.keys(c).length === 1 &&
+      validSection(v.custom) &&
+      Object.keys(v).every((key) => ['id', 'type', 'layout', 'content', 'custom'].includes(key))
+    );
+  if (v.custom !== undefined) return false;
   const identity = version >= 4;
   if (v.style !== undefined && (version !== 5 || !validBlockStyle(v.style, v.type as BlockType)))
     return false;
@@ -369,6 +386,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    custom_section_writes: v.custom_section_writes === true,
     ...(positiveID(v.max_write_version) ? { max_write_version: v.max_write_version } : {}),
     published_revision: typeof revision === 'number' ? revision : null,
   };
