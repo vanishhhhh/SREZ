@@ -385,7 +385,17 @@ function CardAngle({
       alt=""
       aria-hidden="true"
       referrerPolicy="no-referrer"
-      onLoad={() => onReady(src)}
+      loading="eager"
+      decoding="async"
+      onLoad={async (event) => {
+        const element = event.currentTarget;
+        try {
+          await element.decode();
+          if (element.isConnected) onReady(src);
+        } catch {
+          if (element.isConnected) onFailed(src);
+        }
+      }}
       onError={() => onFailed(src)}
     />
   );
@@ -408,48 +418,33 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
   }, []);
   useEffect(() => {
     if (!visual.current || typeof IntersectionObserver === 'undefined') return;
-    let timer: ReturnType<typeof setTimeout>;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        clearTimeout(timer);
-        if (entry.isIntersecting) timer = setTimeout(() => setWarm(true), 60);
-        else setWarm(false);
-      },
-      { rootMargin: '200px 0px' },
-    );
+    const observer = new IntersectionObserver(([entry]) => setWarm(entry.isIntersecting), {
+      rootMargin: '200px 0px',
+    });
     observer.observe(visual.current);
-    return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, []);
   const cover = product.preview_image_url;
   const colorId = product.colors.find((c) => c.preview_image_url === cover)?.id;
   const requested = engaged || warm;
-  const delay = touching || warm ? 0 : 100;
   useEffect(() => {
     if (!requested || angles || !cover || !colorId) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void api
-        .product(String(product.id), controller.signal)
-        .then((detail) => {
-          if (controller.signal.aborted || detail.id !== product.id) return;
-          const images = detail.colors.find((c) => c.id === colorId)?.images || [];
-          setAngles([...new Set(images.filter((src) => src && src !== cover))]);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setWarm(false);
-            setSwipes(null);
-          }
-        });
-    }, delay);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [requested, delay, angles, cover, colorId, product.id]);
+    void api
+      .product(String(product.id), controller.signal)
+      .then((detail) => {
+        if (controller.signal.aborted || detail.id !== product.id) return;
+        const images = detail.colors.find((c) => c.id === colorId)?.images || [];
+        setAngles([...new Set(images.filter((src) => src && src !== cover))]);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setWarm(false);
+          setSwipes(null);
+        }
+      });
+    return () => controller.abort();
+  }, [requested, angles, cover, colorId, product.id]);
   const count = 1 + (angles?.length ?? 0);
   const index =
     position === null
@@ -505,7 +500,7 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
       <Media src={cover} alt={product.name} />
       {angles?.map(
         (src) =>
-          (warm || src === target || ready.includes(src)) && (
+          (requested || ready.includes(src)) && (
             <CardAngle
               key={src}
               src={src}

@@ -500,6 +500,9 @@ select:disabled {
 .product-tile__angle.is-active {
   opacity: 1;
 }
+.product-tile__visual--gallery:has(.product-tile__angle.is-active) .media {
+  opacity: 0;
+}
 @media (hover: none) {
   .product-tile__visual--gallery .product-tile__angle,
   .product-tile:hover .product-tile__visual--gallery .media img {

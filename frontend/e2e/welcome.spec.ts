@@ -1069,6 +1069,74 @@ test('public campaigns adapt to feed size and preserve status and links', async 
   await expect(page.locator('.release-time strong')).toHaveText('Вышел');
 });
 
+test('catalog preloads angles and holds the last photo until the next is ready', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: false, userID: 1 });
+  const color = product.colors[0];
+  const third = '/media/assets/5/content';
+  await page.route('**/api/products?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...card,
+          colors: [
+            {
+              ...color,
+              preview_image_url: card.preview_image_url,
+              is_available: true,
+              available_sizes: ['M'],
+            },
+          ],
+        },
+      ],
+      headers: { 'X-Total-Count': '1', 'X-Page': '1', 'X-Limit': '12', 'X-Total-Pages': '1' },
+    }),
+  );
+  await page.route('**/api/products/42', (route) =>
+    route.fulfill({
+      json: { ...product, colors: [{ ...color, images: [...color.images, third] }] },
+    }),
+  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**' + third, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const preload = page.waitForRequest('**' + third);
+  await page.goto('/catalog');
+  const gallery = page.locator('.product-tile__visual--gallery').first();
+  const angles = gallery.locator('.product-tile__angle');
+  const cover = gallery.locator('.media');
+  const move = async (fraction: number) => {
+    const box = (await gallery.boundingBox())!;
+    await page.mouse.move(box.x + box.width * fraction, box.y + box.height / 2);
+  };
+  try {
+    await preload;
+    await expect(gallery).toBeVisible();
+    await move(0.5);
+    await expect(angles.first()).toHaveCSS('opacity', '1');
+    await move(0.9);
+    await expect(gallery.locator('.product-tile__waiting')).toBeAttached();
+    await expect(angles.first()).toHaveCSS('opacity', '1');
+    await expect(cover).toHaveCSS('opacity', '0');
+  } finally {
+    release();
+  }
+  await expect(angles).toHaveCount(2);
+  await expect(angles.last()).toHaveCSS('opacity', '1');
+  await expect(angles.last()).not.toHaveCSS('transition-property', /opacity/);
+  await move(0.5);
+  await expect(angles.first()).toHaveCSS('opacity', '1');
+  await expect(cover).toHaveCSS('opacity', '0');
+  await page.mouse.move(0, 0);
+  await expect(cover).toHaveCSS('opacity', '1');
+});
+
 test('catalog applies filters and keeps product links on the current origin across pages', async ({
   page,
 }) => {

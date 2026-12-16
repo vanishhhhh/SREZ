@@ -356,7 +356,7 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .editorial-products .product-tile__visual img {
+  .editorial-products .product-tile__visual .media img {
     transition:
       transform 420ms ease-out,
       opacity 180ms ease-out;
