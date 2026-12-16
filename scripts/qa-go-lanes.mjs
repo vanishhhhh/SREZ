@@ -40,7 +40,10 @@ if (process.argv[2] === 'exclude') {
     '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', '-e', 'POSTGRES_DB',
     'postgres:16-alpine',
   ], { ...process.env, POSTGRES_DB: lane.database, POSTGRES_PASSWORD: password });
-  if (result.status !== 0) throw Error('Could not start disposable PostgreSQL');
+  if (result.status !== 0) {
+    const detail = result.error?.message || result.stderr?.trim() || result.signal || result.status;
+    throw Error('Could not start disposable PostgreSQL: ' + String(detail).replaceAll(password, '[redacted]'));
+  }
   const container = result.stdout.trim();
   try {
     let ready = false;

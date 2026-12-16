@@ -19,6 +19,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
+      - uses: ./.github/actions/prepare-docker
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Check indexing switch
         run: node scripts/test-indexing.mjs
       - name: Build and exercise an isolated production Compose project
@@ -43,6 +47,10 @@ jobs:
           go build ./...
           go vet ./...
           go mod tidy -diff
+      - uses: ./.github/actions/prepare-docker
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Isolated PostgreSQL, SeaweedFS and Mailpit
         run: |
           node frontend/scripts/prepare-local.mjs
@@ -58,6 +66,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         lane: [payment, inventory, inventory-ordinary, activation, recovery, commerce]
     steps:
@@ -71,6 +80,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
+      - uses: ./.github/actions/prepare-docker
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Run required PostgreSQL scenarios with race detection
         run: node scripts/qa-go-lanes.mjs ${{ matrix.lane }}
   frontend:
@@ -113,6 +126,11 @@ jobs:
       - name: Install Chrome for Playwright
         working-directory: frontend
         run: npx playwright install --with-deps chrome
+      - uses: ./.github/actions/prepare-docker
+        id: docker_images
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Start isolated browser environment
         env:
           SREZ_BRAND_PAGE_COLLECTION_WRITES: "true"
@@ -124,7 +142,7 @@ jobs:
       - name: Browser scenarios with legacy checkout compatibility
         run: node scripts/qa-browser.mjs all
       - name: Strict checkout browser scenarios
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         env:
           SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
           SREZ_CHECKOUT_DELIVERY_MODE: strict
@@ -132,17 +150,17 @@ jobs:
           docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --wait --wait-timeout 120 app
           node scripts/qa-browser.mjs checkout-address
       - name: Inventory browser scenario on dedicated disposable database
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         run: |
           docker compose -p srez-mvp-qa -f compose.qa.yaml stop
           export SREZ_INVENTORY_QA_ADMIN_PASSWORD="$(openssl rand -hex 32)"
           docker compose -p srez-browser-inventory-qa -f compose.qa.yaml -f compose.inventory-qa.yaml up -d --wait --wait-timeout 120
           SREZ_QA_PROJECT=srez-browser-inventory-qa node scripts/qa-browser.mjs inventory-reconciliation
       - name: Required CRM browser scenarios on a disposable fixture
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         run: node scripts/qa-crm-workspace.mjs
       - name: Required product file import browser scenarios on a disposable fixture
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docker_images.outcome == 'success' }}
         run: node scripts/qa-crm-workspace.mjs file-import
       - name: Stop test services
         if: always()

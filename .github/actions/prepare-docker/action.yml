@@ -1,0 +1,63 @@
+name: Prepare Docker images
+description: Pull CI dependencies sequentially with bounded retries
+inputs:
+  username:
+    required: false
+    description: Docker Hub username
+  token:
+    required: false
+    description: Read-only Docker Hub token
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HUB_USER: ${{ inputs.username }}
+        HUB_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker.XXXXXXXX")"
+        export DOCKER_CONFIG
+        echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+        if [[ -n "$HUB_USER" && -n "$HUB_TOKEN" ]]; then
+          printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
+        elif [[ -n "$HUB_USER" || -n "$HUB_TOKEN" ]]; then
+          echo "::error::Set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN or neither"
+          exit 1
+        else
+          echo "Using anonymous Docker Hub pulls"
+        fi
+    - shell: bash
+      run: |
+        set -euo pipefail
+        trap 'docker logout >/dev/null 2>&1 || true' EXIT
+        pull() {
+          local image="$1" attempt log
+          docker image inspect "$image" >/dev/null 2>&1 && return 0
+          for attempt in 1 2 3; do
+            echo "Pull $image (attempt $attempt/3)"
+            if log=$(docker pull --quiet "$image" 2>&1); then return 0; fi
+            printf '%s\n' "$log" >&2
+            if (( attempt == 3 )) || grep -Eqi 'incorrect username|invalid (token|password)' <<< "$log" ||
+               ! grep -Eqi '429|toomanyrequests|too many requests|5(00|02|03|04) |timed? out|timeout|connection reset|unexpected EOF|temporary failure' <<< "$log"; then
+              return 1
+            fi
+            sleep $((15 * attempt + RANDOM % 6))
+          done
+        }
+
+        case "$GITHUB_JOB" in
+          postgres-specialized) pull postgres:16-alpine ;;
+          backend|browser|production-compose)
+            files=(compose.tests.yaml)
+            if [[ "$GITHUB_JOB" == browser ]]; then files=(compose.qa.yaml); fi
+            if [[ "$GITHUB_JOB" == production-compose ]]; then files+=(compose.prod.yaml); fi
+            images=$(awk '$1 == "image:" {print $2}' "${files[@]}" | sort -u)
+            for image in $images; do pull "$image"; done
+            pull "$(awk '$1 == "FROM" {print $2; exit}' Dockerfile)"
+            if [[ "$GITHUB_JOB" != backend ]]; then
+              for image in $(awk '$1 == "FROM" {print $2}' frontend/Dockerfile); do pull "$image"; done
+            fi
+            ;;
+          *) exit 1 ;;
+        esac
