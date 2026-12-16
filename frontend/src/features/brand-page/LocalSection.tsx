@@ -515,11 +515,26 @@ export function CustomSectionView({
   );
 }
 
-// Resolve public cards independently of the visitor's catalog page. The picker
-// needs all choices, while the storefront can stop as soon as it has the IDs.
+// The editor picker still needs the entire brand catalog.
 export async function sectionProducts(brandID: number, signal: AbortSignal, ids?: number[]) {
+  if (ids) {
+    const unique = [...new Set(ids)];
+    const cards = new Map<number, ProductCard>();
+    // ValidSelectionIDs accepts up to three distinct IDs per request.
+    for (let i = 0; i < unique.length; i += 3) {
+      const batch = unique.slice(i, i + 3);
+      const result = await api.products(
+        new URLSearchParams({ brand_id: String(brandID), product_ids: batch.join(',') }),
+        signal,
+      );
+      for (const item of result.items) {
+        if (item.brand_id === brandID && item.status === 'published' && batch.includes(item.id))
+          cards.set(item.id, item);
+      }
+    }
+    return unique.flatMap((id) => cards.get(id) ?? []);
+  }
   const found: ProductCard[] = [];
-  if (ids?.length === 0) return found;
   for (let page = 1; ; page++) {
     const result = await api.products(
       new URLSearchParams({
@@ -531,14 +546,8 @@ export async function sectionProducts(brandID: number, signal: AbortSignal, ids?
       signal,
     );
     found.push(
-      ...result.items.filter(
-        (item) =>
-          item.brand_id === brandID &&
-          item.status === 'published' &&
-          (!ids || ids.includes(item.id)),
-      ),
+      ...result.items.filter((item) => item.brand_id === brandID && item.status === 'published'),
     );
-    if (page >= result.pages || ids?.every((id) => found.some((item) => item.id === id)))
-      return found;
+    if (page >= result.pages) return found;
   }
 }
