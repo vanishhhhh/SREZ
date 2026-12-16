@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useHeaderMenu } from './useHeaderMenu';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { session } from '../lib/client';
+import { Link, useLocation } from 'react-router-dom';
+import { useLogout } from '../auth/useLogout';
 import type { Profile } from '../lib/types';
 import { Avatar, Button, Icon, useAction } from './ui';
 
@@ -13,7 +13,7 @@ export function ProfileMenu({ user, onOpen }: { user: Profile; onOpen: () => voi
     menuButton: trigger,
     navigation,
   } = useHeaderMenu<HTMLDivElement>();
-  const navigate = useNavigate();
+  const logout = useLogout();
   const action = useAction();
   const location = useLocation();
   useEffect(() => setOpen(false), [location.key, setOpen]);
@@ -48,16 +48,7 @@ export function ProfileMenu({ user, onOpen }: { user: Profile; onOpen: () => voi
           </div>
           <Link to="/account">Мой профиль</Link>
           <Link to="/account#edit">Редактировать профиль</Link>
-          <Button
-            variant="ghost"
-            loading={action.busy}
-            onClick={() =>
-              void action.run(async () => {
-                await session.logout();
-                navigate('/');
-              })
-            }
-          >
+          <Button variant="ghost" loading={action.busy} onClick={() => logout(action.run)}>
             <Icon name="logout" size={16} />
             Выйти из аккаунта
           </Button>

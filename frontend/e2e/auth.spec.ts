@@ -206,6 +206,69 @@ test.describe('auth UI and controlled failure responses', () => {
     expect(registrations).toBe(1);
     expect(logins).toBe(0);
   });
+  test('profile draft survives cancelled navigation and saves before returning focus', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.route('**/api/profile', (route) =>
+      route.fulfill({
+        json: {
+          ...fixtureProfile,
+          ...(route.request().method() === 'PATCH' ? route.request().postDataJSON() : {}),
+        },
+      }),
+    );
+    await page.goto('/account');
+    const edit = page.locator('.personal-heading a');
+    await edit.click();
+    const name = page.getByLabel('Имя', { exact: true });
+    await expect(name).toBeFocused();
+    await name.fill('Новое имя');
+    const back = page.locator('.profile-editor a[href="/account"]');
+    await back.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Остались несохранённые изменения' });
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(back).toBeFocused();
+    await expect(name).toHaveValue('Новое имя');
+    await page.getByRole('button', { name: 'Выйти из аккаунта' }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(name).toHaveValue('Новое имя');
+    await page.getByRole('button', { name: 'Сохранить профиль' }).click();
+    await expect(page.getByText('Изменения профиля сохранены.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Сохранить профиль' })).toBeDisabled();
+    await back.press('Enter');
+    await expect(edit).toBeFocused();
+    await expect(page.locator('#personal-name')).toHaveText('Новое имя');
+  });
+  test('profile draft guards Back and Forward and restores focus after discard', async ({
+    page,
+  }) => {
+    await fixtureSession(page);
+    await page.goto('/account');
+    const edit = page.locator('.personal-heading a');
+    await edit.click();
+    const name = page.getByLabel('Имя', { exact: true });
+    await name.fill('Черновик');
+    await page.goBack();
+    const dialog = page.getByRole('dialog', { name: 'Остались несохранённые изменения' });
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(page).toHaveURL(/\/account#edit$/);
+    await expect(name).toHaveValue('Черновик');
+    await page.goBack();
+    await dialog.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await expect(edit).toBeFocused();
+    await page.goForward();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue(fixtureProfile.display_name);
+    await page.locator('.profile-editor a[href="/account"]').click();
+    await name.waitFor({ state: 'detached' });
+    await page.goBack();
+    await name.fill('Второй черновик');
+    await page.goForward();
+    await dialog.getByRole('button', { name: 'Продолжить без сохранения' }).click();
+    await expect(edit).toBeFocused();
+  });
   test('403 and 409 profile errors retain the session and unsaved form', async ({ page }) => {
     let refreshes = 0;
     let patchStatus = 403;

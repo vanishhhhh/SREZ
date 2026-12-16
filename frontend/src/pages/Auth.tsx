@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useUnsavedChanges } from '../components/UnsavedChanges';
+import { useLogout } from '../auth/useLogout';
+import { useEffect, useRef, useState } from 'react';
 import { useFormDraft } from '../lib/hooks';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -230,16 +232,27 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 export function AccountPage() {
   const { user } = useAuth();
   const { hash } = useLocation();
+  const editing = hash === '#edit';
+  const wasEditing = useRef(editing);
+  const editLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const returning = wasEditing.current && !editing;
+    wasEditing.current = editing;
+    if (!returning) return;
+    // Let the discard dialog close and native history restore scroll first.
+    const frame = requestAnimationFrame(() => editLink.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
   if (!user) return null;
-  return hash === '#edit' ? (
+  return editing ? (
     <EditProfile key={user.id} />
   ) : (
-    <PersonalProfile key={user.id} user={user} />
+    <PersonalProfile editLink={editLink} key={user.id} user={user} />
   );
 }
 function EditProfile() {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const logout = useLogout();
   const action = useAction();
   const [name, setName] = useFormDraft(user?.display_name || '', String(user?.id));
   const location = useLocation();
@@ -251,8 +264,9 @@ function EditProfile() {
     return () => cancelAnimationFrame(frame);
   }, [location]);
   const [saved, setSaved] = useState(false);
+  const dirty = !!user && name.trim() !== user.display_name;
+  useUnsavedChanges(dirty, 'Имя профиля', name);
   if (!user) return null;
-  const dirty = name.trim() !== user.display_name;
   function save(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
@@ -281,16 +295,7 @@ function EditProfile() {
           <Link className="button button--outline full-width" to="/studio">
             Студия бренда
           </Link>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              void action.run(async () => {
-                await session.logout();
-                navigate('/');
-              })
-            }
-            loading={action.busy}
-          >
+          <Button variant="ghost" onClick={() => logout(action.run)} loading={action.busy}>
             <Icon name="logout" size={16} />
             Выйти из аккаунта
           </Button>

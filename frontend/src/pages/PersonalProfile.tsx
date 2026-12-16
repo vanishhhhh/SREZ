@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar, LoadError, Loading } from '../components/ui';
 import { useLoad } from '../lib/hooks';
@@ -35,14 +36,20 @@ const metrics = [
   ['favorites', 'В избранном', '/favorites'],
   ['subscriptions', 'Подписки на бренды', '/brands?view=following'],
 ] as const;
-export function PersonalProfile({ user }: { user: Profile }) {
+export function PersonalProfile({
+  user,
+  editLink,
+}: {
+  user: Profile;
+  editLink: Ref<HTMLAnchorElement>;
+}) {
   const { data, error, reload } = useLoad(statistics, [user.id]);
   const name = user.display_name || user.username;
   return (
     <div className="container page personal">
       <div className="personal-heading">
         <h1>Мой профиль</h1>
-        <Link className="button button--outline" to="/account#edit">
+        <Link ref={editLink} className="button button--outline" to="/account#edit">
           Редактировать профиль
         </Link>
       </div>

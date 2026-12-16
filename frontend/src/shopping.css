@@ -81,17 +81,6 @@
 }
 .brand-directory .brand-directory__row {
   padding: 22px 0;
-  grid-template-columns: 30px minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: clamp(12px, 2vw, 32px);
-}
-.brand-directory .brand-directory__name {
-  min-width: 0;
-  gap: clamp(12px, 2vw, 28px);
-}
-.brand-directory .brand-directory__name h2 {
-  line-height: 1.12;
-  letter-spacing: -0.04em;
-  font-weight: 600;
 }
 .shopping-page.page {
   padding-top: clamp(26px, 3vw, 54px);
