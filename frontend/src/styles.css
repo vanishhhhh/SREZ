@@ -3064,7 +3064,9 @@ fieldset.selection-block {
 }
 .favorite-button svg {
   fill: transparent;
-  transition: fill 220ms ease, color 220ms ease;
+  transition:
+    fill 220ms ease,
+    color 220ms ease;
 }
 .favorite-button.is-active svg,
 .favorite-button:focus-visible svg {
