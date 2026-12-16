@@ -60,3 +60,60 @@ describe('brand page configuration', () => {
     expect(brandPalette(defaultBrandPage().appearance).adjusted).toBe(false);
   });
 });
+
+it('reads ordered selections on supported snapshots without accepting copied catalog data', () => {
+  const legacy = defaultBrandPage();
+  const content = { source: 'brand_selection', title: 'Выбор марки', product_ids: [8, 3, 6] };
+  const block = { id: 'selection', type: 'collection', layout: 'grid', content };
+  for (const schema_version of [2, 3, 4, 5]) {
+    const blocks =
+      schema_version < 4 ? legacy.blocks : legacy.blocks.filter((item) => item.type !== 'hero');
+    const config = { ...legacy, schema_version, blocks: [...blocks, block] };
+    expect(readBrandPageConfig(config)).toEqual(config);
+  }
+  for (const invalid of [
+    { product_ids: [1, 1] },
+    { product_ids: [0] },
+    { product_ids: [1, 2, 3, 4] },
+    { product_ids: [1.2] },
+    { price: 123 },
+  ]) {
+    expect(
+      readBrandPageConfig({
+        ...legacy,
+        schema_version: 2,
+        blocks: [...legacy.blocks, { ...block, content: { ...content, ...invalid } }],
+      }),
+    ).toBeUndefined();
+  }
+});
+
+it('requires explicit collection write permission without gating reads', () => {
+  const legacy = defaultBrandPage();
+  const draft = {
+    ...legacy,
+    schema_version: 2,
+    blocks: [
+      ...legacy.blocks,
+      {
+        id: 'selection',
+        type: 'collection',
+        layout: 'grid',
+        content: { source: 'brand_selection' },
+      },
+    ],
+  };
+  const state = {
+    revision: 2,
+    published_revision: 1,
+    draft,
+    published: draft,
+    max_write_version: 3,
+  };
+  for (const value of [undefined, false, 'true', true]) {
+    const editor = readBrandPageEditor({ ...state, collection_writes_enabled: value });
+    expect(editor?.collection_writes_enabled).toBe(value === true);
+    expect(editor?.draft).toEqual(draft);
+    expect(editor?.published).toEqual(draft);
+  }
+});

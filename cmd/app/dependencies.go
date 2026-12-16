@@ -123,6 +123,13 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
 		}
 	}
+	switch os.Getenv("SREZ_BRAND_PAGE_COLLECTION_WRITES") {
+	case "", "false":
+	case "true":
+		management.EnableCollectionWrites()
+	default:
+		return nil, fmt.Errorf("SREZ_BRAND_PAGE_COLLECTION_WRITES must be true or false")
+	}
 	switch os.Getenv("SREZ_INVENTORY_ISOLATED_QA") {
 	case "", "false":
 	case "true":

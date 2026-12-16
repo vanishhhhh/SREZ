@@ -36,6 +36,7 @@ export const brandPageBlocks = {
       'stacked',
     ],
   },
+  collection: { label: 'Подборка товаров', source: 'brand_selection', layouts: ['grid'] },
   products: { label: 'Товары', source: 'brand_catalog', layouts: ['grid'] },
   contacts: { label: 'Контакты', source: 'brand_contacts', layouts: ['inline'] },
   image: {
@@ -65,7 +66,10 @@ export const brandPageBlocks = {
 export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as const;
 
 export type BlockType = keyof typeof brandPageBlocks;
-export type EditorialBlock = Exclude<BlockType, 'hero' | 'story' | 'products' | 'contacts'>;
+export type EditorialBlock = Exclude<
+  BlockType,
+  'hero' | 'story' | 'products' | 'contacts' | 'collection'
+>;
 export const editorialBlocks: EditorialBlock[] = [
   'image',
   'photo-text',
@@ -111,6 +115,7 @@ export type BrandPageBlock = {
   content: {
     source: (typeof brandPageBlocks)[BlockType]['source'] | 'campaign';
     images?: BrandPageImage[];
+    product_ids?: number[];
     title?: string;
     text?: string;
     size?: string;
@@ -134,6 +139,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  collection_writes_enabled?: boolean;
   max_write_version?: number;
 };
 
@@ -212,6 +218,7 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
+  if (c.product_ids !== undefined && v.type !== 'collection') return false;
   const identity = version >= 4;
   if (v.style !== undefined && (version !== 5 || !validBlockStyle(v.style, v.type as BlockType)))
     return false;
@@ -271,6 +278,19 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       (p.vertical && (!text || v.type === 'text'))
     )
       return false;
+  }
+  if (v.type === 'collection') {
+    const ids = c.product_ids;
+    return (
+      version >= 2 &&
+      plain(c.title, 90) &&
+      Object.keys(c).every((key) => ['title', 'source', 'product_ids'].includes(key)) &&
+      (ids === undefined ||
+        (Array.isArray(ids) &&
+          ids.length <= 3 &&
+          ids.every((id) => Number.isSafeInteger(id) && id > 0) &&
+          new Set(ids).size === ids.length))
+    );
   }
   if (
     !plain(c.title, 100) ||
@@ -369,6 +389,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    collection_writes_enabled: v.collection_writes_enabled === true,
     ...(positiveID(v.max_write_version) ? { max_write_version: v.max_write_version } : {}),
     published_revision: typeof revision === 'number' ? revision : null,
   };

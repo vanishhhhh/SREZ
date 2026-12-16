@@ -48,10 +48,25 @@ func (p BrandPageConfig) MediaIDs() []int64 {
 
 func (b BrandPageBlock) systemBlock() bool {
 	switch b.Type {
-	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts:
+	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts, BrandPageCollection:
 		return true
 	}
 	return false
+}
+
+// ValidSelectionIDs accepts an empty editor selection and at most three distinct browser-safe IDs.
+func ValidSelectionIDs(ids []int64) bool {
+	if len(ids) > 3 {
+		return false
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id < 1 || id > MaxBrandPageRevision || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }
 
 func pageText(text string, maxRunes int) bool {
@@ -79,6 +94,9 @@ func (i BrandPageImage) valid() bool {
 }
 
 func (b BrandPageBlock) validForVersion(version int) bool {
+	if b.Content.ProductIDs != nil && b.Type != BrandPageCollection {
+		return false
+	}
 	identity := version >= BrandPageVisualIdentityVersion
 	if b.Style != nil && (version < BrandPageGlobalStyleVersion || !b.Style.validFor(b.Type)) {
 		return false
@@ -117,6 +135,10 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 	}
 
 	c := b.Content
+	if b.Type == BrandPageCollection {
+		return version >= BrandPageEditorialVersion && b.Layout == "grid" && c.Source == "brand_selection" &&
+			pageText(c.Title, 90) && len(c.Images) == 0 && c.Text == "" && c.Align == "" && c.Gap == "" && c.Columns == "" && c.Size == "" && ValidSelectionIDs(c.ProductIDs)
+	}
 	if b.systemBlock() {
 		if !b.validComposition() || len(c.Images) != 0 || c.Title != "" || c.Text != "" || c.Align != "" || c.Gap != "" || c.Columns != "" {
 			return false
