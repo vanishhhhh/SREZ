@@ -23,7 +23,9 @@ type crmFixtureTx struct {
 	envelope integration.CredentialEnvelope
 }
 
-func (t *crmFixtureTx) TakeVerificationSlot(context.Context) error { return nil }
+func (t *crmFixtureTx) TakeVerificationSlot(context.Context, integration.ProviderID) error {
+	return nil
+}
 
 func (t *crmFixtureTx) CreateConnection(_ context.Context, connection usecase.CRMConnection) (usecase.CRMConnection, error) {
 	t.account = connection.Account

@@ -46,6 +46,36 @@ export function verifyCRMReport(report) {
   return titles;
 }
 
+const bitrix24Spec = 'bitrix24.spec.ts';
+const bitrix24Titles = [
+  'Bitrix24 desktop: coexistence, credential check and rotation, pause and resume',
+  'Bitrix24 mobile: invalid key, local discovery and cancel without saving',
+];
+
+export function verifyBitrix24Report(report) {
+  const { suites, stats, errors } = report ?? {};
+  const suite = suites?.[0];
+  const specs = suite?.specs;
+  if (!Array.isArray(suites) || suites.length !== 1 || suite.file !== bitrix24Spec ||
+      !Array.isArray(specs) || specs.length !== bitrix24Titles.length || suite.suites?.length ||
+      !Array.isArray(errors) || errors.length ||
+      stats?.expected !== bitrix24Titles.length || stats.skipped !== 0 ||
+      stats.unexpected !== 0 || stats.flaky !== 0) {
+    throw Error('Expected exactly two clean Bitrix24 browser scenarios and zero skips');
+  }
+  for (const title of bitrix24Titles) {
+    const matches = specs.filter(spec => spec.title === title);
+    const spec = matches[0];
+    const test = spec?.tests?.[0];
+    if (matches.length !== 1 || spec.file !== bitrix24Spec || spec.ok !== true ||
+        spec.tests?.length !== 1 || test?.expectedStatus !== 'passed' || test?.status !== 'expected' ||
+        test.results?.length !== 1 || test.results[0].status !== 'passed' || test.results[0].retry !== 0) {
+      throw Error('Bitrix24 browser scenario did not pass exactly once: ' + title);
+    }
+  }
+  return bitrix24Titles.slice();
+}
+
 const fileImportTitles = [
   'desktop CSV maps custom columns, resolves a price conflict and downloads the report',
   'validation-only preview offers a report without creating a job',
@@ -148,8 +178,9 @@ async function waitFor(label, check, signal) {
 }
 
 async function runCRM(mode = 'crm') {
-  if (mode !== 'crm' && mode !== 'file-import') throw Error('Unknown isolated browser fixture');
+  if (mode !== 'crm' && mode !== 'file-import' && mode !== 'bitrix24') throw Error('Unknown isolated browser fixture');
   const fileImport = mode === 'file-import';
+  const bitrix24 = mode === 'bitrix24';
   const temporary = await mkdtemp(join(tmpdir(), 'srez-crm-qa-'));
   const db = 'srez_crm_fixture';
   const container = 'srez-crm-qa-' + randomUUID();
@@ -198,6 +229,7 @@ async function runCRM(mode = 'crm') {
         TEST_DATABASE_URL: 'postgres://postgres:' + password + '@127.0.0.1:' + port + '/' + db + '?sslmode=disable',
         SREZ_CRM_FIXTURE_ADDR: backendAddress, SREZ_CRM_FIXTURE_ORIGIN: frontendOrigin,
         ...(fileImport ? { SREZ_CRM_FIXTURE_DISABLED: '1', SREZ_FILE_IMPORT_E2E: '1' } : {}),
+        ...(bitrix24 ? { SREZ_BITRIX24_SIMULATOR: 'true' } : {}),
       },
     });
     processes.push(backend);
@@ -219,13 +251,14 @@ async function runCRM(mode = 'crm') {
     }, signal);
 
     const playwright = start(process.execPath, [join(frontend, 'node_modules/@playwright/test/cli.js'), 'test',
-        (fileImport ? 'product-file-import\\.spec\\.ts$' : 'crm-workspace\\.spec\\.ts$'),
+        (fileImport ? 'product-file-import\\.spec\\.ts$' : bitrix24 ? 'bitrix24\\.spec\\.ts$' : 'crm-workspace\\.spec\\.ts$'),
         '--reporter=json', '--retries=0', '--output=' + join(temporary, 'results')],
     {
       cwd: frontend,
       env: {
         ...runtime, CI: '1',
-        ...(fileImport ? { SREZ_FILE_IMPORT_E2E: '1' } : { SREZ_CRM_E2E: '1' }),
+        ...(fileImport ? { SREZ_FILE_IMPORT_E2E: '1' } : bitrix24 ?
+          { SREZ_BITRIX24_SIMULATOR: 'true', SREZ_BITRIX24_E2E: '1' } : { SREZ_CRM_E2E: '1' }),
         SREZ_E2E_BASE_URL: frontendOrigin,
         SREZ_CRM_FIXTURE_ORIGIN: frontendOrigin, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath,
       },
@@ -236,9 +269,19 @@ async function runCRM(mode = 'crm') {
       sleep(240_000, undefined, { signal, ref: false }).then(() => { throw Error('CRM Playwright timed out'); }),
     ]);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    const titles = fileImport ? verifyFileImportReport(report) : verifyCRMReport(report);
+    // The disposable fixture is removed below. Keep the failed assertion's
+    // location for diagnosis, without printing requests or form contents.
+    if (bitrix24 && exitCode !== 0) {
+      for (const spec of report.suites?.[0]?.specs ?? []) {
+        const result = spec.tests?.[0]?.results?.[0];
+        if (result?.status === 'passed') continue;
+        const line = result?.error?.location?.line ?? spec.line;
+        console.error(bitrix24Spec + ':' + line, result?.status ?? 'missing', spec.title);
+      }
+    }
+    const titles = fileImport ? verifyFileImportReport(report) : bitrix24 ? verifyBitrix24Report(report) : verifyCRMReport(report);
     if (exitCode !== 0) throw Error('Playwright exited unsuccessfully despite the CRM report');
-    console.log(JSON.stringify({ suite: fileImport ? 'file-import' : 'CRM-on', passed: titles.length, skipped: 0, scenarios: titles }));
+    console.log(JSON.stringify({ suite: fileImport ? 'file-import' : bitrix24 ? 'bitrix24-simulator' : 'CRM-on', passed: titles.length, skipped: 0, scenarios: titles }));
   } finally {
     const cleanups = await Promise.allSettled(processes.reverse().map(child => child.stop()));
     try {

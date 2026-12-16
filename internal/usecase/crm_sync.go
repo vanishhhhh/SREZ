@@ -101,8 +101,8 @@ type CRMJobStore interface {
 	FinishAttempt(context.Context, CRMJob, string, bool, time.Duration) (CRMJob, error)
 	SaveSnapshot(context.Context, CRMJob, integration.Snapshot) error
 	AcquireProviderSlot(context.Context, integration.ProviderID, integration.AccountID, string) (func(time.Duration), error)
-	TakeDiscoverySlot(context.Context, int64, int64) (time.Time, error)
-	CheckDiscoverySlot(context.Context, int64, int64, time.Time) error
+	TakeDiscoverySlot(context.Context, int64, int64, integration.ProviderID) (time.Time, error)
+	CheckDiscoverySlot(context.Context, int64, int64, integration.ProviderID, time.Time) error
 }
 
 func (s *CRM) ConfigureSync(store CRMJobStore, worker bool) {
@@ -121,29 +121,39 @@ func (s *CRM) syncAccess(brand int64) error {
 	return nil
 }
 
-func (s *CRM) StartSync(ctx context.Context, actor, brand, connection int64, key string) (CRMJob, error) {
+func (s *CRM) catalogAccess(ctx context.Context, actor, brand, connection int64) error {
 	if err := s.syncAccess(brand); err != nil {
+		return err
+	}
+	c, err := s.Get(ctx, actor, brand, connection)
+	if err != nil {
+		return err
+	}
+	if !c.Capabilities.Catalog {
+		return ErrResourceHidden
+	}
+	return nil
+}
+
+func (s *CRM) StartSync(ctx context.Context, actor, brand, connection int64, key string) (CRMJob, error) {
+	if err := s.catalogAccess(ctx, actor, brand, connection); err != nil {
 		return CRMJob{}, err
 	}
 	if !s.WorkerEnabled() {
-		// Check ownership before disclosing integration state.
-		if _, err := s.Get(ctx, actor, brand, connection); err != nil {
-			return CRMJob{}, err
-		}
 		return CRMJob{}, ErrCRMWorkerDisabled
 	}
 	return s.jobs.EnqueueManual(ctx, actor, brand, connection, key, sha256.Sum256([]byte("preview:v1")))
 }
 
 func (s *CRM) Jobs(ctx context.Context, actor, brand, connection, before int64) ([]CRMJob, error) {
-	if err := s.syncAccess(brand); err != nil {
+	if err := s.catalogAccess(ctx, actor, brand, connection); err != nil {
 		return nil, err
 	}
 	return s.jobs.ListJobs(ctx, actor, brand, connection, before)
 }
 
 func (s *CRM) Job(ctx context.Context, actor, brand, connection, job int64, cancel bool) (CRMJob, error) {
-	if err := s.syncAccess(brand); err != nil {
+	if err := s.catalogAccess(ctx, actor, brand, connection); err != nil {
 		return CRMJob{}, err
 	}
 	if cancel {
@@ -153,14 +163,14 @@ func (s *CRM) Job(ctx context.Context, actor, brand, connection, job int64, canc
 }
 
 func (s *CRM) Snapshots(ctx context.Context, actor, brand, connection, before int64, limit int) ([]CRMSnapshot, error) {
-	if err := s.syncAccess(brand); err != nil {
+	if err := s.catalogAccess(ctx, actor, brand, connection); err != nil {
 		return nil, err
 	}
 	return s.jobs.Snapshots(ctx, actor, brand, connection, before, limit)
 }
 
 func (s *CRM) Assortment(ctx context.Context, actor, brand, connection, snapshot int64, filter CRMSnapshotFilter) (CRMAssortment, error) {
-	if err := s.syncAccess(brand); err != nil {
+	if err := s.catalogAccess(ctx, actor, brand, connection); err != nil {
 		return CRMAssortment{}, err
 	}
 	filter.Query = strings.TrimSpace(filter.Query)

@@ -121,13 +121,12 @@ test('buyer: real login → favorite → cart quantity/remove → unpaid reserve
     await page.getByRole('link', { name: /^Корзина:/ }).click();
     await expect(page.locator('.cart-line')).toHaveCount(1);
     const quantity = page.locator('.quantity-form input');
-    await quantity.fill('2');
     const updateResponse = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' &&
         /^\/api\/v2\/cart\/items\/\d+$/.test(new URL(response.url()).pathname),
     );
-    await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+    await quantity.fill('2');
     const updated = await updateResponse;
     expect(updated.status()).toBe(200);
     expect((await updated.json()).items[0].quantity).toBe(2);

@@ -97,7 +97,7 @@ func credentialAAD(scope CredentialScope, id string) []byte {
 }
 
 func (k *CredentialKeys) Seal(scope CredentialScope, credential Credentials) (CredentialEnvelope, error) {
-	token := []byte(credential.BearerToken())
+	token := []byte(credential.Secret())
 	defer clear(token)
 	if k == nil || k.keys[k.active] == nil || !scope.valid() || len(token) < 16 || len(token) > 2048 {
 		return CredentialEnvelope{}, ErrCredentialUnavailable
@@ -128,5 +128,5 @@ func (k *CredentialKeys) Open(scope CredentialScope, envelope CredentialEnvelope
 		return Credentials{}, ErrCredentialUnavailable
 	}
 	defer clear(plaintext)
-	return BearerToken(string(plaintext)), nil
+	return Secret(string(plaintext)), nil
 }

@@ -3,6 +3,8 @@ package usecase
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"time"
 
 	"srez/internal/entities"
@@ -40,10 +42,10 @@ func (s *CRM) Discovery(ctx context.Context, actor, brand, connection int64, pro
 	}
 	adapter, exists := s.registry.Lookup(provider)
 	discovery, supported := adapter.(integration.ConnectionDiscovery)
-	if !exists || !supported {
+	if !exists || !supported || !s.capabilities(brand, provider).Discovery {
 		return empty, entities.ErrInvalidValue
 	}
-	expires, err := s.jobs.TakeDiscoverySlot(ctx, actor, brand)
+	expires, err := s.jobs.TakeDiscoverySlot(ctx, actor, brand, provider)
 	if err != nil {
 		return empty, err
 	}
@@ -56,13 +58,13 @@ func (s *CRM) Discovery(ctx context.Context, actor, brand, connection int64, pro
 	network, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	guard := func(ctx context.Context) error {
-		return s.jobs.CheckDiscoverySlot(ctx, actor, brand, expires)
+		return s.jobs.CheckDiscoverySlot(ctx, actor, brand, provider, expires)
 	}
 	options, err := discovery.Discover(s.withVerificationGate(network, actor, brand, provider, saved, connection != 0, guard), credentials)
 	if err != nil {
 		return empty, err
 	}
-	if saved.Account != "" && options.Account != saved.Account {
+	if saved.ID != 0 && ((provider == integration.Bitrix24 && saved.VerifiedDomain != options.VerifiedDomain) || (provider != integration.Bitrix24 && options.Account != saved.Account)) {
 		return empty, &integration.Error{Code: integration.AccountMismatch}
 	}
 	if err := s.verifyAuthority(network, actor, brand, saved, guard); err != nil {
@@ -71,13 +73,28 @@ func (s *CRM) Discovery(ctx context.Context, actor, brand, connection int64, pro
 	return options, nil
 }
 
+// A portal can be verified independently by two brands. Share only the
+// provider rate limit, never the connection, credential or tenant account.
+func verificationQuota(provider integration.ProviderID, saved CRMConnection, useSaved bool, requested integration.AccountID) integration.AccountID {
+	if provider == integration.Bitrix24 {
+		if !useSaved || saved.VerifiedDomain == "" {
+			return ""
+		}
+		digest := sha256.Sum256([]byte(saved.VerifiedDomain))
+		// PostgreSQL normalizes the 32 hex digits to its UUID quota key.
+		return integration.AccountID(hex.EncodeToString(digest[:16]))
+	}
+	if useSaved {
+		return saved.Account
+	}
+	return requested
+}
+
 func (s *CRM) withVerificationGate(ctx context.Context, actor, brand int64, provider integration.ProviderID, saved CRMConnection, useSavedCredentials bool, extra func(context.Context) error) context.Context {
 	return integration.WithRequestGate(ctx, func(ctx context.Context, account integration.AccountID) (func(time.Duration), error) {
 		var release func(time.Duration)
 		if s.jobs != nil {
-			if useSavedCredentials {
-				account = saved.Account
-			}
+			account = verificationQuota(provider, saved, useSavedCredentials, account)
 			var err error
 			release, err = s.jobs.AcquireProviderSlot(ctx, provider, account, rand.Text())
 			if err != nil {
@@ -110,7 +127,7 @@ func (s *CRM) verifyAuthority(ctx context.Context, actor, brand int64, saved CRM
 		if err != nil {
 			return err
 		}
-		if current.State != CRMActive || current.Provider != saved.Provider || current.Account != saved.Account ||
+		if current.State != saved.State || current.Provider != saved.Provider || current.Account != saved.Account || current.VerifiedDomain != saved.VerifiedDomain ||
 			current.ConfigGeneration != saved.ConfigGeneration || current.CredentialGeneration != saved.CredentialGeneration {
 			return ErrConflict
 		}

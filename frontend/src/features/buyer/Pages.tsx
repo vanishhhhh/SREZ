@@ -1,7 +1,6 @@
 import { DeliveryFields, readDelivery } from './DeliveryFields';
 import './checkout-delivery.css';
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
@@ -78,21 +77,36 @@ export function FavoritesPage() {
     </div>
   );
 }
-function Quantity({ line }: { line: CartLine }) {
-  const [value, setValue] = useState(String(line.quantity));
+function Quantity({
+  line,
+  draft,
+  change,
+}: {
+  line: CartLine;
+  draft?: string;
+  change: (value?: string) => void;
+}) {
   const state = useBuyer();
   const action = useAction();
-  useEffect(() => setValue(String(line.quantity)), [line.quantity]);
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  const value = draft ?? String(line.quantity);
+  const valid = /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 100;
+  const disabled = state.busy || line.availability === 'unavailable';
+  const save = useEffectEvent(() => {
     void action.run(async () => {
-      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100)
-        throw new Error('Количество должно быть целым числом от 1 до 100.');
-      await buyerStore.setQuantity(line.id, Number(value));
-    }, 'Количество обновлено');
-  }
+      try {
+        await buyerStore.setQuantity(line.id, Number(draft));
+      } finally {
+        change();
+      }
+    });
+  });
+  useEffect(() => {
+    if (disabled || !valid || draft === undefined || action.busy) return;
+    const timer = window.setTimeout(() => save(), 350);
+    return () => window.clearTimeout(timer);
+  }, [draft, disabled, valid, action.busy]);
   return (
-    <form className="quantity-form" onSubmit={submit}>
+    <div className="quantity-form">
       <label>
         <span className="sr-only">Количество {line.product?.name || 'позиции ' + line.id}</span>
         <input
@@ -103,21 +117,17 @@ function Quantity({ line }: { line: CartLine }) {
           max="100"
           required
           value={value}
-          disabled={state.busy || line.availability === 'unavailable'}
-          onChange={(e) => setValue(e.target.value)}
+          disabled={disabled}
+          aria-invalid={!valid}
+          onChange={(e) => {
+            action.clearError();
+            const next = e.target.value;
+            change(Number(next) === line.quantity ? undefined : next);
+          }}
         />
       </label>
-      <Button
-        type="submit"
-        variant="outline"
-        disabled={
-          state.busy || line.availability === 'unavailable' || Number(value) === line.quantity
-        }
-      >
-        Обновить
-      </Button>
-      <Notice error>{action.error}</Notice>
-    </form>
+      <Notice error>{valid ? action.error : 'Введите целое число от 1 до 100.'}</Notice>
+    </div>
   );
 }
 export function CartPage() {
@@ -125,6 +135,10 @@ export function CartPage() {
   const action = useAction();
   const navigate = useNavigate();
   const cart = state.cart;
+  const [drafts, setDrafts] = useState<Record<number, string | undefined>>({});
+  const pending = cart?.items.some(
+    (line) => line.availability !== 'unavailable' && drafts[line.id] !== undefined,
+  );
   const invalid = cart?.items.some((i) => i.availability !== 'available');
   return (
     <div className="container page shopping-page basket-page">
@@ -220,7 +234,11 @@ export function CartPage() {
                       Недостаточно свободных единиц. Уменьшите количество или удалите позицию.
                     </Notice>
                   )}
-                  <Quantity line={line} />
+                  <Quantity
+                    line={line}
+                    draft={drafts[line.id]}
+                    change={(value) => setDrafts((prev) => ({ ...prev, [line.id]: value }))}
+                  />
                   <button
                     className="text-button"
                     disabled={state.busy}
@@ -241,7 +259,7 @@ export function CartPage() {
           </section>
           <aside className="cart-summary" id="basket-summary">
             <h2>Ваш выбор</h2>
-            <Codes cart={cart} busy={state.busy || state.checkoutUncertain} />
+            <Codes cart={cart} busy={!!pending || state.busy || state.checkoutUncertain} />
             <Amounts value={cart} />
             <p>Доставка · в сумму заказа не включена</p>
             <div className="cart-total" aria-live="polite">
@@ -267,6 +285,7 @@ export function CartPage() {
                 autoComplete="off"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  if (pending || state.busy) return;
                   const delivery = readDelivery(event.currentTarget);
                   void action.run(async () => {
                     const order = await buyerStore.checkout(delivery);
@@ -279,7 +298,9 @@ export function CartPage() {
                   type="submit"
                   className="full-width"
                   loading={state.busy}
-                  disabled={!!cart.block || !!invalid || !!state.cartError || state.cartLoading}
+                  disabled={
+                    pending || !!cart.block || !!invalid || !!state.cartError || state.cartLoading
+                  }
                 >
                   Зарезервировать на 15 минут
                 </Button>
