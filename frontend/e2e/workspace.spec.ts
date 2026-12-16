@@ -64,8 +64,18 @@ test('workspace switches brands and shows the effective sections for all staff s
   try {
     const staffPage = await context.newPage();
     await login(staffPage, employee);
-    await staffPage.goto(path);
-    await expect(staffPage.getByRole('heading', { name: 'Ателье Линия' })).toHaveCount(0);
+    const expectNoAccess = async (brand: number, name: string) => {
+      const response = staffPage.waitForResponse(
+        (res) => new URL(res.url()).pathname === '/api/brands/' + brand + '/manage',
+      );
+      await staffPage.goto('/studio/brands/' + brand);
+      expect((await response).status()).toBe(404);
+      await expect(
+        staffPage.getByText('Объект не найден или у вас больше нет доступа к нему.'),
+      ).toBeVisible();
+      await expect(staffPage.getByRole('heading', { name })).toHaveCount(0);
+    };
+    await expectNoAccess(id, 'Ателье Линия');
     const accepted = await request.post(`/api/brands/${id}/invitations/accept`, {
       headers: employee.headers,
       data: {},
@@ -94,8 +104,7 @@ test('workspace switches brands and shows the effective sections for all staff s
     await expect(staffPage.getByRole('button', { name: 'Подключить МойСклад' })).toHaveCount(0);
     await staffPage.goto(path + '/products/new');
     await expect(staffPage.getByText('Этот раздел недоступен для вашей роли.')).toBeVisible();
-    await staffPage.goto('/studio/brands/' + other);
-    await expect(staffPage.getByRole('heading', { name: 'Чужой бренд' })).toHaveCount(0);
+    await expectNoAccess(other, 'Чужой бренд');
     await changeGrants(['editor']);
     await staffPage.goto(path);
     await expect(staffLinks).toHaveText(['Обзор', 'Товары', 'Дропы', 'Склад', 'QR-коды', 'Studio']);
