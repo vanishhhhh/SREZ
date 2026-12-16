@@ -1257,7 +1257,6 @@ test('cart quantity and totals reflect the server quote on mobile', async ({ pag
   const total = page.locator('.cart-total strong');
   await expect(total).toHaveText(/17\s000\s₽/);
   await page.getByRole('spinbutton', { name: 'Количество 1' }).fill('1');
-  await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(total).toHaveText(/8\s500\s₽/);
   await page.getByRole('link', { name: 'К итогам заказа' }).click();
   await expect(page.locator('#basket-summary')).toBeInViewport();
