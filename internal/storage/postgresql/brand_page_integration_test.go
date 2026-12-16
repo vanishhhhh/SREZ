@@ -235,3 +235,50 @@ func TestBrandPageCollectionRollout(t *testing.T) {
 		t.Fatal("collection read failed with writes disabled")
 	}
 }
+
+func TestBrandPageInactiveProduct(t *testing.T) {
+	f := newPVMFixture(t, true)
+	ctx := context.Background()
+	f.m.EnableCustomSectionWrites()
+	section := &entities.CustomSection{Layout: "70/30", PhoneOrder: "123", Align: "Слева", Space: "Обычные", Surface: "Песок", Mobile: "Фото первым", Slots: []entities.SectionSlot{{ID: 1}, {ID: 2}, {ID: 3}}, Parts: []entities.SectionPart{{ID: 1, Kind: "product", ProductID: &f.product}}}
+	draft := entities.DefaultBrandPage(entities.BrandAppearance{})
+	draft.SchemaVersion = 2
+	draft.Blocks = append(draft.Blocks, entities.BrandPageBlock{ID: "custom", Type: entities.BrandPageCustom, Layout: "section", Content: entities.BrandPageContent{Source: "custom"}, Custom: section})
+	var rev int64
+	save := func(want error) {
+		t.Helper()
+		state, err := f.m.SaveBrandPage(ctx, f.owner, f.brand, rev, draft)
+		if !errors.Is(err, want) {
+			t.Fatalf("save %s: got %v, want %v", section.Layout, err, want)
+		}
+		if err == nil {
+			rev = state.Revision
+		}
+	}
+	save(nil)
+	section.Layout = "Три колонки"
+	_, err := f.m.ChangeProduct(ctx, f.owner, f.product, usecase.ProductPatch{}, "unpublish")
+	pvmCheck(t, err)
+	if _, err = f.m.PublishBrandPage(ctx, f.owner, f.brand, rev); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatalf("published unavailable active card: %v", err)
+	}
+	save(nil)
+	published, err := f.m.PublishBrandPage(ctx, f.owner, f.brand, rev)
+	pvmCheck(t, err)
+	rev = published.Revision
+	state, err := f.m.EditBrandPage(ctx, f.owner, f.brand)
+	pvmCheck(t, err)
+	for _, page := range []*entities.BrandPageConfig{&state.Draft, state.Published} {
+		if *page.Blocks[4].Custom.Parts[0].ProductID != f.product {
+			t.Fatal("lost inactive product")
+		}
+	}
+	unknown := f.product + 1000
+	section.Parts[0].ProductID = &unknown
+	save(entities.ErrInvalidValue)
+	section.Parts[0].ProductID = &f.product
+	section.Layout = "70/30"
+	save(entities.ErrInvalidValue)
+	section.Parts = []entities.SectionPart{}
+	save(nil)
+}

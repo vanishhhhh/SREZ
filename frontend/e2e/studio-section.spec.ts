@@ -65,10 +65,10 @@ test('photo order and custom section stay in the draft until publication', async
     await undo.click();
     await expect(first).toHaveAttribute('alt', 'Север');
     const handle = page.locator('.studio-photo-handles button');
-    async function drag(cancel = false) {
-      await expect(handle.first()).toBeVisible();
-      const a = (await handle.first().boundingBox())!;
-      const b = (await handle.nth(1).boundingBox())!;
+    async function drag(cancel = false, handles = handle) {
+      await expect(handles.first()).toBeVisible();
+      const a = (await handles.first().boundingBox())!;
+      const b = (await handles.nth(1).boundingBox())!;
       await page.mouse.move(a.x + 20, a.y + 20);
       await page.mouse.down();
       await page.mouse.move(b.x + 25, b.y + 25, { steps: 8 });
@@ -107,8 +107,17 @@ test('photo order and custom section stay in the draft until publication', async
       .click();
     await page.setViewportSize({ width: 390, height: 900 });
     const open = page.getByRole('button', { name: 'Открыть предпросмотр' });
-    if (await open.isVisible()) await open.tap();
-    await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
+    const back = page.getByRole('button', { name: 'К редактированию' });
+    async function openPhoneCanvas() {
+      // The breakpoint can settle after setViewportSize. Device selection alone
+      // does not open the canvas when the structure tab is still active.
+      await expect(open.or(back)).toBeVisible();
+      if (await open.isVisible()) await open.tap();
+      await expect(back).toBeVisible();
+      await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
+      await expect(page.locator('iframe[title="Предпросмотр витрины"]')).toBeVisible();
+    }
+    await openPhoneCanvas();
     await first.scrollIntoViewIfNeeded();
     await expect(handle.first()).toBeVisible();
     await expect(handle.nth(1)).toBeVisible();
@@ -167,7 +176,7 @@ test('photo order and custom section stay in the draft until publication', async
 
     await expect(first).toHaveAttribute('alt', 'Юг');
     await noOverflow(page);
-    await page.getByRole('button', { name: 'К редактированию' }).tap();
+    await back.tap();
     await page.setViewportSize({ width: 1440, height: 940 });
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
@@ -227,7 +236,10 @@ test('photo order and custom section stay in the draft until publication', async
     // Put each target first so both handles are in view, including on a phone.
     for (const columns of [false, true]) {
       const current = await read();
-      const blocks = current.draft.blocks;
+      // The curated selection independently requires its product to stay published.
+      const blocks = current.draft.blocks.filter(
+        (block: { type: string }) => !columns || block.type !== 'collection',
+      );
       const custom = blocks.find((block: { type: string }) => block.type === 'custom-section');
       const target = columns
         ? {
@@ -256,10 +268,22 @@ test('photo order and custom section stay in the draft until publication', async
       });
       expect(response.ok()).toBe(true);
       await page.reload();
+      if (columns) {
+        expect(
+          (
+            await api.post('/api/products/' + products[0].id + '/unpublish', { headers, data: {} })
+          ).ok(),
+        ).toBe(true);
+      }
+      const storefront = async () =>
+        (await (await guest.request.get('/api/brands/' + brand.slug)).json()).page;
+      let published = await storefront();
       const buttons = page.locator('.studio-photo-handles button[data-block="' + target.id + '"]');
       const saveOrder = async (reversed: boolean) => {
         await page.getByRole('button', { name: 'Сохранить черновик' }).click();
         await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(buttons.first()).toBeVisible();
         const draft = (await read()).draft;
         expect(draft.blocks.map((block: { id: string }) => block.id)).toEqual(
           next.map((block) => block.id),
@@ -271,28 +295,56 @@ test('photo order and custom section stay in the draft until publication', async
             ordered.map((image) => image.media_id),
           );
         else expect(top.content.images).toEqual(ordered);
+        expect(draft.blocks.slice(1)).toEqual(next.slice(1));
+        expect(await storefront()).toEqual(published);
+        await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
+        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        published = await storefront();
+        const visible = structuredClone(top);
+        if (columns) {
+          expect(top.custom.parts).toEqual(custom.custom.parts);
+          expect(top.custom.photo).toBe(images[0].media_id);
+          delete visible.custom.photo;
+        }
+        expect(published.blocks[0]).toEqual(visible);
       };
       for (const width of [1440, 390]) {
         for (const touch of [false, true]) {
           if (width === 390) {
             await page.setViewportSize({ width, height: 900 });
-            if (await open.isVisible()) await open.tap();
-            await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
+            await openPhoneCanvas();
           }
+          await expect(buttons.first()).toBeVisible();
           await expect(buttons.nth(1)).toBeVisible();
           if (touch) {
             const a = (await buttons.first().boundingBox())!;
             const b = (await buttons.nth(1).boundingBox())!;
             await swipe(a.x + 20, a.y + 20, b.x + 23, b.y + 23, true);
-          } else await drag();
+          } else await drag(false, buttons);
           if (width === 390) {
-            await page.getByRole('button', { name: 'К редактированию' }).tap();
+            await back.tap();
             await page.setViewportSize({ width: 1440, height: 940 });
           }
           await saveOrder(!touch);
         }
       }
     }
+    await page
+      .locator('[data-editor-block="custom-section"]')
+      .getByRole('button', { name: /Настроить/ })
+      .click();
+    await page.getByLabel('Макет', { exact: true }).selectOption('70/30');
+    await expect(page.getByLabel('Вещь бренда').locator('option:checked')).toHaveText(
+      'Товар недоступен',
+    );
+    await page.getByRole('button', { name: 'Удалить: Карточка товара' }).click();
+    await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+    await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+    expect(
+      (await read()).draft.blocks[0].custom.parts.some(
+        (part: { kind: string }) => part.kind === 'product',
+      ),
+    ).toBe(false);
   } finally {
     await guest.close();
     await api.dispose();

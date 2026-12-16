@@ -99,10 +99,13 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 					return ErrBrandPageWritesLimited
 				}
 				ids := block.Content.ProductIDs
+				requirePublished := true
 				if block.Custom != nil {
 					if !m.customSectionWrites {
 						return ErrBrandPageWritesLimited
 					}
+					// Columns retain cards for later editing but render only the slots.
+					requirePublished = block.Custom.Layout != "Три колонки"
 					for _, part := range block.Custom.Parts {
 						if part.ProductID != nil {
 							ids = append(ids, *part.ProductID)
@@ -114,7 +117,8 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 					if err != nil {
 						return err
 					}
-					if brand.Status() != entities.BrandActive || product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished {
+					if product == nil || product.BrandID() != id ||
+						(requirePublished && (brand.Status() != entities.BrandActive || product.Status() != entities.ProductPublished)) {
 						return entities.ErrInvalidValue
 					}
 				}
