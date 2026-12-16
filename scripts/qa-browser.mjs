@@ -65,7 +65,7 @@ if (scope === 'all') {
   const report = JSON.parse(listing.stdout);
   // Preserve relative paths: two features may both have a "checkout.spec.ts".
   const discovered = new Set(report.suites.map(suite => suite.file.replaceAll('\\', '/')));
-  const dedicated = new Set(['crm-workspace.spec.ts', ...Object.values(dedicatedSpecs)]);
+  const dedicated = new Set(['crm-workspace.spec.ts', 'bitrix24.spec.ts', ...Object.values(dedicatedSpecs)]);
   for (const required of ['crm-disabled.spec.ts', ...dedicated]) {
     if (!discovered.has(required)) throw Error('Missing required browser spec: ' + required);
   }
