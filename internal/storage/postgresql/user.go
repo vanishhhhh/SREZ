@@ -9,6 +9,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"srez/internal/entities"
+	"srez/internal/usecase"
 )
 
 type Users struct {
@@ -113,4 +114,22 @@ func (s *Users) Delete(ctx context.Context, id int64) (bool, error) {
 	}
 	count, err := result.RowsAffected()
 	return count > 0, err
+}
+
+// Count a parent purchase once, only after every brand has delivered its part.
+func (s *Users) Statistics(ctx context.Context, uid int64) (usecase.ProfileStatistics, error) {
+	var stats usecase.ProfileStatistics
+	err := s.db.GetContext(ctx, &stats, `SELECT u.created_at,
+ greatest(0,floor(extract(epoch FROM (now()-u.created_at))/86400))::bigint AS days,
+ (SELECT count(*) FROM favorites WHERE user_id=u.id) AS favorites,
+ (SELECT count(*) FROM brand_follows f JOIN brands b ON b.id=f.brand_id WHERE f.user_id=u.id AND b.status='active') AS subscriptions,
+ (SELECT count(*) FROM orders o `+orderFinanceJoin+`
+ WHERE o.user_id=u.id AND o.status='paid' AND financial.state='paid'
+ AND (SELECT bool_and(COALESCE(f.state='delivered' AND NOT f.returned,false))
+ FROM brand_orders bo LEFT JOIN brand_fulfillments f ON f.brand_order_id=bo.id WHERE bo.order_id=o.id)) AS purchases
+ FROM users u WHERE u.id=$1`, uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return stats, usecase.ErrUserNotFound
+	}
+	return stats, err
 }

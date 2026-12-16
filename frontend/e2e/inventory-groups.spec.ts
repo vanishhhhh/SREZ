@@ -18,7 +18,9 @@ test('authenticated identity in both headers and live UTC rollover', async ({
   await expect(page.locator('.workspace-header')).toBeVisible();
   await page.goto('/catalog');
   await expectIdentity(page, owner.username);
-  await expect(page.locator('.account-link')).toHaveAttribute('href', '/account');
+  await page.getByRole('button', { name: 'Меню профиля' }).click();
+  await expect(page.getByRole('link', { name: 'Мой профиль' })).toHaveAttribute('href', '/account');
+  await page.keyboard.press('Escape');
   const day = new Date();
   day.setUTCDate(day.getUTCDate() - 2);
   day.setUTCHours(23, 59, 59, 0);

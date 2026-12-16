@@ -226,3 +226,10 @@ func TestUserBodyLimits(t *testing.T) {
 		}
 	}
 }
+
+func (mockUserRepository) Statistics(_ context.Context, id int64) (usecase.ProfileStatistics, error) {
+	if id != 1 {
+		return usecase.ProfileStatistics{}, usecase.ErrUserNotFound
+	}
+	return usecase.ProfileStatistics{Days: 12}, nil
+}

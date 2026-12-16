@@ -172,3 +172,17 @@ func userID(c *gin.Context) (int64, bool) {
 	}
 	return id, true
 }
+
+func (h *Handler) profileStatistics(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	stats, err := h.users.Statistics(c.Request.Context(), actor(c))
+	if errors.Is(err, usecase.ErrUserNotFound) {
+		c.JSON(401, errorResponse{"user unavailable"})
+		return
+	}
+	if err != nil {
+		authError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, stats)
+}

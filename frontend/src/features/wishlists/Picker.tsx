@@ -102,7 +102,12 @@ function Picker({ selection, close }: { selection: Selection; close: () => void 
       close();
     }, 'Товар добавлен в вишлист');
   return (
-    <Modal title="Сохранить в подборку" onClose={close} busy={action.busy}>
+    <Modal
+      className="collection-modal"
+      title="Сохранить в подборку"
+      onClose={close}
+      busy={action.busy}
+    >
       <p className="muted">
         {selection.name || 'Выбранная вещь'}
         {selection.variantId

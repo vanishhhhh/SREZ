@@ -150,7 +150,7 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await login(page, await account(request, 'welcome'));
     await page.goto('/');
     await page.screenshot({ path: 'test-results/public-home-16-10.jpg' });
-    await expect(page.getByRole('heading', { level: 1, name: /здравствуйте/ })).toBeVisible();
+    await expect(page.locator('.home-greeting').getByText(/здравствуйте/)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Активные заказы' })).toHaveCount(0);
     await expect(page.locator('#latest .product-tile')).toHaveCount(4);
     await expect(

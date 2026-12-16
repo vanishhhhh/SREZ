@@ -58,8 +58,8 @@ test('live drop: cover, subscription, release, cart and archive', async ({
   await page.locator('a[href="' + url + '"]').click();
   await expect(page.getByText(product.name, { exact: true })).toBeVisible();
   await expect(page.locator('.release-photo img')).toBeVisible();
-  await page.locator('.release-grid').scrollIntoViewIfNeeded();
-  await expect(page.locator('.release-grid img')).toBeVisible();
+  await page.locator('.drop-teasers').scrollIntoViewIfNeeded();
+  await expect(page.locator('.drop-teasers img')).toBeVisible();
   const link = page.locator('a[href="/products/' + product.id + '"]').first();
   await expect(link).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });

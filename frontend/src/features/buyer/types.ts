@@ -28,6 +28,7 @@ export interface Cart extends Totals {
   total_kopecks: number | string;
 }
 export interface OrderLine {
+  image_url?: string;
   product_variant_id: number;
   product_id: number;
   brand_id: number;

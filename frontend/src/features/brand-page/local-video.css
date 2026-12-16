@@ -68,3 +68,38 @@
 .local-video-parent video[src] {
   pointer-events: auto;
 }
+.campaign-file {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.campaign-file > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.campaign-file .button {
+  position: relative;
+  padding-inline: 12px;
+  overflow: hidden;
+}
+.campaign-file label:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.campaign-file input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.campaign-file small {
+  color: #963e25;
+  font-size: 13px;
+}

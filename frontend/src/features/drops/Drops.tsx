@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Confirm, Loading, LoadError, Notice } from '../../components/ui';
+import { Button, Confirm, Empty, Loading, LoadError, Notice } from '../../components/ui';
 import { useConfirmDiscard, useUnsavedChanges } from '../../components/UnsavedChanges';
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
@@ -126,7 +126,7 @@ function List({
   );
   return (
     <>
-      <div className="drop-line">
+      <div className="drop-tools">
         <h2>Дропы</h2>
         <select
           aria-label="Статус"
@@ -167,7 +167,11 @@ function List({
           </article>
         ))
       ) : (
-        <Notice>Дропов пока нет в этой выборке.</Notice>
+        <Empty title={filter || offset ? 'Дропы не найдены' : 'Дропов пока нет'}>
+          {filter || offset
+            ? 'Измените статус или вернитесь к началу списка.'
+            : 'Новые дропы этого бренда появятся здесь.'}
+        </Empty>
       )}
       <Pages offset={offset} set={set} more={(list.data?.items?.length ?? 0) > 10} />
     </>

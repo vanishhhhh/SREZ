@@ -15,42 +15,29 @@ export function HomeAccount({ user }: { user: Profile }) {
   const active = orders.data?.filter((order) => isActiveReservation(order, now));
 
   return (
-    <section
-      id="welcome-intro"
-      className="home-account"
-      data-welcome-scene
-      tabIndex={-1}
-      aria-labelledby="home-account-title"
-    >
-      <div className="home-greeting">
-        <div className="container">
-          <h1 id="home-account-title">{user.display_name || user.username}, здравствуйте</h1>
-        </div>
-      </div>
-      <div className="container">
-        {orders.error ? (
-          <LoadError message={orders.error} retry={orders.reload} />
-        ) : orders.loading && !orders.data ? (
-          <Loading text="Загружаем заказы…" />
-        ) : (
-          !!active?.length && (
-            <section className="home-orders" aria-labelledby="home-orders-title">
-              <h2 id="home-orders-title">Активные заказы</h2>
-              <ul>
-                {active.map((order) => (
-                  <li key={order.id}>
-                    <Link to={'/orders/' + order.id}>
-                      <strong>Заказ №{order.id}</strong>
-                      <span>{orderStatus(order.status)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        )}
-      </div>
-    </section>
+    <div className="container home-account">
+      {orders.error ? (
+        <LoadError message={orders.error} retry={orders.reload} />
+      ) : orders.loading && !orders.data ? (
+        <Loading text="Загружаем заказы…" />
+      ) : (
+        !!active?.length && (
+          <section className="home-orders" aria-labelledby="home-orders-title">
+            <h2 id="home-orders-title">Активные заказы</h2>
+            <ul>
+              {active.map((order) => (
+                <li key={order.id}>
+                  <Link to={'/orders/' + order.id}>
+                    <strong>Заказ №{order.id}</strong>
+                    <span>{orderStatus(order.status)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      )}
+    </div>
   );
 }
 

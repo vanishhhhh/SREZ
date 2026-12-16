@@ -74,6 +74,10 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
       case '/auth/logout':
         signedIn = false;
         return route.fulfill({ status: 204 });
+      case '/profile/statistics':
+        return route.fulfill({
+          json: { joined_at: timestamp, days: 2, purchases: 0, favorites: 0, subscriptions: 0 },
+        });
       case '/profile':
         return route.fulfill({
           json: {
@@ -246,7 +250,10 @@ test.describe('iPhone menu', () => {
       const navigation = header.getByRole('navigation', { name: 'Основная навигация' });
       const openMenu = header.getByRole('button', { name: 'Открыть меню' });
       await expect(
-        header.getByRole('link', { name: signedIn ? 'Мой профиль' : 'Войти', exact: true }),
+        header.getByRole(signedIn ? 'button' : 'link', {
+          name: signedIn ? 'Меню профиля' : 'Войти',
+          exact: true,
+        }),
       ).toBeVisible();
 
       for (const [path, label] of [
@@ -395,7 +402,7 @@ test('desktop navigation keeps its alignment across public routes and sign-in', 
   await home.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(header.getByRole('link', { name: 'SREZ — главная' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /здравствуйте/ })).toBeVisible();
+  await expect(page.locator('.home-greeting').getByText(/здравствуйте/)).toBeVisible();
   expect((await catalog.boundingBox())!.x).toBeCloseTo(x, 0);
   await expect(header.getByRole('link', { name: 'Избранное: 1' })).toBeVisible();
   await expect(header.getByRole('link', { name: 'Корзина: 2' })).toBeVisible();
@@ -541,6 +548,7 @@ test('session restore gates both views and logout clears all four personal shell
   }
   const account = await context.newPage();
   await account.goto('/account');
+  await account.getByRole('button', { name: 'Меню профиля' }).click();
   await account.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
   await expect(account).toHaveURL(/\/$/);
 

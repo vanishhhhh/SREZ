@@ -145,7 +145,7 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
                       brand.name.slice(0, 1).toUpperCase()
                     )}
                   </div>
-                  <div>
+                  <div className="studio-brand__identity">
                     <h2>{brand.name}</h2>
                     <span>{workspaceRoleLabel({ role, grants })}</span>
                   </div>
@@ -153,7 +153,9 @@ export function StudioPage({ invitationsOnly = false }: { invitationsOnly?: bool
                   {brand.description && <p>{brand.description}</p>}
                   <div className="studio-brand__bottom">
                     <span>{brand.slug && '/' + brand.slug}</span>
-                    <span>Открыть обзор →</span>
+                    <span>
+                      Открыть обзор <Icon name="arrow" size={16} />
+                    </span>
                   </div>
                 </Link>
               ))}
