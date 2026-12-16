@@ -219,6 +219,7 @@ func (s *Orders) FindOrder(ctx context.Context, uid, id int64) (*entities.Order,
 
 func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64][]entities.OrderLineState, error) {
 	var lines []struct {
+		ImageURL  string `db:"image_url"`
 		BrandName string `db:"brand_name"`
 		OrderID   int64  `db:"order_id"`
 		VariantID int64  `db:"product_variant_id"`
@@ -231,13 +232,20 @@ func readOrderLines(ctx context.Context, tx *sqlx.Tx, uid, id int64) (map[int64]
 		Price     int64  `db:"unit_price_kopecks"`
 		Discount  int64  `db:"discount_kopecks"`
 	}
-	if err := tx.SelectContext(ctx, &lines, `SELECT i.order_id,i.product_variant_id,i.product_id,i.brand_id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks,i.discount_kopecks,COALESCE(bo.snapshot_brand_name,'') AS brand_name
+	if err := tx.SelectContext(ctx, &lines, `SELECT i.order_id,i.product_variant_id,i.product_id,i.brand_id,i.product_name,i.color,i.size,i.quantity,i.unit_price_kopecks,i.discount_kopecks,COALESCE(bo.snapshot_brand_name,'') AS brand_name,
+ CASE WHEN EXISTS (
+ SELECT 1 FROM media_references r
+ JOIN products p ON p.id=r.product_id AND p.brand_id=i.brand_id AND p.status='published'
+ JOIN brands b ON b.id=p.brand_id AND b.status='active'
+ JOIN media_assets a ON a.id=r.asset_id AND a.state='ready' AND a.purpose='product_image'
+ WHERE r.asset_id=i.snapshot_media_id AND r.purpose='product_image' AND r.product_id=i.product_id AND r.brand_id=i.brand_id
+ ) THEN '/media/assets/' || i.snapshot_media_id || '/content' ELSE '' END AS image_url
  FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN brand_orders bo ON bo.order_id=i.order_id AND bo.brand_id=i.brand_id WHERE o.user_id=$1 AND ($2::bigint=0 OR o.id=$2) ORDER BY i.order_id DESC,i.id`, uid, id); err != nil {
 		return nil, err
 	}
 	byOrder := map[int64][]entities.OrderLineState{}
 	for _, line := range lines {
-		byOrder[line.OrderID] = append(byOrder[line.OrderID], entities.OrderLineState{ProductVariantID: line.VariantID, ProductID: line.ProductID, BrandID: line.BrandID, BrandName: line.BrandName, ProductName: line.Name, Color: line.Color, Size: line.Size, Quantity: line.Quantity, UnitPriceKopecks: line.Price, DiscountKopecks: line.Discount})
+		byOrder[line.OrderID] = append(byOrder[line.OrderID], entities.OrderLineState{ProductVariantID: line.VariantID, ProductID: line.ProductID, BrandID: line.BrandID, ImageURL: line.ImageURL, BrandName: line.BrandName, ProductName: line.Name, Color: line.Color, Size: line.Size, Quantity: line.Quantity, UnitPriceKopecks: line.Price, DiscountKopecks: line.Discount})
 	}
 	return byOrder, nil
 }

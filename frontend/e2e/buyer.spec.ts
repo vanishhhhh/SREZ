@@ -210,6 +210,7 @@ test('media/PVM: file uploads for avatar, brand logo/banner and product images p
     const user = await account(api, origin);
     const data = await seed(api, user.token);
     await login(page, user.username);
+    await page.getByRole('link', { name: 'Редактировать профиль' }).click();
     await page.getByLabel('Имя', { exact: true }).fill('Автор интеграции');
     let profileBody: unknown;
     page.on('request', (r) => {
@@ -628,7 +629,7 @@ test('promo sandbox: owner lifecycle, buyer quote, replay and locked terms', asy
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await login(page, user.username);
     await page.goto(path);
-    await expect(page.getByText('Кампаний не найдено')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Промокодов пока нет' })).toBeVisible();
     await button('Создать промокод').click();
     const form = page.locator('.promo-editor');
     await form.locator('[name=name]').fill('Городская коллекция');
@@ -852,6 +853,7 @@ test('checkout recovery survives tabs and account changes when the request never
     await expect(page.getByRole('button', { name: 'Повторить запрос' })).toHaveCount(0);
     async function signOut() {
       await page.goto('/account');
+      await page.getByRole('button', { name: 'Меню профиля' }).click();
       await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
       await expect(page).toHaveURL(/\/$/);
     }

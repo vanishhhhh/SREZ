@@ -11,6 +11,7 @@ const sandboxInventory = [
   'FulfillmentRefundVsHandover', 'FulfillmentRefusesUncertainFinancialEvidence',
   'FulfillmentOperatorShipmentAndRecipient', 'FulfillmentCancellationAfterAllocationAlreadyReleased',
   'FulfillmentRecipientHTTPExpiryAndRevocation', 'Dashboard', 'DashboardCheckoutLockIndependence', 'OrderFinanceEvidence',
+  'PersonalStatistics',
 ];
 const activation = [
   'InventoryReconciliationDrainAndApproval', 'InventoryReconciliationAgainstPaymentAndCheckout',

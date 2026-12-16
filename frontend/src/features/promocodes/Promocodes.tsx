@@ -2,7 +2,7 @@ import { apiPeriod, inclusiveEnd } from '../dashboard/dates';
 import { promoOperation } from '../../lib/promo-operation';
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, Loading, LoadError, Notice } from '../../components/ui';
+import { Button, Empty, Loading, LoadError, Notice } from '../../components/ui';
 import { session } from '../../lib/client';
 import { ApiError } from '../../lib/http';
 import { useLoad } from '../../lib/hooks';
@@ -204,7 +204,11 @@ function CampaignWorkspace(props: Props) {
           ) : list.loading || !list.data ? (
             <Loading />
           ) : !list.data.items.length ? (
-            <Notice>Кампаний не найдено</Notice>
+            <Empty title={filter || cursor ? 'Промокоды не найдены' : 'Промокодов пока нет'}>
+              {filter || cursor
+                ? 'Измените запрос или фильтры либо вернитесь к началу списка.'
+                : 'Новые промокоды этого бренда появятся здесь.'}
+            </Empty>
           ) : (
             list.data.items.map((c) => (
               <article key={c.id}>

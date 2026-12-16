@@ -5,7 +5,7 @@ import { session } from '../../lib/client';
 import type { Profile } from '../../lib/types';
 import { Button, Notice } from '../../components/ui';
 import { useWelcomeScenes } from './useWelcomeScenes';
-import { GuestWelcomePage } from './GuestWelcomePage';
+import { HomeHero } from './HomeHero';
 import { HomeAccount, HomeStudio } from './HomeAccount';
 import { Personal } from './Following';
 import { HomeDiscovery } from './HomeDiscovery';
@@ -45,7 +45,10 @@ function Welcome({ user }: { user: Profile | null }) {
   const root = useWelcomeScenes(!!user);
   return (
     <div ref={root} className={user ? 'welcome' : 'welcome welcome--guest'}>
-      {user ? <HomeAccount user={user} /> : <GuestWelcomePage />}
+      <div id="welcome-intro" data-welcome-scene tabIndex={-1}>
+        <HomeHero name={user?.display_name || user?.username} />
+        {user && <HomeAccount user={user} />}
+      </div>
       {user && <Personal />}
       <DropFeed home />
       <HomeDiscovery />

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useUnsavedChanges } from '../components/UnsavedChanges';
+import { useLogout } from '../auth/useLogout';
+import { useEffect, useRef, useState } from 'react';
 import { useFormDraft } from '../lib/hooks';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -11,6 +13,7 @@ import { HeaderWordmark } from '../components/HeaderWordmark';
 import { UploadField } from '../features/media/UploadField';
 import { deleteAvatar } from '../features/media/api';
 import { Avatar, Button, Icon, Notice, PageTitle, useAction } from '../components/ui';
+import { PersonalProfile } from './PersonalProfile';
 import { AGREEMENT_VERSION } from './Agreement';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
@@ -228,12 +231,47 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 
 export function AccountPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const editing = hash === '#edit';
+  const wasEditing = useRef(editing);
+  const editLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const returning = wasEditing.current && !editing;
+    wasEditing.current = editing;
+    if (!returning) return;
+    const frame = requestAnimationFrame(() => {
+      // WebKit may still report the closing dialog. Respect focus moved elsewhere.
+      const active = document.activeElement;
+      if (!active || active === document.body || active.closest('dialog.confirm-dialog')) {
+        editLink.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
+  if (!user) return null;
+  return editing ? (
+    <EditProfile key={user.id} />
+  ) : (
+    <PersonalProfile editLink={editLink} key={user.id} user={user} />
+  );
+}
+function EditProfile() {
+  const { user } = useAuth();
+  const logout = useLogout();
   const action = useAction();
   const [name, setName] = useFormDraft(user?.display_name || '', String(user?.id));
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash !== '#edit') return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>('#edit input')?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [location]);
   const [saved, setSaved] = useState(false);
+  const dirty = !!user && name.trim() !== user.display_name;
+  useUnsavedChanges(dirty, 'Имя профиля', name);
   if (!user) return null;
-  const dirty = name.trim() !== user.display_name;
   function save(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
@@ -245,8 +283,15 @@ export function AccountPage() {
     }, 'Профиль сохранён');
   }
   return (
-    <div className="container page">
-      <PageTitle eyebrow="ЛИЧНОЕ ПРОСТРАНСТВО" title="Мой профиль" />
+    <div className="container page profile-editor">
+      <PageTitle
+        title="Редактировать профиль"
+        action={
+          <Link className="text-link" to="/account">
+            Мой профиль
+          </Link>
+        }
+      />
       <div className="account-layout">
         <aside className="account-summary">
           <Avatar name={user.display_name} url={user.avatar_url} large />
@@ -255,16 +300,7 @@ export function AccountPage() {
           <Link className="button button--outline full-width" to="/studio">
             Студия бренда
           </Link>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              void action.run(async () => {
-                await session.logout();
-                navigate('/');
-              })
-            }
-            loading={action.busy}
-          >
+          <Button variant="ghost" onClick={() => logout(action.run)} loading={action.busy}>
             <Icon name="logout" size={16} />
             Выйти из аккаунта
           </Button>
@@ -272,9 +308,8 @@ export function AccountPage() {
         <section className="panel">
           <div className="panel-heading">
             <h2>Личные данные</h2>
-            <span className="mono">01 / PROFILE</span>
           </div>
-          <form onSubmit={save} className="form-stack" aria-label="Изменение профиля">
+          <form id="edit" onSubmit={save} className="form-stack" aria-label="Изменение профиля">
             <fieldset disabled={action.busy} className="form-stack">
               <InputField
                 label="Имя"

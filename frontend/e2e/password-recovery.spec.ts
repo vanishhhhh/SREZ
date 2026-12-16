@@ -145,6 +145,9 @@ test('recovery UI: real Mailpit link, explicit reset, old access/refresh revoked
   await expectIdentity(page, user.username);
   await page.goto('/account');
   await page.reload();
+  await expectIdentity(page, user.username);
+  await page.getByRole('link', { name: 'Редактировать профиль', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Редактировать профиль' })).toBeVisible();
   await expect(page.getByText('Email подтверждён', { exact: true })).toBeVisible();
   expect(errors).toHaveLength(0);
   await mailbox.close();

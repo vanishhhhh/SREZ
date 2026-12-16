@@ -92,6 +92,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.router.POST("/auth/refresh", x.source, x.refresh)
 	h.router.POST("/auth/logout", x.source, x.logout)
 	h.router.GET("/profile", x.bearer, h.profile)
+	h.router.GET("/profile/statistics", x.bearer, h.profileStatistics)
 	h.router.PATCH("/profile", x.bearer, h.patchProfile)
 	h.paymentOperatorRoutes(x)
 	h.managementRoutes(x)

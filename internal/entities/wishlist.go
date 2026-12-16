@@ -12,6 +12,7 @@ const (
 )
 
 type Wishlist struct {
+	PreviewURLs                      []string
 	ID, OwnerUserID                  int64
 	Title, Description, Visibility   string
 	ShareTokenHash, ShareTokenSealed []byte

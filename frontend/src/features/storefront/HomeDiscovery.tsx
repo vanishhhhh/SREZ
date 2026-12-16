@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { categories } from '../../lib/types';
-import { Media } from '../../components/ui';
+import { BrandCover } from './BrandCover';
 import { ProductCollection } from './shared';
 
 const recentBrandDays = 90;
@@ -36,7 +36,7 @@ export function HomeDiscovery() {
     <>
       <section
         id="welcome-things"
-        className="home-arrivals home-section"
+        className="home-arrivals home-section editorial-products"
         data-welcome-scene
         data-home-reveal
         tabIndex={-1}
@@ -82,24 +82,13 @@ export function HomeDiscovery() {
               </div>
               <div className="brand-tiles">
                 {brands.data.map((brand) => {
-                  const cover = brand.banner_url || brand.logo_url;
                   return (
                     <Link
                       key={brand.id}
                       className="brand-tile"
                       to={'/brands/' + encodeURIComponent(brand.slug)}
                     >
-                      {cover && (
-                        <Media
-                          src={cover}
-                          alt=""
-                          className={
-                            brand.banner_url
-                              ? 'brand-tile__cover'
-                              : 'brand-tile__cover brand-tile__cover--logo'
-                          }
-                        />
-                      )}
+                      <BrandCover brand={brand} />
                       <span className="brand-tile__name">{brand.name}</span>
                     </Link>
                   );
