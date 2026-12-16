@@ -19,26 +19,37 @@ func NewWishlists(db *sqlx.DB) *Wishlists { return &Wishlists{db} }
 var _ usecase.WishlistRepository = (*Wishlists)(nil)
 
 type wishlistRow struct {
-	ID          int64     `db:"id"`
-	OwnerID     int64     `db:"owner_user_id"`
-	Title       string    `db:"title"`
-	Description string    `db:"description"`
-	Visibility  string    `db:"visibility"`
-	Hash        []byte    `db:"share_token_hash"`
-	Sealed      []byte    `db:"share_token_sealed"`
-	CreatedAt   time.Time `db:"created_at"`
-	UpdatedAt   time.Time `db:"updated_at"`
-	ItemCount   int       `db:"item_count"`
+	PreviewURLs pq.StringArray `db:"preview_urls"`
+	ID          int64          `db:"id"`
+	OwnerID     int64          `db:"owner_user_id"`
+	Title       string         `db:"title"`
+	Description string         `db:"description"`
+	Visibility  string         `db:"visibility"`
+	Hash        []byte         `db:"share_token_hash"`
+	Sealed      []byte         `db:"share_token_sealed"`
+	CreatedAt   time.Time      `db:"created_at"`
+	UpdatedAt   time.Time      `db:"updated_at"`
+	ItemCount   int            `db:"item_count"`
 }
 
 const wishlistColumns = `id,owner_user_id,title,description,visibility,share_token_hash,share_token_sealed,created_at,updated_at`
 
 func (r wishlistRow) entity() entities.Wishlist {
-	return entities.Wishlist{ID: r.ID, OwnerUserID: r.OwnerID, Title: r.Title, Description: r.Description, Visibility: r.Visibility, ShareTokenHash: r.Hash, ShareTokenSealed: r.Sealed, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ItemCount: r.ItemCount}
+	return entities.Wishlist{PreviewURLs: r.PreviewURLs, ID: r.ID, OwnerUserID: r.OwnerID, Title: r.Title, Description: r.Description, Visibility: r.Visibility, ShareTokenHash: r.Hash, ShareTokenSealed: r.Sealed, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ItemCount: r.ItemCount}
 }
 func (s *Wishlists) List(ctx context.Context, uid int64) ([]entities.Wishlist, error) {
 	var rows []wishlistRow
-	err := s.db.SelectContext(ctx, &rows, `SELECT w.id,w.owner_user_id,w.title,w.description,w.visibility,w.created_at,w.updated_at,count(i.id) AS item_count
+	err := s.db.SelectContext(ctx, &rows, `SELECT w.id,w.owner_user_id,w.title,w.description,w.visibility,w.created_at,w.updated_at,count(i.id) AS item_count,
+ ARRAY(SELECT img.url FROM wishlist_items wi
+ JOIN LATERAL (
+ SELECT '/media/assets/'||a.id||'/content' AS url
+ FROM product_colors c JOIN product_color_images ci ON ci.product_color_id=c.id
+ JOIN media_assets a ON a.id=ci.media_id AND a.state='ready' AND a.purpose='product_image'
+ JOIN media_references r ON r.asset_id=a.id AND r.product_id=c.product_id AND r.purpose=a.purpose
+ JOIN products p ON p.id=c.product_id AND p.brand_id=r.brand_id AND p.status='published'
+ JOIN brands b ON b.id=p.brand_id AND b.status='active'
+ WHERE c.product_id=wi.product_id ORDER BY c.id,ci.position LIMIT 1
+ ) img ON true WHERE wi.wishlist_id=w.id ORDER BY wi.position,wi.id LIMIT 4) AS preview_urls
  FROM wishlists w LEFT JOIN wishlist_items i ON i.wishlist_id=w.id WHERE w.owner_user_id=$1
  GROUP BY w.id ORDER BY w.updated_at DESC,w.id DESC`, uid)
 	if err != nil {

@@ -74,6 +74,10 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
       case '/auth/logout':
         signedIn = false;
         return route.fulfill({ status: 204 });
+      case '/profile/statistics':
+        return route.fulfill({
+          json: { joined_at: timestamp, days: 2, purchases: 0, favorites: 0, subscriptions: 0 },
+        });
       case '/profile':
         return route.fulfill({
           json: {
@@ -544,6 +548,7 @@ test('session restore gates both views and logout clears all four personal shell
   }
   const account = await context.newPage();
   await account.goto('/account');
+  await account.getByRole('button', { name: 'Меню профиля' }).click();
   await account.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
   await expect(account).toHaveURL(/\/$/);
 

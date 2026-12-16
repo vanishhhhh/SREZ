@@ -15,9 +15,9 @@
   width: min(322px, 100%);
   max-height: calc(100dvh - var(--site-header-height) - 24px);
   overflow: auto;
-  background: linear-gradient(#faf9f5a1, #faf9f5a1), var(--glass-fill);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: linear-gradient(#fffefbfa, #f8f6f0ed), var(--glass-fill);
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
   box-shadow:
     var(--glass-shadow),
     0 22px 54px #211a121a;
@@ -464,5 +464,281 @@
     width: 100%;
     justify-content: start;
     padding-inline: 0;
+  }
+}
+
+.personal,
+.profile-editor {
+  overflow-wrap: anywhere;
+}
+.personal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: clamp(22px, 3vw, 42px);
+}
+.personal-heading h1,
+.profile-editor .page-heading h1 {
+  font-size: clamp(36px, 4.7vw, 72px);
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+  font-weight: 600;
+  margin: 0;
+}
+.personal-heading .button,
+.profile-editor .button {
+  border-radius: 99px;
+  min-height: 44px;
+}
+.personal-print {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 82% 105%, #ee754f 0%, transparent 52%),
+    linear-gradient(115deg, #291822 5%, #6a172d 60%, #a7273c);
+  color: #fff6e8;
+  border-radius: clamp(20px, 2.4vw, 40px);
+  padding: clamp(24px, 4vw, 70px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(48px, 7vw, 108px);
+}
+.personal-print::before {
+  content: '';
+  position: absolute;
+  inset: -60% -28% -90% 34%;
+  border-radius: 50%;
+  transform: rotate(-28deg);
+  background: repeating-radial-gradient(
+    ellipse closest-side,
+    #fff5d945 0 1px,
+    transparent 2px 20px
+  );
+  mask-image: linear-gradient(90deg, transparent, #000);
+  z-index: -1;
+}
+.personal-identity {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 3vw, 56px);
+  max-width: 100%;
+}
+.personal-identity > div {
+  min-width: 0;
+}
+.personal-identity .profile-monogram,
+.profile-editor .profile-monogram {
+  border-radius: 50%;
+  flex: none;
+  margin: 0;
+  width: clamp(100px, 14vw, 230px);
+  height: auto;
+  aspect-ratio: 1;
+  background: #ffe6bf;
+  color: #49182a;
+  font-size: clamp(36px, 5vw, 86px);
+  font-weight: 550;
+  letter-spacing: -0.06em;
+}
+.personal-identity p {
+  font-size: clamp(14px, 1.3vw, 21px);
+  margin: 0 0 10px;
+}
+.personal-identity h2 {
+  font-size: clamp(40px, 6.6vw, 112px);
+  font-weight: 550;
+  letter-spacing: -0.062em;
+  line-height: 1.02;
+  margin: 0;
+  text-wrap: balance;
+}
+.personal-tenure {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.personal-tenure > div {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.personal-tenure strong {
+  font-weight: 500;
+  line-height: 0.95;
+  font-size: clamp(54px, 7vw, 112px);
+  letter-spacing: -0.06em;
+}
+.personal-tenure span {
+  font-size: clamp(16px, 1.6vw, 26px);
+  font-weight: 550;
+}
+.personal-tenure time {
+  background: #27121eca;
+  border: 1px solid #fff4;
+  padding: 10px 18px;
+  font-size: 14px;
+  border-radius: 28px;
+}
+.personal-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(28px, 4vw, 64px);
+}
+.personal-metrics a {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 3vw;
+  justify-content: space-between;
+  font-size: clamp(15px, 1.35vw, 22px);
+}
+.personal-metrics a:first-child {
+  padding-left: 0;
+}
+.personal-metrics a + a {
+  border-left: 1px solid var(--line);
+}
+.personal-metrics strong {
+  font-size: clamp(48px, 6vw, 100px);
+  font-weight: 550;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+.personal-metrics a:is(:hover, :focus-visible) span {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.profile-editor .account-layout {
+  gap: clamp(24px, 5vw, 76px);
+}
+.profile-editor .account-summary {
+  min-width: 0;
+  gap: 14px;
+}
+.profile-editor .profile-monogram {
+  width: 110px;
+  font-size: 38px;
+}
+.profile-editor .panel {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: clamp(18px, 3vw, 44px);
+  background: #fffefa;
+  min-width: 0;
+}
+.profile-editor input {
+  border-radius: 12px;
+  min-width: 0;
+}
+.profile-editor #edit {
+  scroll-margin-top: calc(var(--site-header-height) + 32px);
+}
+.shopping-page .order-card {
+  padding: clamp(16px, 1.7vw, 26px);
+  gap: 22px;
+}
+.order-preview,
+.order-item-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.order-preview {
+  margin: 14px 0 10px;
+}
+.order-photo {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: clamp(44px, 5vw, 78px);
+  aspect-ratio: 3/4;
+  min-width: 0;
+  border-radius: 9px;
+  background: #e8e4db;
+  color: #59544e;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: -0.065em;
+}
+.order-photo .media {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.order-photo .media__fallback,
+.wishlist-card .media__fallback {
+  min-height: 0;
+  font-size: 0;
+}
+.order-item-info {
+  flex: 1 1 240px;
+  gap: 16px;
+}
+.order-item-info > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.order-item-info .order-photo {
+  width: clamp(74px, 8vw, 110px);
+  flex: none;
+}
+.shopping-page .order-lines article {
+  gap: 14px;
+  align-items: center;
+}
+.shopping-page .order-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shopping-page .order-card > div + div {
+  gap: 8px;
+}
+.wishlist-card .collection-preview {
+  margin: 16px 0;
+  gap: 6px;
+  width: 100%;
+}
+.wishlist-card .collection-preview .media {
+  width: calc(25% - 5px);
+  display: block;
+}
+@media (max-width: 700px) {
+  .personal-identity {
+    align-items: start;
+    flex-direction: column;
+  }
+  .personal-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 12px;
+  }
+  .personal-metrics a {
+    padding: 18px 0;
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+  .personal-metrics a + a {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .personal-metrics strong {
+    font-size: 38px;
+  }
+  .profile-editor .page-heading {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .profile-editor .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shopping-page .order-card {
+    gap: 16px;
   }
 }

@@ -54,6 +54,7 @@ func wishlistID(c *gin.Context, key string) (int64, bool) {
 }
 
 type wishlistSummaryResponse struct {
+	PreviewURLs []string  `json:"preview_urls,omitempty"`
 	ID          int64     `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
@@ -64,7 +65,7 @@ type wishlistSummaryResponse struct {
 }
 
 func wishlistSummaryDTO(w entities.Wishlist) wishlistSummaryResponse {
-	return wishlistSummaryResponse{w.ID, w.Title, w.Description, w.Visibility, w.ItemCount, w.CreatedAt, w.UpdatedAt}
+	return wishlistSummaryResponse{w.PreviewURLs, w.ID, w.Title, w.Description, w.Visibility, w.ItemCount, w.CreatedAt, w.UpdatedAt}
 }
 
 type wishlistVariantResponse struct {

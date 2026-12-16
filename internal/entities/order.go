@@ -10,6 +10,8 @@ const OrderCancellationWindow = 15 * time.Minute
 var ErrOrderCancellationClosed = errors.New("order cancellation window closed")
 
 type OrderLineState struct {
+	// Read-only public projection of the checkout snapshot, never a new catalog lookup.
+	ImageURL                             string
 	BrandName                            string
 	ProductVariantID, ProductID, BrandID int64
 	ProductName, Color, Size             string

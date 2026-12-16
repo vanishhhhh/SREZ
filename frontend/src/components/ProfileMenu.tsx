@@ -1,16 +1,9 @@
 import { useEffect } from 'react';
 import { useHeaderMenu } from './useHeaderMenu';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../lib/api';
 import { session } from '../lib/client';
-import { useLoad } from '../lib/hooks';
 import type { Profile } from '../lib/types';
 import { Avatar, Button, Icon, useAction } from './ui';
-
-function StudioEntry() {
-  const access = useLoad(api.myBrands, []);
-  return access.data?.length ? <Link to="/studio">Студия бренда</Link> : null;
-}
 
 export function ProfileMenu({ user, onOpen }: { user: Profile; onOpen: () => void }) {
   const {
@@ -55,10 +48,6 @@ export function ProfileMenu({ user, onOpen }: { user: Profile; onOpen: () => voi
           </div>
           <Link to="/account">Мой профиль</Link>
           <Link to="/account#edit">Редактировать профиль</Link>
-          <Link to="/orders">Мои заказы</Link>
-          <Link to="/wishlists">Вишлисты</Link>
-          <Link to="/favorites">Избранное</Link>
-          <StudioEntry />
           <Button
             variant="ghost"
             loading={action.busy}

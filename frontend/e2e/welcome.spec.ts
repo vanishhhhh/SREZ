@@ -141,6 +141,10 @@ async function fixtures(
       identity.signedIn = false;
       return route.fulfill({ status: 204 });
     }
+    if (path === '/api/profile/statistics')
+      return route.fulfill({
+        json: { joined_at: timestamp, days: 12, purchases: 0, favorites: 8, subscriptions: 2 },
+      });
     if (path === '/api/profile')
       return route.fulfill({
         json: {
@@ -1141,9 +1145,7 @@ for (const width of [320, 1440]) {
       const toggle = page.getByRole('button', { name: 'Меню профиля' });
       const menu = page.getByRole('navigation', { name: 'Личный кабинет' });
       const open = async () => {
-        const access = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me/brands');
         await toggle.press('Enter');
-        await access;
         await expect(menu.getByRole('link', { name: 'Мой профиль' })).toBeFocused();
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       };
@@ -1156,10 +1158,7 @@ for (const width of [320, 1440]) {
       await expect(toggle).toBeFocused();
       identity.brands = [member];
       await open();
-      await expect(menu.getByRole('link', { name: 'Студия бренда' })).toHaveAttribute(
-        'href',
-        '/studio',
-      );
+      await expect(menu.getByRole('link')).toHaveCount(2);
       await page.mouse.click(2, 170);
       await expect(menu).toBeHidden();
       await open();
@@ -1168,9 +1167,25 @@ for (const width of [320, 1440]) {
       await expect(menu).toBeHidden();
       await expect(page.getByLabel('Имя', { exact: true })).toBeFocused();
       await open();
-      await menu.getByRole('link', { name: 'Вишлисты' }).click();
-      await expect(page).toHaveURL(/\/wishlists$/);
+      await menu.getByRole('link', { name: 'Мой профиль' }).click();
+      await expect(page).toHaveURL(/\/account$/);
       await expect(menu).toBeHidden();
+      await expect(page.locator('.personal-metrics strong')).toHaveText(['0', '8', '2']);
+      await expect(page.locator('.personal-tenure strong')).toHaveText('12');
+      await expectNoOverflow(page);
+      await openHeaderMenu(page);
+      const header = page.getByRole('banner');
+      await expect(header.getByRole('link', { name: 'Студия бренда' })).toHaveAttribute(
+        'href',
+        '/studio',
+      );
+      await expect(header.getByRole('link', { name: 'Мои заказы' })).toHaveAttribute(
+        'href',
+        '/orders',
+      );
+      await header.getByRole('link', { name: 'Вишлисты' }).click();
+      await expect(page).toHaveURL(/\/wishlists$/);
+      await expect(page.getByRole('heading', { name: 'Мои вишлисты' })).toBeVisible();
       await open();
       await menu.getByRole('button', { name: 'Выйти из аккаунта' }).click();
       await expect(
@@ -1342,4 +1357,39 @@ test('released drop uses catalog tiles with product links', async ({ page }) => 
   );
   await expect(page.locator('.drop-teasers')).toHaveCount(0);
   await expectNoOverflow(page);
+});
+
+test('personal order previews preserve historical lines without a public snapshot', async ({
+  page,
+}) => {
+  const line = order.items[0];
+  const snapshot = {
+    ...order,
+    total_kopecks: card.price_kopecks * 2,
+    items: [
+      { ...line, image_url: '/media/assets/777/content' },
+      { ...line, product_variant_id: 2 },
+    ],
+  };
+  await fixtures(page, { signedIn: true, userID: 1, orders: [snapshot] });
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/orders');
+  await expect(page.locator('.order-preview .order-photo')).toHaveCount(2);
+  await expect(page.locator('.order-preview .media')).toHaveCount(1);
+  await expectNoOverflow(page);
+  await page.getByRole('link', { name: 'Подробнее' }).click();
+  await expect(page.locator('.order-lines .order-photo')).toHaveCount(2);
+  await expect(page.locator('.order-lines .media')).toHaveCount(1);
+  await expectNoOverflow(page);
+});
+
+test('personal statistics fail without inventing zeros and recover on retry', async ({ page }) => {
+  await fixtures(page);
+  await page.route('**/api/profile/statistics', (route) => route.fulfill({ status: 500 }));
+  await page.goto('/account');
+  await expect(page.getByRole('button', { name: 'Попробовать снова' })).toBeVisible();
+  await expect(page.locator('.personal-metrics')).toHaveCount(0);
+  await page.unroute('**/api/profile/statistics');
+  await page.getByRole('button', { name: 'Попробовать снова' }).click();
+  await expect(page.locator('.personal-metrics strong')).toHaveText(['0', '8', '2']);
 });

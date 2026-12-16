@@ -11,6 +11,7 @@ import { HeaderWordmark } from '../components/HeaderWordmark';
 import { UploadField } from '../features/media/UploadField';
 import { deleteAvatar } from '../features/media/api';
 import { Avatar, Button, Icon, Notice, PageTitle, useAction } from '../components/ui';
+import { PersonalProfile } from './PersonalProfile';
 import { AGREEMENT_VERSION } from './Agreement';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
@@ -228,6 +229,16 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 
 export function AccountPage() {
   const { user } = useAuth();
+  const { hash } = useLocation();
+  if (!user) return null;
+  return hash === '#edit' ? (
+    <EditProfile key={user.id} />
+  ) : (
+    <PersonalProfile key={user.id} user={user} />
+  );
+}
+function EditProfile() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const action = useAction();
   const [name, setName] = useFormDraft(user?.display_name || '', String(user?.id));
@@ -253,8 +264,15 @@ export function AccountPage() {
     }, 'Профиль сохранён');
   }
   return (
-    <div className="container page">
-      <PageTitle eyebrow="ЛИЧНОЕ ПРОСТРАНСТВО" title="Мой профиль" />
+    <div className="container page profile-editor">
+      <PageTitle
+        title="Редактировать профиль"
+        action={
+          <Link className="text-link" to="/account">
+            Мой профиль
+          </Link>
+        }
+      />
       <div className="account-layout">
         <aside className="account-summary">
           <Avatar name={user.display_name} url={user.avatar_url} large />
@@ -280,7 +298,6 @@ export function AccountPage() {
         <section className="panel">
           <div className="panel-heading">
             <h2>Личные данные</h2>
-            <span className="mono">01 / PROFILE</span>
           </div>
           <form id="edit" onSubmit={save} className="form-stack" aria-label="Изменение профиля">
             <fieldset disabled={action.busy} className="form-stack">

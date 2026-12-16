@@ -39,6 +39,13 @@ export function WishlistCard({ list, index }: { list: WishlistSummary; index: nu
         </span>
       </div>
       <h2>{list.title}</h2>
+      {!!list.preview_urls?.length && (
+        <div className="collection-preview">
+          {list.preview_urls.map((src, i) => (
+            <Media key={i} src={src} alt="" />
+          ))}
+        </div>
+      )}
       <p>{list.description || 'Вещи, к которым хочется вернуться.'}</p>
       <div className="wishlist-card__bottom">
         <span>{list.item_count} вещей</span>

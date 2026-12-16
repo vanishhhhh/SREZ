@@ -49,7 +49,7 @@ func TestAuthHTTPProtection(t *testing.T) {
 	for _, tt := range []struct {
 		method, path string
 		status       int
-	}{{"GET", "/users", 404}, {"POST", "/users", 404}, {"PUT", "/users/2", 404}, {"DELETE", "/users/2", 404}, {"GET", "/profile", 401}, {"PATCH", "/profile", 401}} {
+	}{{"GET", "/users", 404}, {"POST", "/users", 404}, {"PUT", "/users/2", 404}, {"DELETE", "/users/2", 404}, {"GET", "/profile/statistics", 401}, {"GET", "/profile", 401}, {"PATCH", "/profile", 401}} {
 		r := httptest.NewRecorder()
 		h.router.ServeHTTP(r, httptest.NewRequest(tt.method, tt.path, nil))
 		if r.Code != tt.status {
@@ -79,6 +79,13 @@ func TestAuthHTTPProtection(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.router.ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "demo@example.com") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	r = httptest.NewRequest("GET", "/profile/statistics?user_id=2", nil)
+	r.Header.Set("Authorization", "Bearer "+raw)
+	w = httptest.NewRecorder()
+	h.router.ServeHTTP(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"days":12`) || w.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	r = httptest.NewRequest("PATCH", "/profile", strings.NewReader(`{"user_id":2,"display_name":"Hacked"}`))

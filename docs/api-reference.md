@@ -28,6 +28,7 @@
 | POST /auth/refresh             | C                       | {}                                   | 200 access_token,csrf_token + rotated cookie; 409 одновременная ротация, поздний replay отзывает сессию                        |
 | POST /auth/logout              | C                       | {}                                   | 204 + очистка cookie; отзыв сессии и access при следующей проверке                                                             |
 | GET /profile                   | B                       | —                                    | 200 Profile                                                                                                                    |
+| GET /profile/statistics | B | — | 200 joined_at, days (полные сутки), purchases, favorites, subscriptions. Только текущий пользователь, без кеширования. |
 | PATCH /profile                 | B                       | display_name                         | 200 Profile; avatar_url и поля идентичности запрещены                                                                          |
 
 При регистрации обязательны `agreement_accepted: true` и `agreement_version: "2026-12-07"`. Без согласия или при неверной версии сервер возвращает 400. Версия и время принятия сохраняются при создании аккаунта.
@@ -159,7 +160,7 @@ Purpose: user_avatar/brand_logo/brand_banner/product_image. Target IDs: brand_id
 
 | Метод и URL                          | JSON                                   | Успех / ограничения                                                |
 | ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------ |
-| GET /wishlists                       | —                                      | 200 WishlistSummary[]                                              |
+| GET /wishlists                       | —                                      | 200 WishlistSummary[] с опциональным preview_urls (до 4 публичных изображений в порядке списка)                                              |
 | POST /wishlists                      | title,description                      | 201 Wishlist                                                       |
 | GET /wishlists/:id                   | —                                      | 200 Wishlist/items только владельцу                                |
 | PATCH /wishlists/:id                 | title/description                      | 200 Wishlist                                                       |
@@ -390,7 +391,7 @@ V2 возвращает `Cache-Control: no-store`.
 | `PUT /v2/cart/promocodes` | Принимает `{code,replace_promocode_id?}`. При замене передать ID текущего промокода бренда. Неприменимый новый код возвращает нейтральный 409 и сохраняет прежний выбор. |
 | `DELETE /v2/cart/promocodes/{brandId}` | Удаляет выбор своего покупателя у этого бренда. Повтор безопасен. |
 | `POST /v2/orders` | Принимает `{delivery?,quote_token}` и обязательный `Idempotency-Key`. Checkout повторно рассчитывает корзину под блокировками. При изменении или блокировке возвращает 409 `quote_changed` и новый `quote`. Тот же ключ и исходное тело после коммита возвращают тот же ID заказа, в том числе после истечения quote. |
-| `GET /v2/orders`, `GET /v2/orders/{id}`, `POST /v2/orders/{id}/cancel` | Возвращают текущий lifecycle и исторические суммы заказа, позиций и брендов. Код берётся из исторического снимка. |
+| `GET /v2/orders`, `GET /v2/orders/{id}`, `POST /v2/orders/{id}/cancel` | Возвращают текущий lifecycle и исторические суммы заказа, позиций и брендов. Код берётся из исторического снимка. У позиции может быть image_url только для ещё публичного снимка фотографии на момент покупки. Недоступные фотографии не заменяются текущими. |
 | `GET /v2/workspace/brands/{id}/orders`, `GET /v2/workspace/brands/{id}/orders/{orderId}` | Существующие filters/cursor и правила `orders.read`. Суммы собственного BrandOrder выводятся из снимков. Код видит владелец, суммы других брендов и разбивка общего возврата отсутствуют. |
 
 Срок quote — пять минут. Причины сохранённого выбора включают выключение,
@@ -471,3 +472,8 @@ GET `/workspace/brands/:id/inventory/groups` и GET `/workspace/brands/:id/inven
 ## Дропы
 
 [Контракт дропов и автоматический релиз](drops.md). Публичные маршруты `GET /drops`, `GET /drops/:slug`. Подписки доступны через `GET /me/drops`. Управление находится в `/workspace/brands/:id/drops` и требует `products.manage`.
+
+
+### Статистика покупателя
+
+`GET /profile/statistics` считает родительский заказ один раз при подтверждённой оплате (финансовое состояние `paid`) и доставке всех частей без возврата. Резервы и неполные поставки исключены. Избранное включает все сохранённые позиции, подписки учитывают только активные бренды. Время регистрации и число полных суток возвращает сервер.

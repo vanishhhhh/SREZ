@@ -129,6 +129,7 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole('link', { name: 'Редактировать профиль' }).click();
   await expect(page.getByText('Email подтверждён', { exact: true })).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === 'srez_refresh_local_qa')?.httpOnly).toBe(
     true,

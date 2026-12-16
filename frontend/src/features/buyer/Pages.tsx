@@ -365,6 +365,13 @@ function Reservation({ order, now }: { order: Order; now: number }) {
     </div>
   );
 }
+function OrderPhoto({ src }: { src?: string }) {
+  return (
+    <div className="order-photo" aria-hidden="true">
+      {src ? <Media src={src} alt="" /> : <span>SREZ</span>}
+    </div>
+  );
+}
 export function OrdersPage() {
   const buyer = useBuyer();
   const orders = useLoad((signal) => buyerAPI.orders(signal), []);
@@ -396,6 +403,12 @@ export function OrdersPage() {
                 <p>
                   {orderDate(order.created_at)} · {order.items.length} поз.
                 </p>
+                <div className="order-preview">
+                  {order.items.slice(0, 4).map((line) => (
+                    <OrderPhoto key={line.product_variant_id} src={line.image_url} />
+                  ))}
+                  {order.items.length > 4 && <span>+{order.items.length - 4}</span>}
+                </div>
                 <p>{order.items.map((i) => i.product_name).join(' · ')}</p>
               </div>
               <div>
@@ -473,12 +486,15 @@ export function OrderPage({ paymentReturn = false }: { paymentReturn?: boolean }
           <div className="order-lines">
             {value.items.map((line, index) => (
               <article key={line.product_variant_id}>
-                <div>
-                  <h2>{line.product_name}</h2>
-                  <p>
-                    {line.color} / {line.size} · {line.quantity} шт.
-                  </p>
-                  <p>{money(line.unit_price_kopecks)} за штуку</p>
+                <div className="order-item-info">
+                  {!paymentReturn && <OrderPhoto src={line.image_url} />}
+                  <div>
+                    <h2>{line.product_name}</h2>
+                    <p>
+                      {line.color} / {line.size} · {line.quantity} шт.
+                    </p>
+                    <p>{money(line.unit_price_kopecks)} за штуку</p>
+                  </div>
                 </div>
                 <strong>{money(line.subtotal_kopecks)}</strong>
                 {value.items.findIndex((item) => item.product_id === line.product_id) === index && (

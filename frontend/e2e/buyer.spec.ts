@@ -210,6 +210,7 @@ test('media/PVM: file uploads for avatar, brand logo/banner and product images p
     const user = await account(api, origin);
     const data = await seed(api, user.token);
     await login(page, user.username);
+    await page.getByRole('link', { name: 'Редактировать профиль' }).click();
     await page.getByLabel('Имя', { exact: true }).fill('Автор интеграции');
     let profileBody: unknown;
     page.on('request', (r) => {
@@ -852,6 +853,7 @@ test('checkout recovery survives tabs and account changes when the request never
     await expect(page.getByRole('button', { name: 'Повторить запрос' })).toHaveCount(0);
     async function signOut() {
       await page.goto('/account');
+      await page.getByRole('button', { name: 'Меню профиля' }).click();
       await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
       await expect(page).toHaveURL(/\/$/);
     }

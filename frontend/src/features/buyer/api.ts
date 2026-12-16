@@ -201,7 +201,11 @@ function readV2(v: unknown, cart: boolean) {
         decimal(p.unit_price_kopecks) &&
         text(p.color) &&
         text(p.size) &&
-        (cart ? text(p.name) && text(p.preview_image_url) : text(p.product_name)),
+        (cart
+          ? text(p.name) && text(p.preview_image_url)
+          : text(p.product_name) &&
+            (p.image_url === undefined ||
+              (text(p.image_url) && /^\/media\/assets\/[1-9]\d*\/content$/.test(p.image_url)))),
     );
     const g = BigInt(l.gross_kopecks),
       d = BigInt(l.discount_kopecks);
