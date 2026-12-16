@@ -72,6 +72,13 @@ if (scope === 'all') {
   files = [...discovered].filter(file => !dedicated.has(file));
   const specPath = /^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_.-]+\.spec\.ts$/;
   if (!files.length || files.some(file => !specPath.test(file))) throw Error('Unexpected spec discovery');
+  // Only an explicit CLI argument may narrow a full run. Each runner discovers
+  // the same sorted paths, including new specs, independently of filesystem order.
+  if (process.argv[3] !== undefined) {
+    const shard = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(process.argv[3]);
+    if (!shard || +shard[1] > +shard[2] || +shard[2] > files.length) throw Error('Invalid browser shard');
+    files = files.sort().filter((_, index) => index % +shard[2] === +shard[1] - 1);
+  }
   if (listOnly) {
     writeFileSync(1, JSON.stringify({ regular: files, dedicated: [...dedicated] }, null, 2) + '\n');
     process.exit(0);

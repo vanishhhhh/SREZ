@@ -47,10 +47,10 @@ runs:
         }
 
         case "$GITHUB_JOB" in
-          postgres-specialized) pull postgres:16-alpine ;;
-          backend|browser|production-compose)
+          postgres-specialized|browser-crm) pull postgres:16-alpine ;;
+          backend|browser-suite|production-compose)
             files=(compose.tests.yaml)
-            if [[ "$GITHUB_JOB" == browser ]]; then files=(compose.qa.yaml); fi
+            if [[ "$GITHUB_JOB" == browser-suite ]]; then files=(compose.qa.yaml); fi
             if [[ "$GITHUB_JOB" == production-compose ]]; then files+=(compose.prod.yaml); fi
             images=$(awk '$1 == "image:" {print $2}' "${files[@]}" | sort -u)
             for image in $images; do pull "$image"; done
