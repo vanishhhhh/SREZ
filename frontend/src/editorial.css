@@ -1,8 +1,11 @@
-/* Only marketplace surfaces opt in. Brand headers and Studio share the base styles. */
+/* Opt-in surfaces only. Storefronts and the Studio canvas keep their own materials. */
 .header--site,
 .welcome,
 .catalog-page,
 .favorites-page,
+.workspace-header,
+.dashboard-shell--admin,
+.personal,
 .brand-discovery,
 .product-page,
 .drop-detail,
@@ -22,6 +25,9 @@
   .welcome,
   .catalog-page,
   .favorites-page,
+  .workspace-header,
+  .dashboard-shell--admin,
+  .personal,
   .brand-discovery,
   .product-page,
   .drop-detail,

@@ -12,7 +12,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { workspaceRoleLabel } from '../../lib/studio';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
-import { Icon } from '../../components/ui';
+import { Icon, Media } from '../../components/ui';
 
 export function DashboardLayout() {
   const auth = useAuth();
@@ -44,7 +44,13 @@ export function DashboardLayout() {
   }, [location.pathname, reload]);
   return (
     <>
-      {!workbench && <WorkspaceHeader username={auth.user?.username || 'Профиль'} />}
+      {!workbench && (
+        <WorkspaceHeader
+          avatar={auth.user?.avatar_url}
+          displayName={auth.user?.display_name}
+          username={auth.user?.username || 'Профиль'}
+        />
+      )}
       <div
         className={`dashboard-shell${workbench ? ' dashboard-shell--workspace' : ' dashboard-shell--admin'}`}
       >
@@ -64,7 +70,11 @@ export function DashboardLayout() {
               ) : (
                 <label className="field dashboard-brand-select">
                   <span aria-hidden="true" className="brand-avatar">
-                    {brand?.brand.name.slice(0, 1).toUpperCase() || '—'}
+                    {brand?.brand.logo_url ? (
+                      <Media authenticated src={brand.brand.logo_url} alt="" />
+                    ) : (
+                      brand?.brand.name.slice(0, 1).toUpperCase() || '—'
+                    )}
                   </span>
                   <span aria-hidden="true" className="brand-identity">
                     <strong>{brand?.brand.name || 'Выбрать бренд'}</strong>

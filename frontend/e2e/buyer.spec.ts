@@ -629,7 +629,7 @@ test('promo sandbox: owner lifecycle, buyer quote, replay and locked terms', asy
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await login(page, user.username);
     await page.goto(path);
-    await expect(page.getByText('Кампаний не найдено')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Промокодов пока нет' })).toBeVisible();
     await button('Создать промокод').click();
     const form = page.locator('.promo-editor');
     await form.locator('[name=name]').fill('Городская коллекция');

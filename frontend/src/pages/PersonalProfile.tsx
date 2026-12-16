@@ -46,20 +46,44 @@ export function PersonalProfile({ user }: { user: Profile }) {
           Редактировать профиль
         </Link>
       </div>
-      <section className="personal-print" aria-labelledby="personal-name">
+      <section className="personal-print" data-tone={user.id % 5} aria-labelledby="personal-name">
+        <svg
+          className="personal-fold"
+          viewBox="0 0 500 320"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path fill="currentColor" opacity=".24" d="M22 320 223 0H476L208 320Z" />
+          <path fill="currentColor" opacity=".44" d="M192 0H476L292 140Z" />
+          <path fill="#161819" opacity=".34" d="M292 140 476 0h24v320H414Z" />
+          <path fill="currentColor" opacity=".32" d="M0 320 500 90v230Z" />
+          <path
+            fill="none"
+            stroke="currentColor"
+            opacity=".75"
+            d="M55 320 302 0M0 320 500 90M192 0 414 320"
+          />
+        </svg>
+        <span className="personal-mark" aria-hidden="true">
+          SREZ<sup>®</sup>
+        </span>
         <div className="personal-identity">
           <Avatar large name={name} url={user.avatar_url} />
           <div>
-            <p>@{user.username}</p>
             <h2 id="personal-name">{name}</h2>
+            <p>@{user.username}</p>
           </div>
         </div>
         {data && (
           <div className="personal-tenure">
-            <div>
-              <strong>{data.days.toLocaleString('ru-RU')}</strong>
-              <span>{dayLabel(data.days)} в SREZ</span>
-            </div>
+            {data.days === 0 ? (
+              <span>Твоя история начинается</span>
+            ) : (
+              <div>
+                <strong>{data.days.toLocaleString('ru-RU')}</strong>
+                <span>{dayLabel(data.days)} в SREZ</span>
+              </div>
+            )}
             <time dateTime={data.joined_at}>
               С {new Date(data.joined_at).toLocaleDateString('ru-RU', { dateStyle: 'long' })}
             </time>

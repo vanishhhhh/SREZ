@@ -1393,3 +1393,98 @@ test('personal statistics fail without inventing zeros and recover on retry', as
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(page.locator('.personal-metrics strong')).toHaveText(['0', '8', '2']);
 });
+
+test('personal palette persists and tenure distinguishes day zero and Russian plural forms', async ({
+  page,
+}) => {
+  await fixtures(page, { signedIn: true, userID: 3 });
+  let days = 0;
+  await page.route('**/api/profile/statistics', (route) =>
+    route.fulfill({
+      json: { joined_at: timestamp, days, purchases: 7, favorites: 3, subscriptions: 2 },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/account');
+  const surface = page.locator('.personal-print');
+  await expect(surface).toContainText('Твоя история начинается');
+  await expect(surface.locator('.personal-tenure strong')).toHaveCount(0);
+  await expect(page.locator('.personal-metrics strong')).toHaveText(['7', '3', '2']);
+  const color = await surface.evaluate((node) => getComputedStyle(node).backgroundImage);
+  await expectNoOverflow(page);
+  for (const [age, label] of [
+    [1, 'день'],
+    [22, 'дня'],
+    [11, 'дней'],
+  ] as const) {
+    days = age;
+    await page.reload();
+    await expect(surface.locator('.personal-tenure strong')).toHaveText(String(days));
+    await expect(surface.locator('.personal-tenure span')).toHaveText(label + ' в SREZ');
+    await expect(surface).toHaveCSS('background-image', color);
+  }
+  await page.locator('.personal-metrics a').last().click();
+  await expect(page).toHaveURL(/brands\?view=following$/);
+});
+
+test('workspace header and cards fit a phone and restore keyboard focus', async ({ page }) => {
+  await fixtures(page, { signedIn: true, userID: 1, brands: [member] });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/studio');
+  const header = page.locator('.workspace-header');
+  const button = header.getByRole('button', { name: 'Меню аккаунта' });
+  await expect(page.locator('.studio-brand')).toHaveAttribute('href', '/studio/brands/1');
+  await button.press('Enter');
+  await expect(header.getByRole('link', { name: 'Мой профиль' })).toBeFocused();
+  await expectNoOverflow(page);
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await button.click();
+  await page.mouse.click(3, 180);
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(header.getByRole('link', { name: 'Назад к маркетплейсу' })).toHaveAttribute(
+    'href',
+    '/catalog',
+  );
+  await expectNoOverflow(page);
+});
+
+test('workspace filters share control sizes and distinguish empty lists from no matches', async ({
+  page,
+}) => {
+  await fixtures(page, {
+    signedIn: true,
+    userID: 1,
+    displayName: 'Анна Волкова',
+    brands: [{ ...member, permissions: ['orders.read', 'products.manage', 'promocodes.manage'] }],
+  });
+  await page.route('**/workspace/brands/1/**', (route) =>
+    route.fulfill({ json: { orders: [], items: [], next_cursor: '' } }),
+  );
+  await page.goto('/account');
+  await expect(page.locator('.personal-print .profile-monogram')).toHaveText('АВ');
+  await expect(page.locator('button.account-link .avatar')).toHaveText('АВ');
+  for (const [tab, panel, empty, filtered] of [
+    ['orders', '.brand-order-filters', 'Заказов пока нет', 'Заказы не найдены'],
+    ['promocodes', '.promo-tools', 'Промокодов пока нет', 'Промокоды не найдены'],
+    ['drops', '.drop-tools', 'Дропов пока нет', 'Дропы не найдены'],
+  ]) {
+    await page.goto('/studio/brands/1?tab=' + tab);
+    await expect(page.locator('.workspace-user .avatar')).toHaveText('АВ');
+    const title = page.locator('.empty-state h2');
+    await expect(title).toHaveText(empty);
+    const tools = page.locator(panel);
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await expectNoOverflow(page);
+      const sizes = await tools
+        .locator('input,select')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect([...new Set(sizes)]).toEqual([width === 320 ? 44 : 36]);
+    }
+    await tools.locator('select').first().selectOption({ index: 1 });
+    if (tab !== 'drops') await tools.getByRole('button', { name: 'Найти' }).click();
+    await expect(title).toHaveText(filtered);
+  }
+});
