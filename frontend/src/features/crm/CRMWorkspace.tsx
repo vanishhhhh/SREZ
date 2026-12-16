@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { PortalPanel } from './PortalPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Confirm, Empty, LoadError, Loading, Notice, useAction } from '../../components/ui';
 import { useLoad } from '../../lib/hooks';
 import {
   crmAPI,
   crmDiagnostic,
+  hasCatalog,
+  providerName,
   createCRMImportClient,
   type CRMConnection,
   type CRMJob,
@@ -314,7 +317,7 @@ function ConnectWizard({
   );
 }
 
-function Connections({ connections }: { connections: CRMConnection[] }) {
+export function Connections({ connections }: { connections: CRMConnection[] }) {
   return (
     <section aria-label="Подключения CRM" className="crm-connections">
       {!connections.length && (
@@ -325,22 +328,26 @@ function Connections({ connections }: { connections: CRMConnection[] }) {
       {connections.map((connection) => (
         <section className="panel crm-panel" key={connection.id}>
           <div className="panel-heading">
-            <h3>МойСклад</h3>
+            <h3>{providerName(connection.provider)}</h3>
             <span>{connectionStates[connection.state]}</span>
           </div>
-          <dl className="crm-facts">
-            <div>
-              <dt>Последняя синхронизация</dt>
-              <dd>{connection.last_synced_at ? crmDate(connection.last_synced_at) : '—'}</dd>
-            </div>
-            <div>
-              <dt>Товаров получено</dt>
-              <dd>{connection.last_product_count ?? '—'}</dd>
-            </div>
-          </dl>
-          <Notice error>{crmDiagnostic(connection.diagnostic)}</Notice>
+          {hasCatalog(connection) ? (
+            <dl className="crm-facts">
+              <div>
+                <dt>Последняя синхронизация</dt>
+                <dd>{connection.last_synced_at ? crmDate(connection.last_synced_at) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Товаров получено</dt>
+                <dd>{connection.last_product_count ?? '—'}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p>Тестовое подключение. Реальные сделки не создаются.</p>
+          )}
+          <Notice error>{crmDiagnostic(connection.diagnostic, connection.provider)}</Notice>
           <Link className="text-link" to={`?tab=integrations&connection=${connection.id}`}>
-            Управлять подключением
+            {hasCatalog(connection) ? 'Управлять подключением' : 'Сведения о подключении'}
           </Link>
         </section>
       ))}
@@ -432,7 +439,50 @@ function CRMProductImport({
 
 type SnapshotView = { before: number; pinned?: CRMSnapshot };
 
-function ManageConnection({ brand, id, worker }: { brand: number; id: number; worker: boolean }) {
+type ConnectionProps = { brand: number; id: number; worker: boolean };
+function ManageConnection(props: ConnectionProps) {
+  const { brand, id } = props;
+  const detail = useLoad((signal) => crmAPI.connection(brand, id, signal), [brand, id]);
+  if (detail.loading && !detail.data) return <Loading />;
+  if (detail.error || !detail.data)
+    return <LoadError message={detail.error || 'Подключение недоступно.'} retry={detail.reload} />;
+  const connection = detail.data;
+  if (connection.provider === 'bitrix24')
+    return <PortalPanel brand={brand} saved={connection} done={detail.reload} />;
+  if (connection.capabilities?.catalog === false)
+    return (
+      <section className="panel crm-panel">
+        <Link to="?tab=integrations" className="text-link">
+          К списку интеграций
+        </Link>
+        <h3>{providerName(connection.provider)}</h3>
+        <p>{connectionStates[connection.state]}</p>
+        <p>{connection.capabilities?.deals ? 'Только заказы' : 'Отправка заказов отключена'}</p>
+        <Notice error>{crmDiagnostic(connection.diagnostic, connection.provider)}</Notice>
+      </section>
+    );
+  return (
+    <ManageCatalog
+      {...props}
+      connection={connection}
+      reload={detail.reload}
+      onCheck={detail.setData}
+    />
+  );
+}
+
+function ManageCatalog({
+  brand,
+  id,
+  worker,
+  connection,
+  reload,
+  onCheck,
+}: ConnectionProps & {
+  connection: CRMConnection & { provider: 'moysklad' };
+  reload: () => Promise<void>;
+  onCheck: (value: CRMConnection) => void;
+}) {
   const action = useAction();
   const fieldID = useId();
   const startKey = useRef('');
@@ -452,7 +502,6 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
     setNextView(null);
   }
   const [jobsBefore, setJobsBefore] = useState(0);
-  const detail = useLoad((signal) => crmAPI.connection(brand, id, signal), [brand, id]);
   // Cursors only change the displayed history, never the head being monitored.
   const jobs = useLoad((signal) => crmAPI.jobs(brand, id, 0, signal), [brand, id]);
   const olderJobs = useLoad(
@@ -492,17 +541,13 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
     reloadSnapshots,
   ]);
 
-  if (detail.loading && !detail.data) return <Loading />;
-  if (detail.error || !detail.data)
-    return <LoadError message={detail.error || 'Подключение недоступно.'} retry={detail.reload} />;
-  const connection = detail.data;
   const enabled = connection.state === 'active';
   const page = snapshotPage.data?.snapshots ?? [];
   const selected = view.pinned ?? page[0];
   const choices =
     selected && !page.some(({ id }) => id === selected.id) ? [...page, selected] : page;
   async function refresh() {
-    await Promise.all([detail.reload(), jobs.reload(), snapshots.reload()]);
+    await Promise.all([reload(), jobs.reload(), snapshots.reload()]);
   }
 
   return (
@@ -536,11 +581,11 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
             <>
               <Button
                 variant="outline"
-                disabled={action.busy}
+                disabled={action.busy || connection.capabilities?.check === false}
                 onClick={() =>
                   void action.run(async () => {
                     const checked = await crmAPI.check(brand, id);
-                    detail.setData(checked);
+                    onCheck(checked);
                   })
                 }
               >
@@ -548,7 +593,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
               </Button>
               <Button
                 variant="outline"
-                disabled={action.busy}
+                disabled={action.busy || connection.capabilities?.discovery === false}
                 onClick={() =>
                   void action.run(async () => {
                     const options = await crmAPI.options(brand, id);
@@ -773,7 +818,7 @@ function ManageConnection({ brand, id, worker }: { brand: number; id: number; wo
           {selected && (
             <CRMPreview key={selected.id} brand={brand} connection={id} snapshot={selected} />
           )}
-          {selected && (
+          {selected && (connection.capabilities?.import ?? true) && (
             <CRMProductImport
               key={`product-import-${selected.id}`}
               brand={brand}
@@ -796,9 +841,11 @@ export function CRMWorkspace({ brand }: { brand: number }) {
   const [params, setParams] = useSearchParams();
   const [connecting, setConnecting] = useState(false);
   const id = Number(params.get('connection'));
-  const feed = useLoad((signal) => crmAPI.connections(brand, signal), [brand, id]);
+  const [after, setAfter] = useState(0);
+  const feed = useLoad((signal) => crmAPI.connections(brand, signal, after), [brand, id, after]);
   function open(id: number) {
     setConnecting(false);
+    setAfter(0);
     setParams({ tab: 'integrations', connection: String(id) });
   }
   if (feed.errorStatus === 404)
@@ -828,7 +875,26 @@ export function CRMWorkspace({ brand }: { brand: number }) {
             <p>МойСклад</p>
             <Button onClick={() => setConnecting(true)}>Подключить МойСклад</Button>
           </section>
+          {feed.data.bitrix24_simulator &&
+            !feed.data.connections.some(
+              (c) => c.provider === 'bitrix24' && c.state !== 'revoked',
+            ) && <PortalPanel brand={brand} done={open} />}
           <Connections connections={feed.data.connections} />
+          <div className="button-row">
+            {after > 0 && (
+              <Button variant="outline" onClick={() => setAfter(0)}>
+                В начало списка
+              </Button>
+            )}
+            {feed.data.connections.length === 50 && (
+              <Button
+                variant="outline"
+                onClick={() => setAfter(feed.data?.connections.at(-1)?.id ?? 0)}
+              >
+                Следующие подключения
+              </Button>
+            )}
+          </div>
         </>
       )}
     </section>

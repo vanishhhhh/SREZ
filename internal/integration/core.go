@@ -11,16 +11,27 @@ type AccountID string
 type ExternalID string
 type Currency string
 
+const (
+	MoySklad        ProviderID = "moysklad"
+	Bitrix24        ProviderID = "bitrix24"
+	MoySkladVersion            = "moysklad/1.2"
+)
+
 const RUB Currency = "RUB"
 
-// Credentials keeps the bearer token out of formatted diagnostics.
+// Credentials keeps provider secrets out of formatted diagnostics.
 type Credentials struct{ token string }
 
-func BearerToken(token string) Credentials     { return Credentials{token: token} }
+func Secret(value string) Credentials { return Credentials{token: value} }
+func (c Credentials) Secret() string  { return c.token }
+
+// BearerToken preserves the existing MoySklad API.
+func BearerToken(token string) Credentials     { return Secret(token) }
 func (c Credentials) BearerToken() string      { return c.token }
 func (Credentials) Format(s fmt.State, _ rune) { _, _ = s.Write([]byte("[redacted]")) }
 
 type ConnectionConfig struct {
+	Portal          *PortalSettings
 	ExpectedAccount AccountID
 	Stores          []ExternalID
 	PriceType       ExternalID
@@ -28,11 +39,13 @@ type ConnectionConfig struct {
 }
 
 type ConnectionIdentity struct {
-	Provider   ProviderID
-	Account    AccountID
-	Stores     []ExternalID
-	StoreNames map[ExternalID]string
-	PriceTypes []PriceType
+	// Supplied by a portal checker, never accepted as a client-provided account ID.
+	VerifiedDomain string
+	Provider       ProviderID
+	Account        AccountID
+	Stores         []ExternalID
+	StoreNames     map[ExternalID]string
+	PriceTypes     []PriceType
 }
 
 type PriceType struct {
@@ -176,27 +189,60 @@ type Page[T any] struct {
 }
 
 type Snapshot struct {
-	Identity   ConnectionIdentity
-	PriceType  ExternalID
-	CurrencyID ExternalID
-	StartedAt  time.Time
-	FinishedAt time.Time
-	Products   []Page[Product]
-	Offers     []Page[Offer]
-	Stock      []Page[StockObservation]
+	AdapterVersion string
+	Identity       ConnectionIdentity
+	PriceType      ExternalID
+	CurrencyID     ExternalID
+	StartedAt      time.Time
+	FinishedAt     time.Time
+	Products       []Page[Product]
+	Offers         []Page[Offer]
+	Stock          []Page[StockObservation]
+}
+
+type Provider interface {
+	Provider() ProviderID
+}
+
+type ConnectionChecker interface {
+	CheckConnection(context.Context, ConnectionConfig, Credentials) (ConnectionIdentity, error)
 }
 
 type Adapter interface {
-	Provider() ProviderID
-	CheckConnection(context.Context, ConnectionConfig, Credentials) (ConnectionIdentity, error)
+	Provider
+	ConnectionChecker
+}
+
+type CatalogReader interface {
 	ReadCatalog(context.Context, ConnectionConfig, Credentials) (Snapshot, error)
 }
 
-// Registry is initialized explicitly by callers and is read-only after construction.
-type Registry struct{ adapters map[ProviderID]Adapter }
+// Deal export and reconciliation are independent of catalog access.
+type DealExporter interface {
+	CreateDeal(context.Context, Credentials, Deal) (ExternalID, error)
+}
 
-func NewRegistry(adapters ...Adapter) (Registry, error) {
-	registry := Registry{adapters: make(map[ProviderID]Adapter, len(adapters))}
+type DealReconciler interface {
+	FindDeals(context.Context, Credentials, string) ([]ExternalID, error)
+}
+
+type Deal struct {
+	ExternalKey  string
+	BrandOrderID int64
+	Total        Money
+}
+
+// ReservedProvider has no transport or operations. It allows older installations
+// to read connection metadata before the actual adapter is enabled.
+type ReservedProvider ProviderID
+
+func (p ReservedProvider) Provider() ProviderID { return ProviderID(p) }
+
+// Registry is initialized explicitly by callers and is read-only after construction.
+type Registry struct{ adapters map[ProviderID]Provider }
+
+func NewRegistry(adapters ...Provider) (Registry, error) {
+	registry := Registry{adapters: make(map[ProviderID]Provider, len(adapters))}
 	for _, adapter := range adapters {
 		if adapter == nil {
 			return Registry{}, &Error{Code: InvalidConfig}
@@ -210,7 +256,17 @@ func NewRegistry(adapters ...Adapter) (Registry, error) {
 	return registry, nil
 }
 
-func (r Registry) Lookup(id ProviderID) (Adapter, bool) {
+func (r Registry) Lookup(id ProviderID) (Provider, bool) {
 	adapter, exists := r.adapters[id]
 	return adapter, exists
+}
+
+func (r Registry) Checker(id ProviderID) (Adapter, bool) {
+	a, ok := r.adapters[id].(Adapter)
+	return a, ok
+}
+
+func (r Registry) Catalog(id ProviderID) (CatalogReader, bool) {
+	a, ok := r.adapters[id].(CatalogReader)
+	return a, ok
 }

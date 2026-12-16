@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"srez/internal/entities"
+	"srez/internal/integration"
 	"srez/internal/usecase"
 )
 
@@ -59,6 +60,9 @@ func (q *CRMQueue) enqueue(ctx context.Context, actor, brand, connection int64, 
 		c, err := t.Connection(ctx, connection)
 		if err != nil {
 			return err
+		}
+		if c.Provider != integration.MoySklad {
+			return usecase.ErrResourceHidden
 		}
 		var previous struct {
 			CRMJob
@@ -181,7 +185,7 @@ func (q *CRMQueue) ClaimForBrands(ctx context.Context, worker string, brands []i
         WHERE j.state IN ('pending','retrying') AND j.available_at<=clock_timestamp()
             AND ($3::bigint[] IS NULL OR j.brand_id=ANY($3))
             AND j.deadline_at>clock_timestamp() AND j.attempts<j.max_attempts
-            AND c.state='active' AND c.config_generation=j.config_generation
+            AND c.provider='moysklad' AND c.state='active' AND c.config_generation=j.config_generation
             AND c.credential_generation=j.credential_generation AND m.role='owner' AND m.status='active'
         ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1
     )
@@ -211,14 +215,14 @@ func (q *CRMQueue) Recover(ctx context.Context) (int64, error) {
 func (q *CRMQueue) RecoverForBrands(ctx context.Context, brands []int64) (int64, error) {
 	res, err := q.db.ExecContext(ctx, `WITH expired AS (
         SELECT j.brand_id,j.connection_id,j.id,j.state,j.attempts,j.max_attempts,j.deadline_at,
-            m.user_id IS NOT NULL AND c.state='active' AND
+            m.user_id IS NOT NULL AND c.provider='moysklad' AND c.state='active' AND
                 (c.config_generation,c.credential_generation)=(j.config_generation,j.credential_generation) AS authorized,
             clock_timestamp()+`+crmRetryDelay+` AS retry_at
         FROM crm_jobs j JOIN crm_connections c ON (c.brand_id,c.id)=(j.brand_id,j.connection_id)
         LEFT JOIN brand_memberships m
             ON (m.brand_id,m.user_id)=(j.brand_id,j.requested_by) AND m.role='owner' AND m.status='active'
         WHERE j.state IN ('pending','retrying','running') AND ($1::bigint[] IS NULL OR j.brand_id=ANY($1)) AND
-            (m.user_id IS NULL OR c.state<>'active'
+            (m.user_id IS NULL OR c.provider<>'moysklad' OR c.state<>'active'
                 OR (c.config_generation,c.credential_generation)<>(j.config_generation,j.credential_generation)
                 OR (j.state='running' AND j.lease_until<=clock_timestamp())
                 OR (j.state IN ('pending','retrying') AND j.deadline_at<=clock_timestamp()))
@@ -282,7 +286,7 @@ func (q *CRMQueue) updateLease(ctx context.Context, lease CRMJob, action, diagno
 		if err != nil {
 			return err
 		}
-		if c.State != usecase.CRMActive || c.ConfigGeneration != lease.ConfigGeneration ||
+		if c.Provider != integration.MoySklad || c.State != usecase.CRMActive || c.ConfigGeneration != lease.ConfigGeneration ||
 			c.CredentialGeneration != lease.CredentialGeneration {
 			return ErrCRMLeaseLost
 		}

@@ -31,6 +31,17 @@ if (process.argv[2] === 'exclude') {
   console.log('^TestPostgres(' + Object.values(plan).flatMap(({ tests }) => tests).join('|') + ')$');
 } else {
   const name = process.argv[2];
+  // Extra tagged coverage. Keep the untagged regression tests in the full run.
+  plan['crm-simulator'] = {
+    database: 'srez_crm_fixture',
+    tests: [
+      'CRM09CUpgradePreservesMoySklad', 'CRMPortalIsolation', 'CRMBitrix24', 'CRMExport',
+      'CRMConcurrentProviders', 'CRMRefundBeforePreview', 'CRMCheckoutDuringPortalOutage',
+      'CRMTrial', 'CRMNewDestination', 'CRMBeforeDispatch', 'CRMApplicationRestart',
+    ],
+    options: ['-tags=crmqa', '-timeout=480s'],
+    flags: { GIN_MODE: 'release', CRM_QA_PORT: '' },
+  };
   const lane = plan[name];
   if (!Object.hasOwn(plan, name)) throw Error('Unknown PostgreSQL QA lane');
   const password = randomBytes(24).toString('hex');
@@ -63,7 +74,7 @@ if (process.argv[2] === 'exclude') {
     }
     const tests = lane.tests.map((test) => 'TestPostgres' + test);
     const output = spawnSync('go', [
-      'test', '-race', '-json', '-count=1', '-timeout=180s',
+      'test', '-race', '-json', '-count=1', ...(lane.options || ['-timeout=180s']),
       ...(lane.packages || ['./internal/storage/postgresql']), '-run', '^(' + tests.join('|') + ')$',
     ], {
       env: { ...process.env, ...lane.flags, TEST_DATABASE_URL: `postgres://${user}:${password}@127.0.0.1:${port}/${lane.database}?sslmode=disable` },

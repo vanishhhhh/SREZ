@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyCRMReport } from './qa-crm-workspace.mjs';
+import { verifyCRMReport, verifyBitrix24Report } from './qa-crm-workspace.mjs';
 
 const file = 'crm-workspace.spec.ts';
 const ownerSync = 'owner connects a local MoySklad fixture and previews an atomic snapshot on desktop and mobile';
@@ -28,6 +28,30 @@ function report(owner = ownerSync) {
 test('requires clean passes for the CRM sync and stacked import suites', () => {
   assert.equal(verifyCRMReport(report()).at(-1), ownerSync);
   assert.equal(verifyCRMReport(report(ownerImport)).at(-1), ownerImport);
+});
+
+test('requires both Bitrix24 scenarios to pass once on the isolated fixture', () => {
+  const data = report();
+  const suite = data.suites[0];
+  data.stats.expected = 2;
+  suite.file = 'bitrix24.spec.ts';
+  suite.specs.pop();
+  for (const spec of suite.specs) spec.file = suite.file;
+  suite.specs[0].title = 'Bitrix24 desktop: coexistence, credential check and rotation, pause and resume';
+  suite.specs[1].title = 'Bitrix24 mobile: invalid key, local discovery and cancel without saving';
+  assert.equal(verifyBitrix24Report(data).length, 2);
+  assert.throws(() => verifyBitrix24Report(report()));
+  for (const change of [
+    copy => { copy.suites[0].specs.pop(); },
+    copy => { copy.suites[0].specs[1].title = suite.specs[0].title; },
+    copy => { copy.suites[0].specs[0].tests[0].results[0].retry = 1; },
+    copy => { copy.suites[0].specs[1].tests[0].status = 'skipped'; },
+    copy => { copy.stats.flaky = 1; },
+  ]) {
+    const copy = structuredClone(data);
+    change(copy);
+    assert.throws(() => verifyBitrix24Report(copy));
+  }
 });
 
 test('rejects empty reports and missing or substituted CRM scenarios', () => {

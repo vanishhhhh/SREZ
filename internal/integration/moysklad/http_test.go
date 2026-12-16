@@ -92,6 +92,9 @@ func TestRetryAfter(t *testing.T) {
 
 func TestDecodedBodyLimit(t *testing.T) {
 	a := testAdapter(t, true, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Accept"); got != "application/json;charset=utf-8" {
+			t.Errorf("MoySklad Remap JSON Accept header got %q", got)
+		}
 		if r.Header.Get("Accept-Encoding") != "gzip" {
 			t.Error("gzip not negotiated")
 		}
