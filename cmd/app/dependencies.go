@@ -29,6 +29,7 @@ type application struct {
 	orders      *usecase.Orders
 	media       *usecase.Media
 	payments    *payments.Service
+	exports     *postgresql.CRMExportQueue
 	crm         *usecase.CRM
 	fileImports *postgresql.CRMImports
 }
@@ -106,7 +107,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{drops: drops, handler: h, orders: orders, media: media, payments: paymentService, crm: crm, fileImports: fileImports}, nil
+	return application{drops: drops, handler: h, orders: orders, media: media, payments: paymentService, crm: crm, exports: buildExportQueue(db, crm), fileImports: fileImports}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
@@ -196,6 +197,12 @@ func buildAuth(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *se
 }
 
 func (app application) startWorkers(ctx context.Context) {
+	if app.exports != nil {
+		if os.Getenv("SREZ_BITRIX24_SIMULATOR") == "true" && os.Getenv("SREZ_BITRIX24_SIMULATE_DEALS") == "true" {
+			go (postgresql.SimulatorWorker{Queue: app.exports, CRM: app.crm}).Run(ctx, func() { log.Print("crm_simulation_failed") })
+		}
+		go app.exports.Run(ctx, func() { log.Print("crm_export_preview_failed") })
+	}
 	if app.payments != nil {
 		go app.payments.Run(ctx, func(error) { log.Print("sandbox_payment_reconciliation_failed") })
 	}

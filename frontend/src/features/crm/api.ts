@@ -9,16 +9,41 @@ export type CRMSettings = {
   currency_id: string;
   currency: 'RUB';
 };
+type CRMCapabilities = {
+  check: boolean;
+  discovery: boolean;
+  catalog: boolean;
+  import: boolean;
+  deals: boolean;
+};
+
 export type CRMConnection = {
+  simulations?: { order: number; deal: number; state: string; reason: string; next: string }[];
+  capabilities?: CRMCapabilities;
   id: number;
-  provider: 'moysklad';
   state: 'active' | 'disabled' | 'revoked';
-  settings: CRMSettings;
   last_checked_at: string;
   last_synced_at: string | null;
   last_product_count: number | null;
   diagnostic: string;
-};
+} & (
+  | { provider: 'moysklad'; settings: CRMSettings }
+  | { provider: 'bitrix24'; settings?: { portal?: PortalSettings } }
+);
+
+export function hasCatalog(
+  connection: CRMConnection,
+): connection is CRMConnection & { provider: 'moysklad' } {
+  // Before CRM-06 the server only returned MoySklad and omitted capabilities.
+  return connection.provider === 'moysklad' && (connection.capabilities?.catalog ?? true);
+}
+
+export function providerName(provider: CRMConnection['provider']) {
+  if (provider === 'moysklad') return 'МойСклад';
+  if (provider === 'bitrix24') return 'Битрикс24';
+  return 'CRM';
+}
+
 export type CRMJob = {
   id: number;
   state: 'pending' | 'running' | 'retrying' | 'succeeded' | 'failed' | 'cancelled';
@@ -88,7 +113,14 @@ const diagnostics: Readonly<Record<string, string>> = {
   worker_disabled: 'Синхронизация отключена для этого окружения.',
 };
 
-export function crmDiagnostic(code?: string) {
+export function crmDiagnostic(code?: string, provider: CRMConnection['provider'] = 'moysklad') {
+  if (provider !== 'moysklad') {
+    if (!code || ['ok', 'disabled', 'revoked'].includes(code)) return;
+    if (code === 'account_mismatch')
+      return 'Проверьте, что доступ относится к сохранённому порталу.';
+    if (code === 'permission_denied') return 'Недостаточно прав на портале.';
+    return 'Проверьте подключение к ' + providerName(provider) + '.';
+  }
   return code && Object.hasOwn(diagnostics, code) ? diagnostics[code] : undefined;
 }
 
@@ -114,9 +146,35 @@ function checkedOptions(options: CRMOptions) {
   return options;
 }
 
+export type PortalSettings = {
+  category_id: number;
+  stage_id: string;
+  key_field: string;
+  responsible_id: number;
+};
+export type PortalOptions = {
+  funnels: { id: number; name: string; stages: { id: string; name: string }[] }[];
+  fields: string[];
+};
 export const crmAPI = {
-  connections: (brand: number, signal: AbortSignal) =>
-    request<{ connections: CRMConnection[]; worker_enabled: boolean }>(brand, connections, {
+  portalOptions: (brand: number, token: string) =>
+    request<PortalOptions>(brand, '/discovery', {
+      method: 'POST',
+      body: { provider: 'bitrix24', token },
+    }),
+  portalCreate: (brand: number, token: string, portal: PortalSettings) =>
+    request<CRMConnection>(brand, connections, {
+      method: 'POST',
+      body: { provider: 'bitrix24', token, settings: { portal } },
+    }),
+  resume: (brand: number, id: number) =>
+    request<CRMConnection>(brand, path(id) + '/resume', { method: 'POST' }),
+  connections: (brand: number, signal: AbortSignal, after = 0) =>
+    request<{
+      connections: CRMConnection[];
+      worker_enabled: boolean;
+      bitrix24_simulator?: boolean;
+    }>(brand, connections + (after ? '?after=' + after : ''), {
       signal,
     }),
   connection: (brand: number, id: number, signal: AbortSignal) =>

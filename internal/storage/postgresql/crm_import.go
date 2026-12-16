@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"srez/internal/entities"
+	"srez/internal/integration"
 	"srez/internal/usecase"
 )
 
@@ -109,7 +110,7 @@ func (s *CRMImports) withOwner(ctx context.Context, scope usecase.ImportScope,
 		if err != nil {
 			return err
 		}
-		if conn.Provider != "moysklad" {
+		if conn.Provider != integration.MoySklad {
 			return usecase.ErrResourceHidden
 		}
 		return fn(t, brand, conn)

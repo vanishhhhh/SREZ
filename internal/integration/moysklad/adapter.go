@@ -12,7 +12,7 @@ import (
 	"srez/internal/integration"
 )
 
-const ProviderID integration.ProviderID = "moysklad"
+const ProviderID = integration.MoySklad
 
 const (
 	storesPath     = "/entity/store/"
@@ -103,7 +103,8 @@ func (a *Adapter) ReadCatalog(ctx context.Context, cfg integration.ConnectionCon
 		return integration.Snapshot{}, transportError(ctx, err, integration.ProviderUnavailable)
 	}
 	return integration.Snapshot{
-		Identity: identity, StartedAt: startedAt, FinishedAt: time.Now().UTC(),
+		AdapterVersion: integration.MoySkladVersion,
+		Identity:       identity, StartedAt: startedAt, FinishedAt: time.Now().UTC(),
 		PriceType: cfg.PriceType, CurrencyID: cfg.CurrencyID,
 		Products: paginate(products, a.pageSize),
 		Offers:   paginate(offers, a.pageSize),

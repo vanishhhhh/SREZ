@@ -70,12 +70,17 @@ type crmFixture struct {
 	access [2]string
 }
 
-func newCRMFixture(t *testing.T, provider integration.Adapter) crmFixture {
+func newCRMFixture(t *testing.T, providers ...integration.Provider) crmFixture {
 	t.Helper()
-	ctx := context.Background()
 	db := testDB(t)
 	migrate(t, db)
-	registry, err := integration.NewRegistry(provider)
+	return crmFixtureWithDB(t, db, providers...)
+}
+
+func crmFixtureWithDB(t *testing.T, db *sqlx.DB, providers ...integration.Provider) crmFixture {
+	t.Helper()
+	ctx := context.Background()
+	registry, err := integration.NewRegistry(providers...)
 	if err != nil {
 		t.Fatal(err)
 	}

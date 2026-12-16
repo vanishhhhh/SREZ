@@ -38,7 +38,7 @@ func snapshotFixture(cfg integration.ConnectionConfig) integration.Snapshot {
 	stock := integration.StockObservation{OfferID: o.ID, OfferKind: o.Kind, StoreID: cfg.Stores[0], Kind: integration.FreeStock,
 		Quantity: &qty, State: integration.StockObserved, ObservedAt: now}
 	pagination := integration.Pagination{Limit: 1, Total: 1}
-	return integration.Snapshot{Identity: integration.ConnectionIdentity{
+	return integration.Snapshot{AdapterVersion: integration.MoySkladVersion, Identity: integration.ConnectionIdentity{
 		Provider: "moysklad", Account: cfg.ExpectedAccount, Stores: cfg.Stores,
 		StoreNames: map[integration.ExternalID]string{cfg.Stores[0]: "Основной склад"},
 	},

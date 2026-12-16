@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"srez/internal/entities"
+	"srez/internal/integration"
 	"srez/internal/usecase"
 )
 
@@ -76,7 +77,7 @@ func (s *CRMImports) process(ctx context.Context, brands []int64, file bool) (bo
 			return cancelImport(ctx, t, work.ID, "access_changed")
 		case scope.File:
 			return processImportItem(ctx, t, work.ID, writeFileImportProduct)
-		case conn.Provider != "moysklad" || conn.State != usecase.CRMActive ||
+		case conn.Provider != integration.MoySklad || conn.State != usecase.CRMActive ||
 			conn.ConfigGeneration != job.Config || conn.CredentialGeneration != job.Credential:
 			return cancelImport(ctx, t, work.ID, "snapshot_changed")
 		}

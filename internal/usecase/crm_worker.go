@@ -57,7 +57,7 @@ func (s *CRM) runSync(ctx context.Context, job CRMJob) error {
 	if err != nil {
 		return s.finishSyncError(ctx, job, err)
 	}
-	adapter, ok := s.registry.Lookup(connection.Provider)
+	adapter, ok := s.registry.Catalog(connection.Provider)
 	if !ok {
 		return s.finishSyncError(ctx, job, &integration.Error{Code: integration.InvalidConfig})
 	}
