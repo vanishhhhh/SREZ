@@ -1,6 +1,13 @@
 import { addStudioBlock, openStudioBlockActions, stylePanel } from './studio-fixtures';
 import { expect, test } from '@playwright/test';
-import { account, login, noOverflow, requireMVP, seedCatalog } from './mvp-fixtures';
+import {
+  account,
+  expectIdentity,
+  login,
+  noOverflow,
+  requireMVP,
+  seedCatalog,
+} from './mvp-fixtures';
 import { uploadFixture } from './media-fixture';
 
 test('owner edits and previews a brand page, publishes a snapshot, and handles revision conflicts', async ({
@@ -132,6 +139,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await page.locator('header').getByRole('link', { name: 'SREZ — главная' }).click();
     await page.getByRole('button', { name: 'Продолжить без сохранения' }).click();
     await expect(page).toHaveURL(baseURL + '/');
+    await expectIdentity(page, owner.username);
 
     for (const width of [1440, 834, 390, 360]) {
       await page.setViewportSize({ width, height: 900 });
@@ -143,6 +151,9 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
         ['/orders', 'Мои заказы', 'orders'],
       ]) {
         await page.goto(path);
+        // Public content can render before session restoration completes.
+        // Finish it before the next navigation to an authenticated page.
+        if (path === publicPath) await expectIdentity(page, owner.username);
         await expect(
           page.getByRole('heading', { level: 1, name: title, exact: true }),
         ).toBeVisible();
