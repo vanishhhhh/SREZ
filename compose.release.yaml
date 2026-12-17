@@ -1,0 +1,12 @@
+# Last layer for both environments. Only the trusted release record supplies these references.
+services:
+  app:
+    build: !reset null
+    image: ${SREZ_RELEASE_APP:?missing approved app digest}
+    labels:
+      org.opencontainers.image.revision: ${SREZ_RELEASE_SHA:?missing release commit}
+  frontend:
+    build: !reset null
+    image: ${SREZ_RELEASE_FRONTEND:?missing approved frontend digest}
+    labels:
+      org.opencontainers.image.revision: ${SREZ_RELEASE_SHA:?missing release commit}

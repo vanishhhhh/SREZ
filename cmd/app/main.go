@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"srez/internal/config"
+	"srez/internal/knobs"
 	"srez/internal/security"
 	"srez/internal/usecase"
 )
@@ -23,6 +24,14 @@ func main() {
 }
 
 func run() error {
+	if os.Getenv("SREZ_VALIDATE_KNOBS") == "true" {
+		if err := knobs.Validate(os.LookupEnv); err != nil {
+			return err
+		}
+		if os.Getenv("SREZ_BITRIX24_EXPORT_QUEUE_ENABLED") == "true" && os.Getenv("SREZ_BITRIX24_EXPORT_ENV") == "" {
+			return fmt.Errorf("Bitrix24 export environment is missing")
+		}
+	}
 	cfg := config.Must()
 	authCfg, err := config.LoadAuth()
 	if err != nil {
@@ -37,6 +46,11 @@ func run() error {
 		return fmt.Errorf("invalid security keys")
 	}
 
+	if os.Getenv("SREZ_VALIDATE_KNOBS") == "true" && os.Getenv("SREZ_CRM_ENABLED") == "true" {
+		if _, err := crmKeys(authCfg); err != nil {
+			return fmt.Errorf("invalid CRM configuration")
+		}
+	}
 	db, err := openPostgres(cfg.DatabaseURL)
 	if err != nil {
 		return err
