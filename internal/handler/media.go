@@ -44,6 +44,8 @@ func (h *Handler) deleteBrandMedia(c *gin.Context) {
 
 func mediaHTTPError(c *gin.Context, e error) {
 	switch {
+	case errors.Is(e, usecase.ErrVideoFormat):
+		c.JSON(400, errorResponse{"invalid campaign video format"})
 	case errors.Is(e, usecase.ErrMediaFormat):
 		c.JSON(400, errorResponse{"unsupported image format"})
 	case errors.Is(e, usecase.ErrMediaResolution):
