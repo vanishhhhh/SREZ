@@ -35,7 +35,8 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(studioPath);
     await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Открыть предпросмотр' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Холст' })).toBeHidden();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByRole('combobox', { name: 'Композиция блока «Обложка»' }).selectOption('split');
     const productsRow = page.locator('[data-editor-block=products]');
     const contactsRow = page.locator('[data-editor-block=contacts]');
@@ -117,7 +118,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
       if (width < 761) {
-        const open = page.getByRole('button', { name: 'Открыть предпросмотр' });
+        const open = page.getByRole('button', { name: 'Холст' });
         if (await open.isVisible()) await open.click();
         await page.getByRole('button', { name: 'Телефон', exact: true }).click();
         await expect(page.locator('.brand-builder__frame')).toHaveClass(/--mobile/);
@@ -128,7 +129,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
             path: testInfo.outputPath('builder-mobile-preview.png'),
             fullPage: true,
           });
-        await page.getByRole('button', { name: 'К редактированию' }).click();
+        await page.getByRole('button', { name: 'Настройки' }).click();
         if (width === 390)
           await page.screenshot({
             path: testInfo.outputPath('builder-mobile-editor.png'),
@@ -285,14 +286,14 @@ test('curated products follow the published snapshot and current public catalog'
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       if (width === 390) {
-        const open = page.getByRole('button', { name: 'Открыть предпросмотр' });
+        const open = page.getByRole('button', { name: 'Холст' });
         if (await open.isVisible()) await open.click();
         await page.getByRole('button', { name: 'Телефон', exact: true }).click();
       }
       await expect(preview).toBeVisible();
       await expect(preview.locator('h3')).toHaveText(names);
       await noOverflow(page);
-      if (width === 390) await page.getByRole('button', { name: 'К редактированию' }).click();
+      if (width === 390) await page.getByRole('button', { name: 'Настройки' }).click();
       await visitor.setViewportSize({ width, height: 900 });
       await visitor.reload();
       await expect(published.locator('h2')).toHaveText('Выбор марки');

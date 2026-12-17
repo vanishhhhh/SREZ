@@ -145,6 +145,7 @@ test('V4 art direction survives save and publish, mirrors desktop photos and pre
     await page.getByText('Логотип шапки', { exact: true }).click();
     await choose('Форма логотипа шапки').selectOption('circle');
     await choose('Размер логотипа шапки').selectOption('small');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=hero]')
       .getByRole('button', { name: /Настроить/ })
@@ -164,6 +165,7 @@ test('V4 art direction survives save and publish, mirrors desktop photos and pre
     );
     await expect(frame.locator('[data-block-id="two"] h2')).toHaveCSS('font-family', /Georgia/);
 
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-id="two"]')
       .getByRole('button', { name: /Настроить/ })
@@ -180,6 +182,7 @@ test('V4 art direction survives save and publish, mirrors desktop photos and pre
     await pairEditor.getByRole('combobox', { name: 'Ширина содержимого' }).selectOption('full');
     await pairEditor.getByRole('combobox', { name: 'Внешние поля секции' }).selectOption('wide');
 
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-id="three"]')
       .getByRole('button', { name: /Настроить/ })

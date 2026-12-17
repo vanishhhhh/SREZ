@@ -41,7 +41,10 @@ test('pending uploads gate writes and late save responses preserve local edits',
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
     const story = page.locator('[data-editor-block="story"]');
     await story.getByRole('button', { name: /Настроить блок/ }).click();
-    const selectStory = () => story.getByRole('button', { name: /Настроить блок/ }).click();
+    const selectStory = async () => {
+      await page.getByRole('button', { name: 'Структура', exact: true }).click();
+      await story.getByRole('button', { name: /Настроить блок/ }).click();
+    };
     const selected = propertyPanel(page).getByRole('button', { name: /^Библиотека фото 1,/ });
     const started = gate(),
       deliver = gate();
@@ -564,7 +567,7 @@ test('preview reproduces published geometry and transfers focus on a phone', asy
     await page.keyboard.press('Enter');
     await expect(preview.locator('[data-block-id="visual-3"]')).toBeFocused();
     await page.screenshot({ path: info.outputPath('preview-390.png') });
-    await page.getByRole('button', { name: 'К редактированию' }).click();
+    await page.getByRole('button', { name: 'Структура' }).click();
     await expect(trigger).toBeFocused();
     await openStudioBlockActions(first);
     const up = first.getByRole('button', { name: /Переместить блок 6, Фотография.*выше/ });

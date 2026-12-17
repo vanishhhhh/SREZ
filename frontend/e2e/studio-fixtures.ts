@@ -16,11 +16,13 @@ export async function addStudioBlock(page: Page, type: BlockType) {
 }
 
 export async function openStudioBlockActions(row: Locator) {
+  await row.page().getByRole('button', { name: 'Структура', exact: true }).click();
   const closed = row.locator('.studio-outline__menu:not([open]) > summary');
   if (await closed.count()) await closed.click();
 }
 
 export async function stylePanel(page: Page) {
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await page.getByRole('button', { name: 'Стиль страницы', exact: true }).click();
 }
 

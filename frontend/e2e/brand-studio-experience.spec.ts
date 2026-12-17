@@ -88,7 +88,10 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
     const iframe = page.locator('iframe[title="Предпросмотр витрины"]');
     const canvas = page.frameLocator('iframe[title="Предпросмотр витрины"]');
-    const outline = page.getByRole('complementary', { name: 'Структура страницы' });
+    const outline = page.getByRole('complementary', {
+      name: 'Структура страницы',
+      includeHidden: true,
+    });
     const props = propertyPanel(page);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     async function canvasPoint(selector: string) {
@@ -210,6 +213,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     await expect(verticalCrop).not.toHaveValue(positionBeforeKey);
     expect(Math.abs((await canvasScroll()) - before)).toBeLessThan(5);
 
+    await button('Структура').click();
     await button('Добавить блок').click();
     await expect(page.getByRole('dialog', { name: 'Библиотека блоков' })).toBeVisible();
     await page.screenshot({ path: info.outputPath('studio-block-library.png') });
@@ -229,6 +233,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     expect(copy).not.toBe(original);
     await props.getByLabel('Позиция блока').selectOption('0');
     await expect(rows.first()).toHaveAttribute('data-editor-id', copy!);
+    await button('Структура').click();
     await rows.first().locator('[draggable=true]').dragTo(rows.nth(2));
     await expect(rows.nth(2)).toHaveAttribute('data-editor-id', copy!);
     await openStudioBlockActions(rows.nth(2));
@@ -302,7 +307,9 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     for (const width of [1920, 1440, 1280, 1024, 834, 390, 360]) {
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
-      const toolbar = await button('Сохранить черновик').boundingBox();
+      const toolbar = await button(
+        width <= 760 ? 'Опубликовать' : 'Сохранить черновик',
+      ).boundingBox();
       expect(toolbar?.y).toBeLessThan(240);
       measurements.push({ width, toolbarTop: toolbar?.y });
       if (width === 1440) await page.screenshot({ path: info.outputPath('studio-20-blocks.png') });
@@ -310,7 +317,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
         await page.screenshot({ path: info.outputPath('studio-mobile-structure.png') });
     }
     await rows.last().scrollIntoViewIfNeeded();
-    await expect(button('Сохранить черновик')).toBeInViewport();
+    await expect(button('Опубликовать')).toBeInViewport();
     const selectionStart = performance.now();
     await rows
       .last()

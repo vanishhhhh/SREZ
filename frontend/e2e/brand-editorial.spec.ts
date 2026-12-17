@@ -111,6 +111,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
       await settings.getByLabel('Заголовок').fill(title);
     }
     const story = page.locator('[data-editor-block="story"]');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await story.getByRole('button', { name: /Настроить/ }).click();
     const props = propertyPanel(page);
     await props.getByRole('radio', { name: 'Узкое изображение справа' }).check();
@@ -210,7 +211,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await openStudioBlockActions(single);
     await single.getByRole('button', { name: /^Удалить блок/ }).click();
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-    await expect(page.getByText('Есть черновик с изменениями.')).toBeVisible();
+    await expect(page.getByText('Черновик сохранён. Витрина не изменилась')).toBeVisible();
     await visitor.reload();
     await expect(visitor.locator('[data-brand-block="image"]')).toHaveCount(1);
     await page.reload();
@@ -223,7 +224,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
       await page.setViewportSize({ width, height: 920 });
       await noOverflow(page);
     }
-    await page.getByRole('button', { name: 'Открыть предпросмотр' }).click();
+    await page.getByRole('button', { name: 'Холст' }).click();
     await page.getByRole('button', { name: 'Телефон', exact: true }).click();
     await expect(
       page
@@ -258,20 +259,20 @@ test('empty brand preview avoids empty columns and story can be omitted from V3'
     await login(page, owner);
     await page.setViewportSize({ width: 360, height: 900 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
-    await page.getByRole('button', { name: 'Открыть предпросмотр' }).click();
+    await page.getByRole('button', { name: 'Холст' }).click();
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');
     await expect(preview.getByText('Добавьте баннер в настройках бренда.')).toBeVisible();
     await expect(preview.getByText('Добавьте описание в настройках бренда.')).toBeVisible();
     await expect(preview.locator('.composition-pair__visual')).toHaveCount(0);
     await noOverflow(page);
-    await page.getByRole('button', { name: 'К редактированию' }).click();
+    await page.getByRole('button', { name: 'Структура' }).click();
     const story = page.locator('[data-editor-block="story"]');
     await openStudioBlockActions(story);
     await story.getByRole('button', { name: /^Удалить блок/ }).click();
-    await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+    await page.getByRole('button', { name: 'Сохранить' }).click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     await addStudioBlock(page, 'image');
-    await page.getByRole('button', { name: 'Открыть предпросмотр' }).click();
+    await page.getByRole('button', { name: 'Холст' }).click();
     await expect(preview.getByText('Выберите изображения для блока.')).toBeVisible();
   } finally {
     await api.dispose();

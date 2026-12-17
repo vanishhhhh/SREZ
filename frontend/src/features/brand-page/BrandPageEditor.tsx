@@ -69,7 +69,7 @@ import type { Brand } from '../../lib/types';
 import { EditorialSettings, HeroSize } from './EditorialSettings';
 import { BrandPageRenderer, useBrandPageProducts } from './BrandPageRenderer';
 
-const compactWorkspace = '(max-width: 1150px)';
+const compactWorkspace = '(max-width: 760px)';
 type Placement = { id: string; index: number };
 function placementsFor(ids: string[]): Placement[] {
   return ids.flatMap((id, index) =>
@@ -138,13 +138,12 @@ function BrandPageForm({
   const previewID = useId();
   const paletteID = useId();
   const [jump, setJump] = useState<{ id: string; keyboard?: boolean }>();
-  const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const [highlight, setHighlight] = useState((recovered?.config ?? initial.draft).blocks[0].id);
-  const [pane, setPane] = useState<WorkspacePane>('structure');
-  const returnPane = useRef<Exclude<WorkspacePane, 'canvas'>>('structure');
-  const responsiveFocus = useRef<string>(undefined);
-  const [left, setLeft] = useState(true);
-  const [right, setRight] = useState(true);
+  const [phone, setPhone] = useState(() => matchMedia(compactWorkspace).matches);
+  const [pane, setPane] = useState<WorkspacePane>(phone ? 'canvas' : 'structure');
+  const [collapsed, setCollapsed] = useState<'structure' | 'properties'>();
+  const previewTrigger = useRef<HTMLButtonElement | null>(null);
+  const sidebar = !phone && pane === 'canvas' && !collapsed ? 'structure' : pane;
   const [stylePanel, setStylePanel] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [insertAt, setInsertAt] = useState<string>();
@@ -186,22 +185,15 @@ function BrandPageForm({
   }, [fullscreen]);
   useEffect(() => {
     const compact = matchMedia(compactWorkspace);
-    function restoreResponsiveFocus() {
-      const pane = responsiveFocus.current;
-      if (!pane || canvas.current?.matches(':modal')) return;
-      const active = document.activeElement;
-      if (active && active !== document.body && active.getClientRects().length) return;
-      const target = compact.matches
-        ? previewID + '-' + pane + '-tab'
-        : pane === 'structure'
-          ? previewID + '-collapse-structure'
-          : pane === 'canvas'
-            ? previewID + '-title'
-            : previewID + '-' + pane + '-inspector';
-      document.getElementById(target)?.focus({ preventScroll: true });
+    function resize() {
+      setPhone(compact.matches);
+      setCollapsed(undefined);
+      const canvasTab = document.getElementById(previewID + '-canvas-tab');
+      if (!compact.matches && document.activeElement === canvasTab)
+        document.getElementById(previewID + '-title')?.focus({ preventScroll: true });
     }
-    compact.addEventListener('change', restoreResponsiveFocus);
-    return () => compact.removeEventListener('change', restoreResponsiveFocus);
+    compact.addEventListener('change', resize);
+    return () => compact.removeEventListener('change', resize);
   }, [previewID]);
   const [localMedia, setLocalMedia] = useState<number[]>([]);
   const uploadCounter = useRef(0);
@@ -252,30 +244,9 @@ function BrandPageForm({
     setCropTarget((previous) => (previous?.blockID === id ? previous : undefined));
     setHighlight(id);
     setStylePanel(false);
-    if (target === 'properties') setRight(true);
+    setCollapsed(undefined);
     setPane(target);
     if (scroll) setJump({ id, keyboard: target === 'canvas' });
-  }
-  function findInPreview(id: string, trigger: HTMLButtonElement) {
-    previewTrigger.current = trigger;
-    returnPane.current = 'structure';
-    selectBlock(id, 'canvas');
-  }
-  function togglePreview(trigger: HTMLButtonElement) {
-    if (pane === 'canvas') {
-      setPane(returnPane.current);
-      setJump(undefined);
-      requestAnimationFrame(() => {
-        const old = previewTrigger.current;
-        const row = document.getElementById(`studio-select-${highlight}`);
-        (old?.isConnected && old.getClientRects().length ? old : row || trigger).focus();
-      });
-      return;
-    }
-    previewTrigger.current = trigger;
-    returnPane.current = pane;
-    setPane('canvas');
-    setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
   const hasSelection = config.blocks.some((item) => item.type === 'collection');
@@ -619,10 +590,14 @@ function BrandPageForm({
         else trigger.focus();
       });
   }
+  const idle = !uploads && !action.busy && !writeLimited && !conflict;
+  const saveReady = idle && validConfig && (dirty || !saved.revision);
+  const publishReady =
+    idle && validConfig && canPublish && !dirty && !!saved.revision && !isPublished;
+
   function save(publish: boolean) {
-    if (publish && !canPublish) return;
-    if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
-      return;
+    if (publish ? !publishReady : !saveReady) return;
+    if (uploadCounter.current || pendingWrite.current) return;
     const controller = new AbortController();
     pendingWrite.current = controller;
     const signal = controller.signal;
@@ -746,17 +721,22 @@ function BrandPageForm({
     ? (block.campaign?.mobile_crop ?? cropImage?.mobile_crop ?? desktopCrop)
     : desktopCrop) ?? { x: 0.5, y: 0.5 };
   function openProperties() {
-    setRight(true);
+    setCollapsed(undefined);
     setStylePanel(false);
     setPane('properties');
   }
   function openStyle() {
     setStylePanel(true);
-    setRight(true);
+    setCollapsed(undefined);
     setPane('style');
   }
-  function rememberFocusedPane(next: 'structure' | 'properties' | 'style') {
-    if (!matchMedia(compactWorkspace).matches) setPane(next);
+  function openStructure() {
+    setCollapsed(undefined);
+    setPane('structure');
+    const trigger = previewTrigger.current;
+    previewTrigger.current = null;
+    if (pane === 'canvas' && trigger?.isConnected)
+      requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
   }
   function focusPaneControl(primary: string, fallback: string) {
     requestAnimationFrame(() => {
@@ -767,17 +747,7 @@ function BrandPageForm({
     });
   }
   return (
-    <section
-      className="brand-builder studio-workspace"
-      onFocusCapture={(event) => {
-        responsiveFocus.current = (event.target as HTMLElement).dataset.studioResponsiveFocus;
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          responsiveFocus.current = undefined;
-        }
-      }}
-    >
+    <section className="brand-builder studio-workspace">
       <header className="studio-workspace__toolbar">
         <div className="studio-workspace__identity">
           <HeaderWordmark />
@@ -787,7 +757,7 @@ function BrandPageForm({
             aria-label="Вернуться в Studio"
           >
             <span aria-hidden="true">←</span>
-            <span className="studio-return-label"> Studio</span>
+            <span className="studio-return-label"> Студия</span>
           </Link>
           <div>
             <h1 title={brand.name}>{brand.name}</h1>
@@ -795,79 +765,31 @@ function BrandPageForm({
         </div>
         <div className="studio-workspace__status" aria-live="polite">
           {sectionMode && <strong>Локальный прототип</strong>}
-          <span>{brand.status === 'active' ? 'Бренд опубликован' : 'Бренд скрыт'}</span>
+          {brand.status !== 'active' && <span>Бренд скрыт</span>}
           <span>
-            {saved.published
-              ? isPublished
+            {dirty
+              ? 'Есть несохранённые правки.'
+              : isPublished && saved.published
                 ? 'Оформление опубликовано.'
-                : 'Есть опубликованная версия'
-              : 'Оформление ещё не опубликовано.'}
+                : saved.revision
+                  ? 'Черновик сохранён. Витрина не изменилась'
+                  : 'Оформление ещё не опубликовано.'}
           </span>
-          {saved.published && (
-            <span>
-              {isPublished ? 'Черновик совпадает с публикацией' : 'Есть черновик с изменениями.'}
-            </span>
-          )}
-          {dirty && <strong>Есть несохранённые правки.</strong>}
-        </div>
-        <div className="studio-workspace__tools">
-          <div role="group" aria-label="Размер предпросмотра" className="studio-segments">
-            <Button
-              variant="ghost"
-              aria-pressed={device === 'desktop'}
-              onClick={() => setDevice('desktop')}
-            >
-              Компьютер
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={device === 'mobile'}
-              onClick={() => setDevice('mobile')}
-            >
-              Телефон
-            </Button>
-          </div>
-          <Button
-            variant="ghost"
-            ref={fullscreenButton}
-            onClick={showFullscreen}
-            aria-label="На весь экран"
-          >
-            <span className="studio-fullscreen-label">На весь экран</span>
-            <span aria-hidden="true" className="studio-fullscreen-icon">
-              ⤢
-            </span>
-          </Button>
         </div>
         <div className="studio-workspace__writes">
-          <Button
-            onClick={() => save(false)}
-            disabled={
-              uploads > 0 ||
-              action.busy ||
-              !validConfig ||
-              writeLimited ||
-              conflict ||
-              (!dirty && saved.revision > 0)
-            }
-          >
-            Сохранить черновик
-          </Button>
-          {canPublish && (
+          {(!phone || dirty) && (
+            <Button key="save" onClick={() => save(false)} disabled={!saveReady}>
+              {phone ? 'Сохранить' : 'Сохранить черновик'}
+            </Button>
+          )}
+          {canPublish && (!phone || publishReady) && (
             <Button
+              key="publish"
               variant="outline"
               onClick={() => save(true)}
-              disabled={
-                uploads > 0 ||
-                action.busy ||
-                dirty ||
-                writeLimited ||
-                !saved.revision ||
-                isPublished ||
-                conflict
-              }
+              disabled={!publishReady}
             >
-              Опубликовать оформление
+              {phone ? 'Опубликовать' : 'Опубликовать оформление'}
             </Button>
           )}
         </div>
@@ -894,60 +816,37 @@ function BrandPageForm({
           </Button>
         )}
       </div>
-      <nav className="studio-workspace__panels" aria-label="Панели редактора">
-        <Button
-          id={previewID + '-structure-tab'}
-          data-studio-responsive-focus="structure"
-          variant="ghost"
-          aria-pressed={pane === 'structure'}
-          onClick={() => {
-            setLeft(true);
-            setPane('structure');
-          }}
-        >
-          Структура
-        </Button>
-        <Button
-          id={previewID + '-properties-tab'}
-          data-studio-responsive-focus="properties"
-          variant="ghost"
-          aria-pressed={pane === 'properties'}
-          onClick={openProperties}
-        >
-          Свойства
-        </Button>
-        <Button
-          variant="ghost"
-          id={previewID + '-style-tab'}
-          data-studio-responsive-focus="style"
-          aria-label="Стиль страницы"
-          aria-pressed={pane === 'style'}
-          onClick={openStyle}
-        >
-          <span className="studio-style-label">Стиль страницы</span>
-          <span aria-hidden="true" className="studio-style-short">
-            Стиль
-          </span>
-        </Button>
-        <Button
-          id={previewID + '-canvas-tab'}
-          className="brand-builder__switch"
-          data-studio-responsive-focus="canvas"
-          variant="ghost"
-          aria-controls={previewID}
-          aria-expanded={pane === 'canvas'}
-          aria-label={pane === 'canvas' ? 'К редактированию' : 'Открыть предпросмотр'}
-          onClick={(event) => togglePreview(event.currentTarget)}
-        >
-          {pane === 'canvas' ? 'Назад' : 'Холст'}
-        </Button>
-      </nav>
-      <div className="studio-workspace__grid" data-pane={pane} data-left={left} data-right={right}>
-        <aside
-          className="studio-pane studio-structure"
-          aria-label="Структура страницы"
-          onFocusCapture={() => rememberFocusedPane('structure')}
-        >
+      <div className="studio-workspace__grid" data-pane={sidebar}>
+        <nav className="studio-workspace__panels" aria-label="Панели редактора">
+          <Button
+            id={previewID + '-structure-tab'}
+            variant="ghost"
+            aria-pressed={sidebar === 'structure'}
+            onClick={openStructure}
+          >
+            Структура
+          </Button>
+          <Button
+            id={previewID + '-canvas-tab'}
+            className="brand-builder__switch"
+            variant="ghost"
+            aria-controls={previewID}
+            aria-pressed={pane === 'canvas'}
+            onClick={() => setPane('canvas')}
+          >
+            Холст
+          </Button>
+          <Button
+            id={previewID + '-properties-tab'}
+            variant="ghost"
+            aria-pressed={pane === 'properties' || pane === 'style'}
+            onClick={openProperties}
+          >
+            Настройки
+          </Button>
+        </nav>
+
+        <aside className="studio-pane studio-structure" aria-label="Структура страницы">
           <div className="studio-pane__heading">
             <h3>Блоки</h3>
             <span>
@@ -960,7 +859,7 @@ function BrandPageForm({
               id={previewID + '-collapse-structure'}
               aria-label="Свернуть структуру"
               onClick={() => {
-                setLeft(false);
+                setCollapsed('structure');
                 setPane('canvas');
                 focusPaneControl(previewID + '-expand-structure', previewID + '-structure-tab');
               }}
@@ -1085,7 +984,10 @@ function BrandPageForm({
                       className="studio-outline__select"
                       aria-label={`Настроить ${label}`}
                       aria-current={item.id === selectedID ? 'true' : undefined}
-                      onClick={() => selectBlock(item.id)}
+                      onClick={() => {
+                        selectBlock(item.id);
+                        requestAnimationFrame(() => inspectorTitle.current?.focus());
+                      }}
                     >
                       <BlockDiagram type={item.diagram} />
                       <span>
@@ -1118,7 +1020,10 @@ function BrandPageForm({
                         </Button>
                         <Button
                           variant="ghost"
-                          onClick={(event) => findInPreview(item.id, event.currentTarget)}
+                          onClick={(event) => {
+                            previewTrigger.current = event.currentTarget;
+                            selectBlock(item.id, 'canvas');
+                          }}
                           aria-label={`Открыть ${label} в предпросмотре`}
                         >
                           На холсте
@@ -1157,14 +1062,46 @@ function BrandPageForm({
             <h3 id={previewID + '-title'} tabIndex={-1}>
               {fullscreen ? 'Предпросмотр витрины' : 'Холст'}
             </h3>
-            {!fullscreen && (!left || !right) && (
+            {!fullscreen && (
+              <div className="studio-workspace__tools">
+                <div role="group" aria-label="Размер предпросмотра" className="studio-segments">
+                  <Button
+                    variant="ghost"
+                    aria-pressed={device === 'desktop'}
+                    onClick={() => setDevice('desktop')}
+                  >
+                    Компьютер
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-pressed={device === 'mobile'}
+                    onClick={() => setDevice('mobile')}
+                  >
+                    Телефон
+                  </Button>
+                </div>
+                <Button
+                  variant="ghost"
+                  ref={fullscreenButton}
+                  onClick={showFullscreen}
+                  aria-label="На весь экран"
+                >
+                  <span className="studio-fullscreen-label">На весь экран</span>
+                  <span aria-hidden="true" className="studio-fullscreen-icon">
+                    ⤢
+                  </span>
+                </Button>
+              </div>
+            )}
+            {!fullscreen && pane === 'canvas' && collapsed && (
               <div className="studio-canvas__pane-buttons">
-                {!left && (
+                {collapsed === 'structure' && (
                   <Button
                     id={previewID + '-expand-structure'}
                     variant="ghost"
                     onClick={() => {
-                      setLeft(true);
+                      setCollapsed(undefined);
+                      setPane('structure');
                       focusPaneControl(
                         previewID + '-collapse-structure',
                         previewID + '-structure-tab',
@@ -1174,12 +1111,12 @@ function BrandPageForm({
                     Показать структуру
                   </Button>
                 )}
-                {!right && (
+                {collapsed === 'properties' && (
                   <Button
                     id={previewID + '-expand-properties'}
                     variant="ghost"
                     onClick={() => {
-                      setRight(true);
+                      openProperties();
                       focusPaneControl(
                         previewID + '-collapse-properties',
                         previewID + '-properties-tab',
@@ -1282,8 +1219,12 @@ function BrandPageForm({
             onSelect={
               fullscreen
                 ? undefined
-                : (id) =>
-                    selectBlock(id, sectionMode && id === videoID ? 'canvas' : 'properties', false)
+                : (id) => {
+                    const video = sectionMode && id === videoID;
+                    selectBlock(id, video ? 'canvas' : 'properties', false);
+                    if (!video && matchMedia(compactWorkspace).matches)
+                      requestAnimationFrame(() => inspectorTitle.current?.focus());
+                  }
             }
             onEscape={fullscreen ? closePreview : undefined}
           >
@@ -1311,16 +1252,15 @@ function BrandPageForm({
         <aside
           className="studio-pane studio-properties"
           aria-label={stylePanel ? 'Стиль страницы' : 'Свойства блока'}
-          onFocusCapture={() => rememberFocusedPane(stylePanel ? 'style' : 'properties')}
         >
           <div
             className="studio-inspector__views studio-segments"
             role="group"
-            aria-label="Режим правой панели"
+            aria-label="Режим настроек"
           >
             <Button
               id={previewID + '-properties-inspector'}
-              data-studio-responsive-focus="properties"
+
               variant="ghost"
               aria-pressed={!stylePanel}
               onClick={openProperties}
@@ -1329,7 +1269,6 @@ function BrandPageForm({
             </Button>
             <Button
               id={previewID + '-style-inspector'}
-              data-studio-responsive-focus="style"
               variant="ghost"
               aria-pressed={stylePanel}
               onClick={openStyle}
@@ -1356,7 +1295,7 @@ function BrandPageForm({
               id={previewID + '-collapse-properties'}
               aria-label="Свернуть свойства"
               onClick={() => {
-                setRight(false);
+                setCollapsed('properties');
                 setPane('canvas');
                 focusPaneControl(previewID + '-expand-properties', previewID + '-properties-tab');
               }}

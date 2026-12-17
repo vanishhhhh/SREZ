@@ -196,6 +196,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     expect((await getDraft()).schema_version).toBe(3);
     await button('Обновить черновик до V4').click();
     await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     const layout = choose('Композиция обложки');
     const heading = choose('Заголовок обложки');
     await layout.selectOption('typographic');
@@ -243,6 +244,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await page.getByLabel('Фон шапки', { exact: true }).fill('#203040');
     await page.getByLabel('Цвет текста шапки', { exact: true }).fill('#f6f5f1');
     await choose('Нижняя граница шапки').selectOption('none');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=products]')
       .getByRole('button', { name: /Настроить/ })
@@ -363,6 +365,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await openStudioBlockActions(page.locator('[data-editor-block=hero]'));
     await page.getByRole('button', { name: /Удалить блок .*Обложка/ }).click();
     await expect(frame.locator('h1')).toHaveClass('sr-only');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=products]')
       .getByRole('button', { name: /Настроить/ })
