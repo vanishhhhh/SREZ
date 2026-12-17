@@ -65,13 +65,20 @@ if (scope === 'all') {
   const report = JSON.parse(listing.stdout);
   // Preserve relative paths: two features may both have a "checkout.spec.ts".
   const discovered = new Set(report.suites.map(suite => suite.file.replaceAll('\\', '/')));
-  const dedicated = new Set(['crm-workspace.spec.ts', ...Object.values(dedicatedSpecs)]);
+  const dedicated = new Set(['crm-workspace.spec.ts', 'bitrix24.spec.ts', ...Object.values(dedicatedSpecs)]);
   for (const required of ['crm-disabled.spec.ts', ...dedicated]) {
     if (!discovered.has(required)) throw Error('Missing required browser spec: ' + required);
   }
   files = [...discovered].filter(file => !dedicated.has(file));
   const specPath = /^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_.-]+\.spec\.ts$/;
   if (!files.length || files.some(file => !specPath.test(file))) throw Error('Unexpected spec discovery');
+  // Only an explicit CLI argument may narrow a full run. Each runner discovers
+  // the same sorted paths, including new specs, independently of filesystem order.
+  if (process.argv[3] !== undefined) {
+    const shard = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(process.argv[3]);
+    if (!shard || +shard[1] > +shard[2] || +shard[2] > files.length) throw Error('Invalid browser shard');
+    files = files.sort().filter((_, index) => index % +shard[2] === +shard[1] - 1);
+  }
   if (listOnly) {
     writeFileSync(1, JSON.stringify({ regular: files, dedicated: [...dedicated] }, null, 2) + '\n');
     process.exit(0);

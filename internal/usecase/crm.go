@@ -3,8 +3,6 @@ package usecase
 import (
 	"context"
 	"errors"
-	"slices"
-	"strings"
 	"time"
 
 	"srez/internal/entities"
@@ -18,19 +16,23 @@ const CRMRevoked = "revoked"
 var ErrCRMRateLimited = errors.New("CRM verification rate limit reached")
 
 type CRMSettings struct {
-	Stores     []integration.ExternalID `json:"store_ids"`
-	PriceType  integration.ExternalID   `json:"price_type_id"`
-	CurrencyID integration.ExternalID   `json:"currency_id"`
-	Currency   integration.Currency     `json:"currency"`
+	Portal     *integration.PortalSettings `json:"portal,omitempty"`
+	Stores     []integration.ExternalID    `json:"store_ids"`
+	PriceType  integration.ExternalID      `json:"price_type_id"`
+	CurrencyID integration.ExternalID      `json:"currency_id"`
+	Currency   integration.Currency        `json:"currency"`
 }
 
 type CRMConnection struct {
+	Simulations          []SimulationStatus     `json:"simulations,omitempty"`
+	Capabilities         CRMCapabilities        `json:"capabilities"`
+	VerifiedDomain       string                 `json:"-"`
 	ID                   int64                  `json:"id"`
 	BrandID              int64                  `json:"brand_id"`
 	Provider             integration.ProviderID `json:"provider"`
 	Account              integration.AccountID  `json:"external_account_id"`
 	State                string                 `json:"state"`
-	Settings             CRMSettings            `json:"settings"`
+	Settings             CRMSettings            `json:"settings,omitzero"`
 	LastCheckedAt        time.Time              `json:"last_checked_at"`
 	LastSyncedAt         *time.Time             `json:"last_synced_at"`
 	LastProductCount     *int                   `json:"last_product_count"`
@@ -52,7 +54,7 @@ type CRMRepository interface {
 type CRMTx interface {
 	Connection(context.Context, int64) (CRMConnection, error)
 	Connections(context.Context, int64) ([]CRMConnection, error)
-	TakeVerificationSlot(context.Context) error
+	TakeVerificationSlot(context.Context, integration.ProviderID) error
 	Credential(context.Context, CRMConnection) (integration.CredentialEnvelope, error)
 	CreateConnection(context.Context, CRMConnection) (CRMConnection, error)
 	SaveCredential(context.Context, CRMConnection, integration.CredentialEnvelope) error
@@ -61,14 +63,16 @@ type CRMTx interface {
 }
 
 type CRM struct {
-	repo          CRMRepository
-	registry      integration.Registry
-	keys          *integration.CredentialKeys
-	brands        map[int64]struct{}
-	checks        chan struct{}
-	jobs          CRMJobStore
-	imports       CRMImportStore
-	workerEnabled bool
+	SimulationEnvironment string
+	bitrixBrands          map[int64]bool
+	repo                  CRMRepository
+	registry              integration.Registry
+	keys                  *integration.CredentialKeys
+	brands                map[int64]struct{}
+	checks                chan struct{}
+	jobs                  CRMJobStore
+	imports               CRMImportStore
+	workerEnabled         bool
 }
 
 func NewCRM(repo CRMRepository, registry integration.Registry, keys *integration.CredentialKeys, brands []int64) *CRM {
@@ -92,6 +96,9 @@ func (s *CRM) within(ctx context.Context, brand, actor int64, fn func(CRMTx) err
 func (s *CRM) List(ctx context.Context, actor, brand, after int64) (result []CRMConnection, err error) {
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
 		result, err = tx.Connections(ctx, after)
+		for i := range result {
+			s.describe(&result[i])
+		}
 		return err
 	})
 	return
@@ -100,32 +107,32 @@ func (s *CRM) List(ctx context.Context, actor, brand, after int64) (result []CRM
 func (s *CRM) Get(ctx context.Context, actor, brand, id int64) (result CRMConnection, err error) {
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
 		result, err = tx.Connection(ctx, id)
+		s.describe(&result)
+		if err == nil && result.Provider == integration.Bitrix24 && s.PortalEnabled(brand) && s.SimulationEnvironment != "" {
+			if reader, ok := tx.(SimulationReader); ok {
+				result.Simulations, err = reader.Simulations(ctx, s.SimulationEnvironment, result.Account)
+			}
+		}
 		return err
 	})
 	return
 }
 
-func validCRMSettings(settings CRMSettings) bool {
-	return settings.Currency == integration.RUB &&
-		len(settings.PriceType) == 36 && len(settings.CurrencyID) == 36 &&
-		len(settings.Stores) > 0 && len(settings.Stores) <= 20
-}
-
 func (s *CRM) Create(ctx context.Context, actor, brand int64, provider integration.ProviderID, settings CRMSettings, credentials integration.Credentials) (result CRMConnection, err error) {
-	adapter, exists := s.registry.Lookup(provider)
-	if !exists || !validCRMSettings(settings) {
+	adapter, exists := s.registry.Checker(provider)
+	if !exists || !s.capabilities(brand, provider).Check || !validCRMSettings(provider, settings) {
 		return result, entities.ErrInvalidValue
 	}
-	if err = s.within(ctx, brand, actor, func(tx CRMTx) error { return tx.TakeVerificationSlot(ctx) }); err != nil {
+	if err = s.within(ctx, brand, actor, func(tx CRMTx) error { return tx.TakeVerificationSlot(ctx, provider) }); err != nil {
 		return
 	}
-	account, err := s.verify(s.withVerificationGate(ctx, actor, brand, provider, CRMConnection{}, false, nil), adapter, "", settings, credentials)
+	identity, err := s.verify(s.withVerificationGate(ctx, actor, brand, provider, CRMConnection{}, false, nil), adapter, CRMConnection{}, settings, credentials)
 	if err != nil {
 		return result, err
 	}
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
 		result, err = tx.CreateConnection(ctx, CRMConnection{
-			BrandID: brand, Provider: provider, Account: account, State: CRMActive, Settings: settings,
+			BrandID: brand, Provider: provider, Account: identity.Account, VerifiedDomain: identity.VerifiedDomain, State: CRMActive, Settings: settings,
 		})
 		if err != nil {
 			return err
@@ -133,6 +140,7 @@ func (s *CRM) Create(ctx context.Context, actor, brand int64, provider integrati
 		if err = s.saveCredential(ctx, tx, result, credentials); err != nil {
 			return err
 		}
+		s.describe(&result)
 		return tx.AuditConnection(ctx, result.ID, "created")
 	})
 	return
@@ -142,12 +150,19 @@ const crmChecked = "checked"
 const crmSettingsChanged = "settings_changed"
 const crmCredentialsReplaced = "credentials_replaced"
 
+func (s *CRM) PortalEnabled(brand int64) bool {
+	return s.capabilities(brand, integration.Bitrix24).Discovery
+}
+func (s *CRM) Resume(ctx context.Context, actor, brand, id int64) (CRMConnection, error) {
+	return s.verifyExisting(ctx, actor, brand, id, "resumed", CRMSettings{}, integration.Credentials{})
+}
+
 func (s *CRM) Check(ctx context.Context, actor, brand, id int64) (CRMConnection, error) {
 	return s.verifyExisting(ctx, actor, brand, id, crmChecked, CRMSettings{}, integration.Credentials{})
 }
 
 func (s *CRM) SetSettings(ctx context.Context, actor, brand, id int64, settings CRMSettings) (CRMConnection, error) {
-	if !validCRMSettings(settings) {
+	if !validCRMSettings(integration.MoySklad, settings) {
 		return CRMConnection{}, entities.ErrInvalidValue
 	}
 	return s.verifyExisting(ctx, actor, brand, id, crmSettingsChanged, settings, integration.Credentials{})
@@ -165,7 +180,14 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		if err != nil {
 			return err
 		}
-		if before.State != CRMActive {
+		if !s.capabilities(brand, before.Provider).Check || (event == crmSettingsChanged && before.Provider != integration.MoySklad) {
+			return ErrResourceHidden
+		}
+		if event == "resumed" {
+			if before.Provider != integration.Bitrix24 || before.State != CRMDisabled {
+				return ErrConflict
+			}
+		} else if before.State != CRMActive {
 			return ErrConflict
 		}
 		if event != crmCredentialsReplaced {
@@ -174,7 +196,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 				return err
 			}
 		}
-		return tx.TakeVerificationSlot(ctx)
+		return tx.TakeVerificationSlot(ctx, before.Provider)
 	})
 	if err != nil {
 		return
@@ -182,7 +204,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 	if event != crmSettingsChanged {
 		settings = before.Settings
 	}
-	adapter, exists := s.registry.Lookup(before.Provider)
+	adapter, exists := s.registry.Checker(before.Provider)
 	if !exists {
 		return result, integration.ErrCredentialUnavailable
 	}
@@ -190,7 +212,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		credentials, err = s.keys.Open(before.credentialScope(), envelope)
 	}
 	if err == nil {
-		_, err = s.verify(s.withVerificationGate(ctx, actor, brand, before.Provider, before, event != crmCredentialsReplaced, nil), adapter, before.Account, settings, credentials)
+		_, err = s.verify(s.withVerificationGate(ctx, actor, brand, before.Provider, before, event != crmCredentialsReplaced, nil), adapter, before, settings, credentials)
 	}
 	verifyErr := err
 	err = s.within(ctx, brand, actor, func(tx CRMTx) error {
@@ -198,7 +220,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		if err != nil {
 			return err
 		}
-		if current.State != CRMActive || current.Provider != before.Provider || current.Account != before.Account ||
+		if current.State != before.State || current.Provider != before.Provider || current.Account != before.Account || current.VerifiedDomain != before.VerifiedDomain ||
 			current.ConfigGeneration != before.ConfigGeneration || current.CredentialGeneration != before.CredentialGeneration ||
 			(event == crmChecked && !current.LastCheckedAt.Equal(before.LastCheckedAt)) {
 			return ErrConflict
@@ -208,6 +230,9 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 		}
 		current.Diagnostic = crmDiagnostic(verifyErr)
 		switch event {
+		case "resumed":
+			current.State = CRMActive
+			current.ConfigGeneration++
 		case crmSettingsChanged:
 			current.Settings = settings
 			current.ConfigGeneration++
@@ -218,6 +243,7 @@ func (s *CRM) verifyExisting(ctx context.Context, actor, brand, id int64, event 
 			}
 		}
 		result, err = tx.UpdateConnection(ctx, current, event)
+		s.describe(&result)
 		return err
 	})
 	return
@@ -231,6 +257,7 @@ func (s *CRM) Disconnect(ctx context.Context, actor, brand, id int64, revoke boo
 		}
 		if current.State == CRMRevoked || (!revoke && current.State == CRMDisabled) {
 			result = current
+			s.describe(&result)
 			return nil
 		}
 		current.ConfigGeneration++
@@ -241,6 +268,7 @@ func (s *CRM) Disconnect(ctx context.Context, actor, brand, id int64, revoke boo
 		}
 		current.Diagnostic = current.State
 		result, err = tx.UpdateConnection(ctx, current, current.State)
+		s.describe(&result)
 		return err
 	})
 	return
@@ -254,31 +282,29 @@ func (s *CRM) saveCredential(ctx context.Context, tx CRMTx, connection CRMConnec
 	return tx.SaveCredential(ctx, connection, envelope)
 }
 
-func (s *CRM) verify(ctx context.Context, adapter integration.Adapter, expected integration.AccountID, settings CRMSettings, credentials integration.Credentials) (integration.AccountID, error) {
+func (s *CRM) verify(ctx context.Context, adapter integration.Adapter, expected CRMConnection, settings CRMSettings, credentials integration.Credentials) (integration.ConnectionIdentity, error) {
 	select {
 	case s.checks <- struct{}{}:
 		defer func() { <-s.checks }()
 	default:
-		return "", ErrCRMRateLimited
+		return integration.ConnectionIdentity{}, ErrCRMRateLimited
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cfg := integration.ConnectionConfig{
-		ExpectedAccount: expected, Stores: settings.Stores, PriceType: settings.PriceType, CurrencyID: settings.CurrencyID,
+		Portal: settings.Portal, ExpectedAccount: expected.Account, Stores: settings.Stores, PriceType: settings.PriceType, CurrencyID: settings.CurrencyID,
 	}
 	identity, err := adapter.CheckConnection(ctx, cfg, credentials)
 	if err != nil {
 		if errors.Is(err, ErrResourceHidden) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrCRMRateLimited) {
-			return "", err
+			return integration.ConnectionIdentity{}, err
 		}
-		return "", &integration.Error{Code: integration.ErrorCode(crmDiagnostic(err))}
+		return integration.ConnectionIdentity{}, &integration.Error{Code: integration.ErrorCode(crmDiagnostic(err))}
 	}
-	if identity.Provider != adapter.Provider() || len(identity.Account) != 36 ||
-		strings.Contains(string(identity.Account), credentials.BearerToken()) ||
-		(expected != "" && identity.Account != expected) || !slices.Equal(identity.Stores, settings.Stores) {
-		return "", &integration.Error{Code: integration.AccountMismatch}
+	if !matchesIdentity(adapter.Provider(), expected, settings, identity, credentials) {
+		return integration.ConnectionIdentity{}, &integration.Error{Code: integration.AccountMismatch}
 	}
-	return identity.Account, nil
+	return identity, nil
 }
 
 func crmDiagnostic(err error) string {

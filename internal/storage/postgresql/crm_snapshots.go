@@ -116,6 +116,9 @@ type crmObservationAttribute struct {
 }
 
 func (q *CRMQueue) SaveSnapshot(ctx context.Context, lease CRMJob, snapshot integration.Snapshot) error {
+	if snapshot.Identity.Provider != integration.MoySklad || len(snapshot.AdapterVersion) == 0 || len(snapshot.AdapterVersion) > 64 {
+		return usecase.ErrCRMInvalidSnapshot
+	}
 	rows, attributes, productCount, offerCount, err := crmSnapshotRows(snapshot)
 	if err != nil {
 		return err
@@ -127,7 +130,7 @@ func (q *CRMQueue) SaveSnapshot(ctx context.Context, lease CRMJob, snapshot inte
              adapter_version,store_ids,price_type_id,currency_id,started_at,finished_at,product_count,offer_count)
             VALUES ($1,$2,$3,$4,$5,1,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
 			job.BrandID, job.ConnectionID, job.ID, job.ConfigGeneration, job.CredentialGeneration,
-			"moysklad/1.2", pq.Array(snapshot.Identity.Stores), snapshot.PriceType, snapshot.CurrencyID,
+			snapshot.AdapterVersion, pq.Array(snapshot.Identity.Stores), snapshot.PriceType, snapshot.CurrencyID,
 			snapshot.StartedAt, snapshot.FinishedAt, productCount, offerCount)
 		if err != nil {
 			return err

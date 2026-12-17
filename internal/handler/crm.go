@@ -31,6 +31,7 @@ func (h *Handler) crmRoutes(auth *authHTTP) {
 	connections.GET("/:connection_id", h.crmConnection)
 	connections.PUT("/:connection_id/settings", h.crmConnection)
 	connections.POST("/:connection_id/check", h.crmConnection)
+	connections.POST("/:connection_id/resume", h.crmConnection)
 	connections.PUT("/:connection_id/credentials", h.crmConnection)
 	connections.DELETE("/:connection_id/credentials", h.crmConnection)
 	connections.POST("/:connection_id/disable", h.crmConnection)
@@ -111,7 +112,7 @@ func (h *Handler) createCRMConnection(c *gin.Context) {
 	if !decodeCRM(c, &request) {
 		return
 	}
-	result, err := h.crm.Create(c.Request.Context(), actor(c), brand, request.Provider, request.Settings, integration.BearerToken(request.Token))
+	result, err := h.crm.Create(c.Request.Context(), actor(c), brand, request.Provider, request.Settings, integration.Secret(request.Token))
 	if err != nil {
 		crmHTTPError(c, err)
 		return
@@ -138,7 +139,7 @@ func (h *Handler) listCRMConnections(c *gin.Context) {
 		crmHTTPError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"connections": result, "worker_enabled": h.crm.WorkerEnabled()})
+	c.JSON(http.StatusOK, gin.H{"bitrix24_simulator": h.crm.PortalEnabled(brand), "connections": result, "worker_enabled": h.crm.WorkerEnabled()})
 }
 
 func (h *Handler) crmConnection(c *gin.Context) {
@@ -167,7 +168,12 @@ func (h *Handler) crmConnection(c *gin.Context) {
 		if !decodeCRM(c, &request) {
 			return
 		}
-		result, err = h.crm.ReplaceCredentials(ctx, uid, brand, id, integration.BearerToken(request.Token))
+		result, err = h.crm.ReplaceCredentials(ctx, uid, brand, id, integration.Secret(request.Token))
+	case "POST /workspace/brands/:id/crm/connections/:connection_id/resume":
+		if !crmBodyless(c) {
+			return
+		}
+		result, err = h.crm.Resume(ctx, uid, brand, id)
 	case "POST /workspace/brands/:id/crm/connections/:connection_id/check":
 		if !crmBodyless(c) {
 			return

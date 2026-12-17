@@ -24,7 +24,7 @@ func (q *CRMQueue) Guard(ctx context.Context, lease CRMJob) error {
         WHERE `+crmJobScope+` AND j.state='running' AND j.fence=$4 AND j.lease_owner=$5
             AND j.requested_by=$6 AND j.config_generation=$7 AND j.credential_generation=$8
             AND j.lease_until>clock_timestamp() AND j.deadline_at>clock_timestamp()
-            AND m.role='owner' AND m.status='active' AND c.state='active'
+            AND m.role='owner' AND m.status='active' AND c.state='active' AND c.provider='moysklad'
             AND (c.config_generation,c.credential_generation)=(j.config_generation,j.credential_generation))`,
 		lease.BrandID, lease.ConnectionID, lease.ID, lease.Fence, *lease.LeaseOwner,
 		lease.RequestedBy, lease.ConfigGeneration, lease.CredentialGeneration)

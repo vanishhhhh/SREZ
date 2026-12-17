@@ -500,6 +500,9 @@ select:disabled {
 .product-tile__angle.is-active {
   opacity: 1;
 }
+.product-tile__visual--gallery:has(.product-tile__angle.is-active) .media {
+  opacity: 0;
+}
 @media (hover: none) {
   .product-tile__visual--gallery .product-tile__angle,
   .product-tile:hover .product-tile__visual--gallery .media img {
@@ -2976,8 +2979,27 @@ fieldset.selection-block {
   color: var(--ink);
   padding: 10px;
 }
-.favorite-button.is-active svg {
-  fill: var(--ink);
+.favorite-button svg {
+  fill: transparent;
+  transition:
+    fill 220ms ease,
+    color 220ms ease;
+}
+.favorite-button.is-active svg,
+.favorite-button:focus-visible svg {
+  color: #cf2036;
+  fill: currentColor;
+}
+@media (hover: hover) {
+  .favorite-button:enabled:hover svg {
+    color: #cf2036;
+    fill: currentColor;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .favorite-button svg {
+    transition: none;
+  }
 }
 .favorite-button:hover {
   border-color: var(--ink);
@@ -3054,11 +3076,6 @@ fieldset.selection-block {
   width: 75px;
   min-height: 40px;
   padding: 10px;
-}
-.quantity-form .button {
-  min-height: 40px;
-  padding: 10px 14px;
-  font-size: var(--font-size-action);
 }
 .quantity-form .notice {
   width: 100%;

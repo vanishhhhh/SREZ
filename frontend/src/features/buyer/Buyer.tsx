@@ -83,7 +83,17 @@ export function FavoriteButton({
         auth.status === 'checking' ||
         (current && (buyer.busy || buyer.favoritesLoading))
       }
-      onClick={() => void toggle()}
+      onClick={(event) => {
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          event.currentTarget
+            .querySelector('svg')
+            ?.animate?.(
+              { transform: ['scale(1)', 'scale(0.82)', 'scale(1.24)', 'scale(1)'] },
+              { duration: 360, easing: 'ease-out' },
+            );
+        }
+        void toggle();
+      }}
     >
       <Icon name="heart" size={19} />
       <span className="sr-only">{buyer.favoritesError ? 'Повторить загрузку избранного' : ''}</span>

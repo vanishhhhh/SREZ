@@ -199,7 +199,7 @@ func TestReadCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter, ok := registry.Lookup(ProviderID)
+	adapter, ok := registry.Checker(ProviderID)
 	if !ok {
 		t.Fatal("provider not registered")
 	}
@@ -217,7 +217,11 @@ func TestReadCatalog(t *testing.T) {
 	cfg.ExpectedAccount = identity.Account
 	cfg.PriceType = identity.PriceTypes[0].ID
 	cfg.CurrencyID = rubles
-	snapshot, err := adapter.ReadCatalog(t.Context(), cfg, integration.BearerToken(token))
+	reader, ok := registry.Catalog(ProviderID)
+	if !ok {
+		t.Fatal("catalog not registered")
+	}
+	snapshot, err := reader.ReadCatalog(t.Context(), cfg, integration.BearerToken(token))
 	if err != nil {
 		t.Fatal(err)
 	}

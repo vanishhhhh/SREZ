@@ -73,7 +73,6 @@ test('first buyer: guest catalog to verified account, wishlist and unpaid reserv
   await expect(page.getByRole('status').filter({ hasText: 'Добавлено в корзину' })).toBeVisible();
   await page.getByRole('link', { name: /^Корзина:/ }).click();
   await page.locator('.quantity-form input').fill('2');
-  await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(page.locator('.cart-total strong')).toContainText('9 981');
   await fillDelivery(page);
   const reserve = page.getByRole('button', { name: /Зарезервировать на 15 минут/ });

@@ -25,6 +25,7 @@ import (
 	"srez/internal/config"
 	"srez/internal/handler"
 	"srez/internal/integration"
+	"srez/internal/integration/bitrix24"
 	"srez/internal/security"
 	"srez/internal/storage/postgresql"
 	"srez/internal/testsupport"
@@ -149,7 +150,7 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		workspaceFixtureResponse(w, r)
 	})
 	provider.pageSize = 100
-	registry, err := integration.NewRegistry(provider)
+	registry, err := integration.NewRegistry(provider, bitrix24.NewSimulator())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +159,10 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, []int64{brand.ID()})
+	if os.Getenv("SREZ_BITRIX24_SIMULATOR") == "true" {
+		service.ConfigureBitrix24([]int64{brand.ID()})
+		service.SimulationEnvironment = "browser"
+	}
 	service.ConfigureSync(postgresql.NewCRMQueue(db), true)
 	service.ConfigureImport(postgresql.NewCRMImports(db))
 	h := handler.NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
@@ -174,6 +179,16 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt)
+	if service.SimulationEnvironment == "browser" {
+		delivered := make(chan struct{})
+		go func() {
+			defer close(delivered)
+			if err := workspaceDeliveries(ctx, db, service, owner.ID(), brand.ID()); err != nil && ctx.Err() == nil {
+				t.Error(err)
+			}
+		}()
+		defer func() { cancel(); <-delivered }()
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
