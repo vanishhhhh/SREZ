@@ -68,10 +68,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
       'data-brand-block',
       'products',
     );
-    await page
-      .getByRole('link', { name: /Studio/ })
-      .first()
-      .click();
+    await page.getByRole('link', { name: 'Вернуться в кабинет', exact: true }).click();
     await expect(
       page.getByRole('dialog', { name: 'Остались несохранённые изменения' }),
     ).toBeVisible();
