@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"srez/internal/entities"
 	"srez/internal/payments"
 	"srez/internal/storage/postgresql"
@@ -533,4 +534,59 @@ func (s expiredCommerceClock) WithinCheckout(ctx context.Context, buyer int64, f
 func (t expiredCommerceTx) PromoClock(ctx context.Context) (time.Time, error) {
 	now, err := t.CommerceTx.PromoClock(ctx)
 	return now.Add(time.Hour), err
+}
+
+func TestDemoPromoCheckoutAfterUpgrade(t *testing.T) {
+	db := testDB(t)
+	var name string
+	pvmCheck(t, db.Get(&name, "SELECT current_database()"))
+	if name != "srez" {
+		t.Skip("requires disposable srez database")
+	}
+	applyMigrationPrefix(t, db, "053_demo_promocode_checkout.sql")
+	f := seedPVMFixture(t, db, true)
+	ctx := t.Context()
+	repo := postgresql.NewSandboxOrders(f.db)
+	orders := usecase.NewOrders(repo)
+	orders.ConfigureCommerce([]byte("isolated-commerce-test-purpose-key"))
+	cart := usecase.NewShopping(postgresql.NewShopping(f.db))
+	promo := commerceCampaign(t, f, "DEMO-V2", 9900, nil, true)
+	buyer := commerceBuyer(t, f, "promo_demo_buyer")
+	_, err := cart.ChangeCart(ctx, buyer, f.variant, 1, true)
+	pvmCheck(t, err)
+	migrate(t, db)
+	migrate(t, db)
+	assertCurrentMigrationJournal(t, db)
+	disabled := func() {
+		if _, err := orders.ChoosePromotion(ctx, buyer, "demo", promo.Campaign.Code, 0, 0); !errors.Is(err, usecase.ErrPromoCheckoutDisabled) {
+			t.Fatalf("expected disabled checkout, got %v", err)
+		}
+	}
+	repo.EnablePromoSandbox()
+	disabled()
+	// Even a sandbox-marked order must be rejected on a non-demo srez database.
+	_, err = db.ExecContext(ctx, `INSERT INTO orders
+		(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox,promo_discount_kopecks)
+		VALUES ($1,'unpaid',100,now(),now()+interval '15 minutes',true,9900)`, buyer)
+	var pg *pq.Error
+	if !errors.As(err, &pg) || pg.Code != "23514" || pg.Message != "discounted checkout requires test payments" {
+		t.Fatalf("expected promo order guard to reject discount, got %v", err)
+	}
+	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
+	repo = postgresql.NewSandboxOrders(f.db)
+	orders = usecase.NewOrders(repo)
+	orders.ConfigureCommerce([]byte("isolated-commerce-test-purpose-key"))
+	disabled()
+	repo.EnablePromoSandbox()
+	q, err := orders.ChoosePromotion(ctx, buyer, "demo", promo.Campaign.Code, 0, 0)
+	pvmCheck(t, err)
+	order, err := orders.CheckoutWithQuote(ctx, buyer, nil, q.Token, "demo-commerce-request-01")
+	pvmCheck(t, err)
+	var testOnly bool
+	pvmCheck(t, f.db.Get(&testOnly, "SELECT is_demo AND payment_sandbox FROM orders WHERE id=$1", order.ID()))
+	a, err := postgresql.NewPayments(f.db).Begin(ctx, buyer, order.ID(), strings.Repeat("a", 32), "return")
+	pvmCheck(t, err)
+	if !testOnly || a.Amount != 100 || order.DiscountKopecks() != 9900 {
+		t.Fatal("incorrect demo payment", a.Amount, testOnly)
+	}
 }
