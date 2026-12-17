@@ -5,6 +5,8 @@ import { StudioDialog } from './StudioDialog';
 const cards: Record<BlockType, [string, string]> = {
   hero: ['hero', 'Первая фотография или типографическая обложка'],
   story: ['pair', 'История марки из профиля бренда'],
+  'custom-section': ['pair', 'Фото, текст, кнопка и карточка товара'],
+  'shop-look': ['pair', 'Фото образа с метками для трёх вещей'],
   collection: ['grid', 'До трёх опубликованных вещей в выбранном порядке'],
   products: ['grid', 'Товары марки и переход к фильтрам'],
   contacts: ['text', 'Сайт, почта и социальные каналы'],
@@ -68,7 +70,7 @@ export function BlockLibrary({
         </select>
       </label>
       <div className="studio-block-library">
-        {import.meta.env.DEV && drop && <DropCards drop={drop} />}
+        {drop && <DropCards drop={drop} />}
         {import.meta.env.DEV && addSection && (
           <button
             type="button"

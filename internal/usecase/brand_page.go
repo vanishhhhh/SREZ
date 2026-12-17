@@ -9,6 +9,11 @@ import (
 
 var ErrBrandPageWritesLimited = errors.New("brand page version is read-only during rollout")
 
+// EnableCustomSectionWrites is an independent reader-first rollout gate.
+func (m *Management) EnableCustomSectionWrites() { m.customSectionWrites = true }
+
+func (m *Management) EnableLookWrites() { m.lookWrites = true }
+
 // EnableCollectionWrites opts in at startup after all readers support the block.
 func (m *Management) EnableCollectionWrites() { m.collectionWritesEnabled = true }
 
@@ -87,6 +92,7 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			page = *saved
 		}
 		if change != nil {
+			previous := page.Draft
 			if err := change(&page); err != nil {
 				return err
 			}
@@ -95,12 +101,42 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 				if block.Type == entities.BrandPageCollection && !m.collectionWritesEnabled {
 					return ErrBrandPageWritesLimited
 				}
-				for _, productID := range block.Content.ProductIDs {
+				ids := block.Content.ProductIDs
+				requirePublished := true
+				if look := block.Look; look != nil {
+					if !m.lookWrites {
+						return ErrBrandPageWritesLimited
+					}
+					if permission == studioPublish && (look.Photo == nil || len(look.Pins) == 0) {
+						return entities.ErrInvalidValue
+					}
+					ids = look.ProductIDs()
+				}
+				if block.Custom != nil {
+					if !m.customSectionWrites {
+						return ErrBrandPageWritesLimited
+					}
+					// Columns retain cards for later editing but render only the slots.
+					requirePublished = block.Custom.Layout != "Три колонки"
+					for _, part := range block.Custom.Parts {
+						if part.ProductID != nil {
+							ids = append(ids, *part.ProductID)
+						}
+					}
+				}
+				for i, productID := range ids {
 					product, err := tx.Product(ctx, productID)
 					if err != nil {
 						return err
 					}
-					if brand.Status() != entities.BrandActive || product == nil || product.BrandID() != id || product.Status() != entities.ProductPublished {
+					if product == nil || product.BrandID() != id || (requirePublished && brand.Status() != entities.BrandActive) {
+						return entities.ErrInvalidValue
+					}
+					if requirePublished && product.Status() != entities.ProductPublished {
+						// Only the stored draft can authorize retaining a stale pin.
+						if permission == studioEdit && block.Look != nil && savedLookPin(previous, block.ID, block.Look.Pins[i]) {
+							continue
+						}
 						return entities.ErrInvalidValue
 					}
 				}
@@ -109,10 +145,27 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 				return err
 			}
 		}
+		page.CustomSectionWrites = m.customSectionWrites
+		page.LookWrites = m.lookWrites
 		page.CollectionWritesEnabled = m.collectionWritesEnabled
 		page.MaxWriteVersion = m.brandPageWriteVersion
 		page.MediaIDs, err = tx.BrandEditorialMedia(ctx)
 		return err
 	})
 	return page, err
+}
+
+// Both snapshots have validated coordinates. Pin order can change when a sibling is removed.
+func savedLookPin(previous entities.BrandPageConfig, blockID string, pin entities.LookPin) bool {
+	for _, block := range previous.Blocks {
+		if block.ID != blockID || block.Look == nil {
+			continue
+		}
+		for _, old := range block.Look.Pins {
+			if old.ProductID == pin.ProductID {
+				return *old.X == *pin.X && *old.Y == *pin.Y
+			}
+		}
+	}
+	return false
 }

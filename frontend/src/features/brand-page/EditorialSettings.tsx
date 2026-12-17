@@ -89,6 +89,7 @@ export const HeroSize = ({
 );
 
 type Props = {
+  movePhoto: (from: number, to: number) => void;
   spacingFallback?: string;
   v5?: boolean;
   block: BrandPageBlock;
@@ -103,6 +104,7 @@ type Props = {
 };
 
 export function EditorialSettings({
+  movePhoto,
   block,
   spacingFallback,
   v5,
@@ -129,13 +131,6 @@ export function EditorialSettings({
   function setImage(index: number, image: BrandPageImage) {
     const next = [...images];
     next[index] = image;
-    patch({ images: next });
-  }
-  function moveImage(index: number, direction: -1 | 1) {
-    const next = [...images];
-    const to = index + direction;
-    if (to < 0 || to >= next.length) return;
-    [next[index], next[to]] = [next[to], next[index]];
     patch({ images: next });
   }
   const layoutOptions = brandPageBlocks[block.type].layouts;
@@ -352,7 +347,7 @@ export function EditorialSettings({
                           variant="outline"
                           aria-label={`Переместить фото ${index + 1} назад`}
                           disabled={index === 0}
-                          onClick={() => moveImage(index, -1)}
+                          onClick={() => movePhoto(index, index - 1)}
                         >
                           Назад
                         </Button>
@@ -360,7 +355,7 @@ export function EditorialSettings({
                           variant="outline"
                           aria-label={`Переместить фото ${index + 1} вперёд`}
                           disabled={index === images.length - 1}
-                          onClick={() => moveImage(index, 1)}
+                          onClick={() => movePhoto(index, index + 1)}
                         >
                           Вперёд
                         </Button>

@@ -1,0 +1,62 @@
+.shop-source {
+  position: relative;
+  min-width: 0;
+}
+.shop-pins[data-edit='true'] button {
+  touch-action: none;
+  cursor: grab;
+}
+.shop-pins button[aria-pressed='true'] {
+  z-index: 1;
+}
+.shop-pins button span {
+  position: absolute;
+  width: max-content;
+  max-width: min(210px, 60vw);
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: white;
+  background: #181818;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.shop-tabs {
+  display: none;
+}
+.shop-look li a {
+  padding-inline: 10px;
+}
+@media (max-width: 700px) {
+  .shop-look li[data-active='false'] {
+    display: none;
+  }
+  .shop-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .shop-tabs button {
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    width: 44px;
+    height: 44px;
+  }
+  .shop-tabs button[aria-pressed='true'] {
+    background: #181818;
+    color: white;
+  }
+  .shop-look li a {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .shop-look .look-thumb {
+    grid-row: span 2;
+  }
+  .shop-look strong {
+    grid-column: 2;
+  }
+}

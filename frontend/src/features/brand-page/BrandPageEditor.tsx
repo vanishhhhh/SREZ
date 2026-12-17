@@ -1,5 +1,8 @@
 import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
+import { LookControls, LookLayer, lookIDs } from './ShopLook';
+import { useSelectionProducts } from './LocalCollection';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
+import { dropIntro, planDrop } from './planDrop';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
@@ -10,8 +13,17 @@ import {
   collectionID,
 } from './LocalCollection';
 import type { Collection } from './LocalCollection';
+import { emptySection } from '../../lib/custom-section';
+import { PhotoHandles, photoSlots } from './PhotoHandles';
 import { LocalHandles } from './LocalHandle';
-import { sectionMode, sectionID, starter, SectionControls, SectionPreview } from './LocalSection';
+import {
+  sectionProducts,
+  sectionMode,
+  sectionID,
+  starter,
+  SectionControls,
+  SectionPreview,
+} from './LocalSection';
 import { LogoIdentitySettings } from './VisualCompositionSettings';
 import { spacingTokens } from '../../lib/brand-global-style';
 import { BlockStyleSettings, GlobalStyleSettings } from './GlobalStyleSettings';
@@ -278,18 +290,44 @@ function BrandPageForm({
     setJump({ id: highlight, keyboard: true });
   }
   const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
+  const [selectedPin, selectPin] = useState<number>();
+  const outfitBlock = config.blocks.find((b) => b.look);
+  const outfit = outfitBlock?.look;
+  const outfitProducts = useSelectionProducts(brand.id, lookIDs(outfit));
+  const lookAllowed = saved.look_writes === true && (saved.max_write_version ?? 3) >= 2;
+  const unavailablePin =
+    outfitProducts.data &&
+    outfit?.pins.some((pin) => !outfitProducts.data?.some((item) => item.id === pin.product_id));
+  const incomplete =
+    outfit &&
+    (!outfit.photo
+      ? 'Выберите фото образа'
+      : !outfit.pins.length
+        ? 'Выберите хотя бы одну вещь'
+        : unavailablePin
+          ? 'Уберите или замените недоступный товар перед публикацией'
+          : '');
+  const hasCustom = config.blocks.some((b) => b.type === 'custom-section');
+  const customAllowed = saved.custom_section_writes === true && (saved.max_write_version ?? 3) >= 2;
+  const needsCatalog = sectionMode || config.blocks.some((b) => b.custom && b.id === highlight);
   const hasSelection = config.blocks.some((item) => item.type === 'collection');
   // The local demo has four published items. Resolve them independently of catalog navigation.
   const catalog = useLoad(
     async (signal) => {
-      if (!sectionMode) return [];
+      if (!needsCatalog) return [];
+      if (!sectionMode) return sectionProducts(brand.id, signal);
       const result = await api.products(
-        new URLSearchParams({ brand_id: String(brand.id), limit: '12', page: '1', sort: 'newest' }),
+        new URLSearchParams({
+          brand_id: String(brand.id),
+          limit: '12',
+          page: '1',
+          sort: 'newest',
+        }),
         signal,
       );
       return result.items.filter((p) => p.brand_id === brand.id && p.status === 'published');
     },
-    [brand.id],
+    [brand.id, needsCatalog],
   );
   const choices = catalog.data ?? [];
   const lookItems =
@@ -425,13 +463,43 @@ function BrandPageForm({
   const canAddCollection =
     saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
   const writeLimited =
-    config.schema_version > (saved.max_write_version ?? 3) || (hasSelection && !canAddCollection);
+    config.schema_version > (saved.max_write_version ?? 3) ||
+    (outfit && !lookAllowed) ||
+    (hasCustom && !customAllowed) ||
+    (hasSelection && !canAddCollection);
   const canUpgrade = !identity && (saved.max_write_version ?? 3) >= 4;
   const hasHero = config.blocks.some((block) => block.type === 'hero');
   const library = useMemo(
     () => [...new Set([...localMedia, ...saved.media_ids])],
     [localMedia, saved.media_ids],
   );
+  function editorialDrop() {
+    const plan = (variant: DropVariant) =>
+      planDrop({
+        variant,
+        config,
+        addable,
+        insertIndex,
+        blocked: uploads
+          ? 'Дождитесь загрузки фото.'
+          : writeLimited
+            ? 'Запись этой страницы ограничена.'
+            : '',
+      });
+    return {
+      reason: (variant: DropVariant) => plan(variant).reason,
+      insert: (variant: DropVariant) => {
+        const next = plan(variant).create?.();
+        if (!next) return;
+        const id = next.blocks[insertIndex].id;
+        setUndo({ before: config, after: next.blocks });
+        editConfig(next);
+        setInsertAt(undefined);
+        selectBlock(id);
+        focusBlockControl(id);
+      },
+    };
+  }
   function dropStarter() {
     function reason(variant: DropVariant) {
       if (section) return 'На странице уже есть «Своя секция».';
@@ -446,11 +514,7 @@ function BrandPageForm({
       reason,
       insert: (variant: DropVariant) => {
         if (reason(variant)) return;
-        const intro = starter(library[0]);
-        intro.parts = [
-          { id: 1, kind: 'heading', value: 'Новый дроп' },
-          { id: 2, kind: 'text', value: 'Верхняя одежда для прохладных дней.' },
-        ];
+        const intro = dropIntro(library[0]);
         insertPosition(sectionID, insertIndex, variant === 'look' ? lookID : collectionID);
         setSection(intro);
         if (variant === 'collection')
@@ -471,6 +535,31 @@ function BrandPageForm({
       appearance: { ...current.appearance, [field]: value },
     }));
   }
+  function movePhoto(id: string, from: number, to: number) {
+    const item = config.blocks.find((row) => row.id === id);
+    if (!item || from === to || uploads) return;
+    const slots = photoSlots(item);
+    let changed: BrandPageBlock;
+    if (item.custom && slots[from] && slots[to]) {
+      const photos = slots.map((s) => s.photo);
+      photos.splice(to, 0, ...photos.splice(from, 1));
+      const custom = {
+        ...item.custom,
+        slots: item.custom.slots.map((slot) =>
+          slots.includes(slot) ? { ...slot, photo: photos[slots.indexOf(slot)] } : slot,
+        ),
+      };
+      changed = { ...item, custom };
+    } else {
+      const images = item.content.images?.slice();
+      if (!images?.[from] || !images[to]) return;
+      images.splice(to, 0, ...images.splice(from, 1));
+      changed = { ...item, content: { ...item.content, images } };
+    }
+    const blocks = config.blocks.map((row) => (row === item ? changed : row));
+    setUndo({ before: config, after: blocks });
+    editConfig({ ...config, blocks });
+  }
   function changeBlock(block: BrandPageBlock, minVersion?: 2 | 3) {
     editConfig((current) => ({
       ...current,
@@ -483,6 +572,8 @@ function BrandPageForm({
     setLocalMedia((current) => [id, ...current]);
   }
   function addBlock(type: BlockType) {
+    if (type === 'shop-look' && !lookAllowed) return;
+    if (type === 'custom-section' && !customAllowed) return;
     if (type === 'collection' && !canAddCollection) return;
     if (
       config.blocks.length >= 20 ||
@@ -498,6 +589,8 @@ function BrandPageForm({
       type,
       layout: definition.layouts[0],
       content: { source: definition.source },
+      ...(type === 'shop-look' && { look: { ratio: '4:5', align: 'center', pins: [] } }),
+      ...(type === 'custom-section' && { custom: emptySection() }),
     };
     const block =
       type === 'hero'
@@ -577,6 +670,8 @@ function BrandPageForm({
   function removable(block: BrandPageBlock) {
     return (
       block.type === 'story' ||
+      block.type === 'shop-look' ||
+      block.type === 'custom-section' ||
       block.type === 'collection' ||
       block.type === 'contacts' ||
       (identity && block.type === 'hero') ||
@@ -620,7 +715,7 @@ function BrandPageForm({
       });
   }
   function save(publish: boolean) {
-    if (publish && !canPublish) return;
+    if (publish && (!canPublish || incomplete)) return;
     if (uploadCounter.current || pendingWrite.current || conflict || writeLimited || !validConfig)
       return;
     const controller = new AbortController();
@@ -638,6 +733,8 @@ function BrandPageForm({
             : await api.saveBrandPage(brand.id, revision, sent, signal);
         } catch (error) {
           if (signal.aborted) return;
+          if (outfit?.pins.length && error instanceof ApiError && error.status === 400)
+            void outfitProducts.reload();
           if (!(error instanceof ApiError) || ![0, 409, 502, 503, 504, 500].includes(error.status))
             throw error;
           state = await api.brandPageEditor(brand.id, signal);
@@ -657,6 +754,7 @@ function BrandPageForm({
           }
         }
         if (signal.aborted) return;
+        if (!publish && outfit?.pins.length) void outfitProducts.reload();
         setSaved(state);
         setConfig((current) => (current === sent ? state.draft : current));
         setConflict(false);
@@ -701,6 +799,8 @@ function BrandPageForm({
   const definition = brandPageBlocks[block.type];
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
+    ...(!sectionMode && lookAllowed && !outfit ? ['shop-look' as const] : []),
+    ...(!sectionMode && customAllowed && !hasCustom ? ['custom-section' as const] : []),
     ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
     ...(identity && !hasHero ? ['hero' as const] : []),
     ...editorialBlocks,
@@ -862,6 +962,7 @@ function BrandPageForm({
                 action.busy ||
                 dirty ||
                 writeLimited ||
+                !!incomplete ||
                 !saved.revision ||
                 isPublished ||
                 conflict
@@ -874,6 +975,9 @@ function BrandPageForm({
       </header>
       <div className="studio-workspace__messages">
         <Notice error>{action.error}</Notice>
+        {incomplete && (
+          <Notice>Образ с фото · {incomplete}. До этого можно сохранить только черновик.</Notice>
+        )}
         {recovered && dirty && !action.error && (
           <Notice>Несохранённые правки восстановлены после повторного входа.</Notice>
         )}
@@ -1239,10 +1343,37 @@ function BrandPageForm({
           <PreviewViewport
             onCatalogStep={sectionMode ? (step) => setPage((current) => current + step) : undefined}
             overlay={
-              sectionMode && !uploads
+              !uploads
                 ? (doc, scale) => (
                     <>
-                      {look?.pins && Object.keys(look.pins).length > 0 && (
+                      {!fullscreen &&
+                        config.blocks.some(
+                          (item) =>
+                            (item.content.images?.length ?? 0) > 1 || photoSlots(item).length > 1,
+                        ) && (
+                          <PhotoHandles
+                            doc={doc}
+                            scale={scale}
+                            blocks={config.blocks}
+                            move={movePhoto}
+                          />
+                        )}
+                      {outfitBlock && outfit?.photo && (
+                        <LookLayer
+                          doc={doc}
+                          scale={scale}
+                          look={outfit}
+                          selected={selectedPin}
+                          select={selectPin}
+                          products={outfitProducts.data ?? []}
+                          change={
+                            fullscreen || !lookAllowed
+                              ? undefined
+                              : (next) => changeBlock({ ...outfitBlock, look: next })
+                          }
+                        />
+                      )}
+                      {sectionMode && look?.pins && Object.keys(look.pins).length > 0 && (
                         <PreviewPins
                           doc={doc}
                           scale={scale}
@@ -1252,7 +1383,7 @@ function BrandPageForm({
                           activate={(activePin) => setLook({ ...look, activePin })}
                         />
                       )}
-                      {!fullscreen && (
+                      {sectionMode && !fullscreen && (
                         <LocalHandles
                           doc={doc}
                           scale={scale}
@@ -1302,6 +1433,8 @@ function BrandPageForm({
                 onPage={setPage}
                 preview={device}
                 selectedID={fullscreen ? undefined : selectedID}
+                selectedPin={selectedPin}
+                lookProducts={outfitProducts.data ?? []}
                 previewSlots={slots}
               />
             </main>
@@ -1497,6 +1630,31 @@ function BrandPageForm({
               change={setCollection}
               remove={() => removeBlock(collectionID)}
             />
+          ) : !editingLocal && block.look ? (
+            <LookControls
+              key={block.id + (unavailablePin ? '-unavailable' : '')}
+              value={block.look}
+              change={(next) => changeBlock({ ...block, look: next })}
+              brandID={brand.id}
+              library={library}
+              onStart={startUpload}
+              onUpload={registerMedia}
+              remove={() => removeBlock(block.id)}
+            />
+          ) : !editingLocal && block.custom ? (
+            <SectionControls
+              movePhoto={(from, to) => movePhoto(block.id, from, to)}
+              value={block.custom}
+              index={ids.indexOf(block.id)}
+              count={ids.length - 1}
+              moveSection={(destination) => move(ids.indexOf(block.id), destination)}
+              change={(custom) => changeBlock({ ...block, custom })}
+              library={library}
+              brandID={brand.id}
+              products={choices}
+              remove={() => removeBlock(block.id)}
+              upload={{ onStart: startUpload, onUpload: registerMedia }}
+            />
           ) : editingSection && section ? (
             <SectionControls
               index={ids.indexOf(sectionID)}
@@ -1622,6 +1780,7 @@ function BrandPageForm({
                 )}
                 {(block.type === 'story' || block.content.source === 'editorial') && (
                   <EditorialSettings
+                    movePhoto={(from, to) => movePhoto(block.id, from, to)}
                     block={block}
                     spacingFallback={spacingFallback}
                     brandID={brand.id}
@@ -1646,7 +1805,7 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
-          drop={sectionMode ? dropStarter() : undefined}
+          drop={sectionMode ? dropStarter() : editorialDrop()}
           addVideo={
             sectionMode && localVideo === undefined
               ? () => {

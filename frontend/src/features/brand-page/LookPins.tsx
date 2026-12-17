@@ -8,11 +8,12 @@ export type Pins = Partial<Record<number, Point>>;
 type Props = { items: ProductCard[]; pins: Pins };
 
 export function PinEditor({
+  expanded,
   photo,
   items,
   pins,
   change,
-}: Props & { photo: number; change: (pins: Pins) => void }) {
+}: Props & { expanded?: boolean; photo: number; change: (pins: Pins) => void }) {
   const [choice, choose] = useState<number>();
   const id = items.find((item) => item.id === choice)?.id ?? items[0]?.id;
   if (!id) return null;
@@ -22,7 +23,7 @@ export function PinEditor({
     change({ ...pins, [id]: { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) } });
   }
   return (
-    <details className="pin-editor">
+    <details className="pin-editor" open={expanded}>
       <style>{css}</style>
       <summary>Метки на фото</summary>
       <Field label="Вещь для метки">
@@ -119,7 +120,7 @@ export function PinEditor({
 }
 
 // Project normalized source coordinates through the same cover crop as the image.
-function project(pin: Point, image: HTMLImageElement, rect: DOMRect, vertical: number) {
+export function project(pin: Point, image: HTMLImageElement, rect: DOMRect, vertical: number) {
   const zoom = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
   const w = image.naturalWidth * zoom,
     h = image.naturalHeight * zoom;
