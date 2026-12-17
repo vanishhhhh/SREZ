@@ -121,13 +121,17 @@ type MediaRepository interface {
 	CleanupLegacy(context.Context, MediaObjects, string) error
 }
 type Media struct {
-	repo       MediaRepository
-	objects    MediaObjects
-	bucket     string
-	management *Management
-	uploads    chan struct{}
-	deliveries chan struct{}
+	brandVideoWrites bool
+	repo             MediaRepository
+	objects          MediaObjects
+	bucket           string
+	management       *Management
+	uploads          chan struct{}
+	deliveries       chan struct{}
 }
+
+// EnableBrandVideoWrites is a startup option. Private reads and GC are independent.
+func (m *Media) EnableBrandVideoWrites() { m.brandVideoWrites = true }
 
 func NewMedia(r MediaRepository, o MediaObjects, bucket string, management ...*Management) *Media {
 	m := &Media{repo: r, objects: o, bucket: bucket, uploads: make(chan struct{}, 1), deliveries: make(chan struct{}, 2)}
@@ -147,7 +151,11 @@ func (r MediaRequest) target(uid int64) (MediaTarget, error) {
 	if uid <= 0 || r.BrandID < 0 || r.ProductID < 0 || r.ColorID < 0 || r.SizeBytes <= 0 {
 		return t, entities.ErrInvalidValue
 	}
-	if !allowedMedia(r.ContentType) {
+	if r.Purpose == BrandVideoPurpose {
+		if r.ContentType != brandVideoMIME {
+			return t, ErrVideoFormat
+		}
+	} else if !allowedMedia(r.ContentType) {
 		return t, ErrMediaFormat
 	}
 	if r.SizeBytes > MaxMediaBytes {
@@ -167,7 +175,7 @@ func (r MediaRequest) target(uid int64) (MediaTarget, error) {
 			return t, entities.ErrInvalidValue
 		}
 		t.TargetUserID = uid
-	case "brand_logo", "brand_banner", EditorialMediaPurpose:
+	case "brand_logo", "brand_banner", EditorialMediaPurpose, BrandVideoPurpose:
 		if r.BrandID <= 0 || r.ProductID != 0 || r.ColorID != 0 {
 			return t, entities.ErrInvalidValue
 		}
@@ -232,12 +240,16 @@ func (m *Media) withinTarget(ctx context.Context, uid int64, t *MediaTarget, wri
 	if t.Purpose == DropCoverPurpose {
 		permission = productsManage
 	}
-	if t.Purpose == EditorialMediaPurpose {
+	if t.Purpose == EditorialMediaPurpose || t.Purpose == BrandVideoPurpose {
 		permission = studioEdit
 	}
 	return m.management.brand(ctx, uid, t.BrandID, permission, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrResourceHidden
+		}
+		// Both reservation and PUT pass here before claiming or storing bytes.
+		if t.Purpose == BrandVideoPurpose && !m.brandVideoWrites {
+			return ErrForbidden
 		}
 		mt, ok := tx.(MediaTx)
 		if !ok {
@@ -358,9 +370,16 @@ func (m *Media) Upload(ctx context.Context, uid, id int64, mime string, length i
 	if int64(len(data)) != length {
 		return reject(entities.ErrInvalidValue)
 	}
-	normalized, outputMIME, e := NormalizeImage(data, mime)
-	if e != nil {
-		return reject(e)
+	normalized, outputMIME := data, mime
+	if u.Asset.Purpose == BrandVideoPurpose {
+		if mime != brandVideoMIME || !validBrandVideo(data) {
+			return reject(ErrVideoFormat)
+		}
+	} else {
+		normalized, outputMIME, e = NormalizeImage(data, mime)
+		if e != nil {
+			return reject(e)
+		}
 	}
 	if e = ctx.Err(); e != nil {
 		return reject(e)
@@ -406,6 +425,8 @@ func (m *Media) bind(ctx context.Context, v mediaTargetContext, u *MediaUpload) 
 			return e
 		}
 		return v.managementTx.SetDropCover(ctx, u.Asset.DropID, u.Asset.DropVersion, id)
+	case BrandVideoPurpose:
+		return v.managementTx.BindBrandVideo(ctx, id)
 	case EditorialMediaPurpose:
 		return v.managementTx.BindBrandEditorialMedia(ctx, id)
 	case "user_avatar":
