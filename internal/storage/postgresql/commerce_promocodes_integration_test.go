@@ -534,3 +534,45 @@ func (t expiredCommerceTx) PromoClock(ctx context.Context) (time.Time, error) {
 	now, err := t.CommerceTx.PromoClock(ctx)
 	return now.Add(time.Hour), err
 }
+
+func TestDemoPromoCheckout(t *testing.T) {
+	f := newPVMFixture(t, true)
+	var name string
+	pvmCheck(t, f.db.Get(&name, "SELECT current_database()"))
+	if name != "srez" {
+		t.Skip("requires disposable srez database")
+	}
+	ctx := t.Context()
+	repo := postgresql.NewSandboxOrders(f.db)
+	orders := usecase.NewOrders(repo)
+	orders.ConfigureCommerce([]byte("isolated-commerce-test-purpose-key"))
+	cart := usecase.NewShopping(postgresql.NewShopping(f.db))
+	promo := commerceCampaign(t, f, "DEMO-V2", 9900, nil, true)
+	buyer := commerceBuyer(t, f, "promo_demo_buyer")
+	_, err := cart.ChangeCart(ctx, buyer, f.variant, 1, true)
+	pvmCheck(t, err)
+	disabled := func() {
+		if _, err := orders.ChoosePromotion(ctx, buyer, "demo", promo.Campaign.Code, 0, 0); !errors.Is(err, usecase.ErrPromoCheckoutDisabled) {
+			t.Fatalf("expected disabled checkout, got %v", err)
+		}
+	}
+	repo.EnablePromoSandbox()
+	disabled()
+	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
+	repo = postgresql.NewSandboxOrders(f.db)
+	orders = usecase.NewOrders(repo)
+	orders.ConfigureCommerce([]byte("isolated-commerce-test-purpose-key"))
+	disabled()
+	repo.EnablePromoSandbox()
+	q, err := orders.ChoosePromotion(ctx, buyer, "demo", promo.Campaign.Code, 0, 0)
+	pvmCheck(t, err)
+	order, err := orders.CheckoutWithQuote(ctx, buyer, nil, q.Token, "demo-commerce-request-01")
+	pvmCheck(t, err)
+	var testOnly bool
+	pvmCheck(t, f.db.Get(&testOnly, "SELECT is_demo AND payment_sandbox FROM orders WHERE id=$1", order.ID()))
+	a, err := postgresql.NewPayments(f.db).Begin(ctx, buyer, order.ID(), strings.Repeat("a", 32), "return")
+	pvmCheck(t, err)
+	if !testOnly || a.Amount != 100 || order.DiscountKopecks() != 9900 {
+		t.Fatal("incorrect demo payment", a.Amount, testOnly)
+	}
+}
