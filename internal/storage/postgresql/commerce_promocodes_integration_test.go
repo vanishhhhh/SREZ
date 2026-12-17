@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"srez/internal/entities"
 	"srez/internal/payments"
 	"srez/internal/storage/postgresql"
@@ -563,6 +564,14 @@ func TestDemoPromoCheckoutAfterUpgrade(t *testing.T) {
 	}
 	repo.EnablePromoSandbox()
 	disabled()
+	// Even a sandbox-marked order must be rejected on a non-demo srez database.
+	_, err = db.ExecContext(ctx, `INSERT INTO orders
+		(user_id,status,total_kopecks,created_at,cancel_before,payment_sandbox,promo_discount_kopecks)
+		VALUES ($1,'unpaid',100,now(),now()+interval '15 minutes',true,9900)`, buyer)
+	var pg *pq.Error
+	if !errors.As(err, &pg) || pg.Code != "23514" || pg.Message != "discounted checkout requires test payments" {
+		t.Fatalf("expected promo order guard to reject discount, got %v", err)
+	}
 	exec(t, f.db, "UPDATE deployment_mode SET demo=true WHERE singleton")
 	repo = postgresql.NewSandboxOrders(f.db)
 	orders = usecase.NewOrders(repo)
