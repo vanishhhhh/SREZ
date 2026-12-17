@@ -655,3 +655,31 @@
   z-index: 1;
   touch-action: none;
 }
+.studio-photo-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.studio-photo-handles button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  width: 40px;
+  height: 40px;
+  font-size: 24px;
+  color: white;
+  background: #202520;
+  border: 1px solid white;
+  cursor: grab;
+}
+.studio-photo-handles output {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 2px #202520;
+  transform: translate(-2px, -2px);
+}

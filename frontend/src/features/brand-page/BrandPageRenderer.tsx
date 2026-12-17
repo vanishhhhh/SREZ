@@ -1,3 +1,6 @@
+import { ShopLookView } from './ShopLook';
+import type { ProductCard } from '../../lib/types';
+import { CustomSectionView } from './LocalSection';
 import { CollectionPreview, useSelectionProducts } from './LocalCollection';
 import { resolveBlockStyle } from '../../lib/brand-global-style';
 import { HeroMedia } from './ResponsiveMedia';
@@ -66,6 +69,8 @@ export function BrandPageRenderer({
   onPage,
   actions,
   preview,
+  selectedPin,
+  lookProducts,
   previewSlots,
   selectedID,
 }: {
@@ -75,6 +80,8 @@ export function BrandPageRenderer({
   onPage: (page: number) => void;
   actions?: ReactNode;
   preview?: 'desktop' | 'mobile';
+  selectedPin?: number;
+  lookProducts?: ProductCard[];
   previewSlots?: { index: number; node: ReactNode }[];
   selectedID?: string;
 }) {
@@ -131,6 +138,34 @@ export function BrandPageRenderer({
           }),
         };
         switch (block.type) {
+          case 'shop-look':
+            return (
+              block.look && (
+                <ShopLookView
+                  key={block.id}
+                  id={block.id}
+                  look={block.look}
+                  brandID={brand.id}
+                  preview={!!preview}
+                  products={lookProducts}
+                  selectedPin={selectedPin}
+                  selected={selectedID === block.id}
+                />
+              )
+            );
+          case 'custom-section':
+            return (
+              block.custom && (
+                <CustomSectionView
+                  key={block.id}
+                  id={block.id}
+                  value={block.custom}
+                  brandID={brand.id}
+                  preview={preview}
+                  selected={block.id === selectedID}
+                />
+              )
+            );
           case 'collection':
             return (
               <ProductSelection

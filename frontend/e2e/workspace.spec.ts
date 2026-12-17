@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { addStudioBlock } from './studio-fixtures';
 import { account, login, requireMVP, suffix } from './mvp-fixtures';
 
 test('workspace switches brands and shows the effective sections for all staff sets', async ({
@@ -125,9 +126,35 @@ test('workspace switches brands and shows the effective sections for all staff s
       'Studio',
     ]);
     await staffNav.getByRole('link', { name: 'Studio' }).click();
-    await expect(staffPage.getByRole('button', { name: 'Сохранить черновик' })).toBeVisible();
+    const publish = staffPage.getByRole('button', { name: /^Опубликовать( оформление)?$/ });
     await expect(staffPage.locator('.dashboard-sidebar')).toHaveCount(0);
-    await expect(staffPage.getByRole('button', { name: 'Опубликовать оформление' })).toHaveCount(0);
+    await expect(staffPage.getByRole('button', { name: 'Холст', exact: true })).toBeVisible();
+    await expect(publish).toHaveCount(0);
+    await addStudioBlock(staffPage, 'text');
+    const copy = 'Текст редактора ' + suffix();
+    await staffPage.getByLabel('Текст', { exact: true }).fill(copy);
+    const save = staffPage.getByRole('button', { name: 'Сохранить', exact: true });
+    await expect(save).toBeVisible();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(staffPage.getByText('Черновик сохранён. Витрина не изменилась')).toBeVisible();
+    await expect(publish).toHaveCount(0);
+    const endpoint = '/api/brands/' + id + '/page';
+    const draft = await request.get(endpoint + '/manage', { headers: employee.headers });
+    expect(draft.ok()).toBe(true);
+    const { revision } = await draft.json();
+    const denied = await request.post(endpoint + '/publish', {
+      headers: employee.headers,
+      data: { revision },
+    });
+    expect(denied.status()).toBe(403);
+    await staffPage.reload();
+    await expect(
+      staffPage
+        .frameLocator('iframe[title="Предпросмотр витрины"]')
+        .getByText(copy, { exact: true }),
+    ).toBeVisible();
+    await expect(publish).toHaveCount(0);
   } finally {
     await context.close();
   }

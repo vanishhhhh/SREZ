@@ -24,7 +24,15 @@ func (m *managementTx) replaceBrandPageMedia(ctx context.Context, state entities
 	draft := state.Draft.MediaIDs()
 	var published []int64
 	if state.Published != nil {
-		published = state.Published.MediaIDs()
+		published = state.Published.PublicView().MediaIDs()
+		// Retain inactive published photos privately even after removal from the draft.
+		for _, id := range state.Published.MediaIDs() {
+			if _, visible := slices.BinarySearch(published, id); !visible {
+				draft = append(draft, id)
+			}
+		}
+		slices.Sort(draft)
+		draft = slices.Compact(draft)
 	}
 	requested := append(append([]int64{}, draft...), published...)
 	slices.Sort(requested)

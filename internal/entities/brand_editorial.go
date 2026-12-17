@@ -31,6 +31,20 @@ type BrandPageImage struct {
 func (p BrandPageConfig) MediaIDs() []int64 {
 	var ids []int64
 	for _, block := range p.Blocks {
+		if block.Look != nil && block.Look.Photo != nil {
+			ids = append(ids, *block.Look.Photo)
+		}
+		// Retain inactive layout photos too, so switching layouts is lossless.
+		if section := block.Custom; section != nil {
+			if section.Photo != nil {
+				ids = append(ids, *section.Photo)
+			}
+			for _, slot := range section.Slots {
+				if slot.Photo != nil {
+					ids = append(ids, *slot.Photo)
+				}
+			}
+		}
 		if c := block.Campaign; c != nil {
 			for _, id := range []*int64{c.DesktopMediaID, c.MobileMediaID} {
 				if id != nil {
@@ -48,7 +62,7 @@ func (p BrandPageConfig) MediaIDs() []int64 {
 
 func (b BrandPageBlock) systemBlock() bool {
 	switch b.Type {
-	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts, BrandPageCollection:
+	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts, BrandPageCustom, BrandPageLook, BrandPageCollection:
 		return true
 	}
 	return false
@@ -95,6 +109,22 @@ func (i BrandPageImage) valid() bool {
 
 func (b BrandPageBlock) validForVersion(version int) bool {
 	if b.Content.ProductIDs != nil && b.Type != BrandPageCollection {
+		return false
+	}
+	if b.Type == BrandPageLook {
+		c := b.Content
+		return version >= BrandPageEditorialVersion && b.Layout == "look" && c.Source == "look" &&
+			len(c.Images) == 0 && c.Text == "" && c.Title == "" && c.Gap == "" && c.Size == "" && c.Columns == "" && c.Align == "" &&
+			b.Custom == nil && b.Campaign == nil && b.Catalog == nil && b.Style == nil && b.PhotoGrid == nil && b.Composition == nil && b.SectionStyle == nil && b.Look.valid()
+	}
+	if b.Look != nil {
+		return false
+	}
+	if b.Type == BrandPageCustom {
+		c := b.Content
+		return version >= BrandPageEditorialVersion && b.Layout == "section" && c.Source == "custom" && len(c.Images) == 0 && c.Text == "" && c.Title == "" && c.Gap == "" && c.Size == "" && c.Columns == "" && c.Align == "" && b.Campaign == nil && b.Catalog == nil && b.Style == nil && b.PhotoGrid == nil && b.Composition == nil && b.SectionStyle == nil && b.Custom.valid()
+	}
+	if b.Custom != nil {
 		return false
 	}
 	identity := version >= BrandPageVisualIdentityVersion

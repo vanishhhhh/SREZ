@@ -67,3 +67,45 @@ export async function finishStudioUpload(dialog: Locator, button: Locator, previ
   await expect(button).toHaveAttribute('data-current-media-id', id!);
   return Number(id);
 }
+
+export function studioSwipe(page: Page, browserName: string) {
+  // Playwright's touchscreen API only exposes tap. Use native engine input for swipes.
+  type Touch = {
+    type: 'touchStart' | 'touchMove' | 'touchEnd';
+    touchPoints: { x: number; y: number; id: number }[];
+  };
+  type WKPage = {
+    _connection: {
+      toImpl: (page: unknown) => {
+        delegate: {
+          _pageProxySession: { send: (method: string, event: Touch) => Promise<unknown> };
+        };
+      };
+    };
+  };
+  return async function swipe(x: number, y: number, toX: number, toY: number, reorder = false) {
+    const chromium = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+    const wk =
+      browserName === 'webkit'
+        ? (page as unknown as WKPage)._connection.toImpl(page).delegate._pageProxySession
+        : null;
+    for (let i = 0; i <= 9; i++) {
+      const ratio = Math.min(1, i / 8);
+      const event: Touch = {
+        type: i === 0 ? 'touchStart' : i === 9 ? 'touchEnd' : 'touchMove',
+        touchPoints: [
+          { x: Math.round(x + (toX - x) * ratio), y: Math.round(y + (toY - y) * ratio), id: 1 },
+        ],
+      };
+      if (chromium)
+        await chromium.send(
+          'Input.dispatchTouchEvent',
+          i === 9 ? { type: 'touchEnd', touchPoints: [] } : event,
+        );
+      else if (wk) await wk.send('Input.dispatchTouchEvent', event);
+      if (i === 8 && reorder)
+        await expect(page.locator('.studio-photo-handles output')).toBeVisible();
+    }
+    await chromium?.detach();
+  };
+}

@@ -112,6 +112,9 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 	management := usecase.NewManagement(postgresql.NewManagement(db))
+	if os.Getenv("SREZ_BRAND_PAGE_CUSTOM_SECTION_WRITES") == "true" {
+		management.EnableCustomSectionWrites()
+	}
 	if value := os.Getenv("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE"); value != "" {
 		version, err := strconv.Atoi(value)
 		if err != nil || management.LimitBrandPageWrites(version) != nil {
@@ -123,6 +126,9 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 				os.Getenv("SREZ_PUBLIC_ORIGIN") != "http://localhost:5175") {
 			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
 		}
+	}
+	if os.Getenv("SREZ_BRAND_PAGE_LOOK_WRITES") == "true" {
+		management.EnableLookWrites()
 	}
 	switch os.Getenv("SREZ_BRAND_PAGE_COLLECTION_WRITES") {
 	case "", "false":

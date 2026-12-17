@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -147,8 +148,22 @@ func (s *Media) RejectUpload(ctx context.Context, id int64) error {
 }
 func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.MediaAsset, error) {
 	// One SQL snapshot authorizes by the CURRENT live reference and entity state.
-	var a usecase.MediaAsset
-	e := s.db.GetContext(ctx, &a, `SELECT `+assetColumns+` FROM media_assets a WHERE a.id=$1 AND a.state='ready' AND EXISTS(
+	// A pre-rollout custom page may still have published rows for hidden slots.
+	// Only fetch the snapshot for readers relying on that public grant.
+	var row struct {
+		usecase.MediaAsset
+		CustomPage []byte `db:"custom_page"`
+	}
+	e := s.db.GetContext(ctx, &row, `WITH editable AS (
+ SELECT m.brand_id FROM brand_memberships m WHERE m.user_id=$2 AND m.status='active'
+ AND (m.role='owner' OR EXISTS(
+ SELECT 1 FROM brand_membership_grants g WHERE g.user_id=m.user_id AND g.brand_id=m.brand_id AND g.grant_name='editor')))
+ SELECT `+assetColumns+`, CASE WHEN a.purpose='brand_editorial_image' THEN (
+ SELECT published FROM brand_pages bp WHERE bp.brand_id=a.brand_id
+ AND NOT EXISTS (SELECT FROM editable WHERE brand_id=bp.brand_id)
+ AND bp.published @> '{"blocks":[{"type":"custom-section"}]}'
+ ) END AS custom_page
+ FROM media_assets a WHERE a.id=$1 AND a.state='ready' AND EXISTS(
  SELECT 1 FROM media_references r LEFT JOIN brands b ON b.id=r.brand_id LEFT JOIN products p ON p.id=r.product_id
  WHERE r.asset_id=a.id AND r.purpose=a.purpose AND (
  (r.purpose='user_avatar' AND r.user_id=$2 AND $2>0) OR
@@ -160,10 +175,17 @@ func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.Medi
  (r.purpose='brand_editorial_image' AND b.status='active' AND EXISTS(
  SELECT 1 FROM brand_page_media s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
  (r.purpose IN ('drop_cover','brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
- SELECT 1 FROM brand_memberships m WHERE m.brand_id=r.brand_id AND m.user_id=$2 AND m.status='active'
- AND (m.role='owner' OR EXISTS(
- SELECT 1 FROM brand_membership_grants g WHERE g.user_id=m.user_id AND g.brand_id=m.brand_id AND g.grant_name='editor'))))))`, id, uid)
-	return &a, mediaMissing(e)
+ SELECT 1 FROM editable WHERE brand_id=r.brand_id))))`, id, uid)
+	if e != nil {
+		return nil, mediaMissing(e)
+	}
+	if len(row.CustomPage) > 0 {
+		page, err := readBrandPageConfig(row.CustomPage)
+		if err != nil || page == nil || !slices.Contains(page.PublicView().MediaIDs(), id) {
+			return nil, usecase.ErrResourceHidden
+		}
+	}
+	return &row.MediaAsset, nil
 }
 func (s *Media) Garbage(ctx context.Context) ([]usecase.MediaAsset, error) {
 	tx, e := s.db.BeginTxx(ctx, nil)
