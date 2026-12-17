@@ -19,6 +19,7 @@ export function UploadField({
   onStart?: () => (() => void) | null;
   disabled?: boolean;
 }) {
+  const video = target.purpose === 'brand_campaign_video';
   const fieldID = useId();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -35,14 +36,14 @@ export function UploadField({
     selected ? `${selected.name}:${selected.size}:${selected.lastModified}` : '',
   );
   useEffect(() => {
-    if (!selected) {
+    if (!selected || video) {
       setPreview('');
       return;
     }
     const url = URL.createObjectURL(selected);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
-  }, [selected]);
+  }, [selected, video]);
   useEffect(
     () => () => {
       active.current?.controller.abort();
@@ -73,14 +74,14 @@ export function UploadField({
         pending.current = { file, path };
       }
       const current = pending.current;
-      if (!current) throw new Error('Выберите фотографию.');
+      if (!current) throw new Error(video ? 'Выберите видео.' : 'Выберите фотографию.');
       const upload = await putUpload(current.path, current.file, controller.signal);
       if (controller.signal.aborted) return;
       pending.current = null;
       clean();
       setSelected(null);
       await onComplete(upload.media_id);
-      toast('Фотография сохранена');
+      toast(video ? 'Видео загружено' : 'Фотография сохранена');
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(uploadError(e, target.purpose));
@@ -100,7 +101,7 @@ export function UploadField({
         <input
           type="file"
           aria-label={label}
-          accept="image/jpeg,image/png,image/webp"
+          accept={video ? 'video/webm' : 'image/jpeg,image/png,image/webp'}
           disabled={disabled || busy}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
@@ -110,7 +111,7 @@ export function UploadField({
               setRetry(false);
               pending.current = null;
               try {
-                validateFile(file);
+                validateFile(file, target.purpose);
                 setSelected(file);
               } catch (error) {
                 setSelected(null);
@@ -120,12 +121,14 @@ export function UploadField({
           }}
         />
         <span className="field__hint">
-          JPEG, PNG или WebP, до 5 МБ. Фотография появится после проверки.
+          {video
+            ? 'WebM, VP9 Profile 0 без звука, до 5 МБ.'
+            : 'JPEG, PNG или WebP, до 5 МБ. Фотография появится после проверки.'}
         </span>
       </label>
       {selected && (
         <div className="upload-preview">
-          <img src={preview || undefined} alt="Предпросмотр выбранной фотографии" />
+          {!video && <img src={preview || undefined} alt="Предпросмотр выбранной фотографии" />}
           <div>
             <strong>{selected.name}</strong>
             <small>{Math.ceil(selected.size / 1024)} КБ</small>
@@ -135,7 +138,7 @@ export function UploadField({
                 loading={busy}
                 onClick={() => void upload(pending.current ? undefined : selected)}
               >
-                {retry ? 'Повторить передачу' : 'Загрузить фотографию'}
+                {retry ? 'Повторить передачу' : video ? 'Загрузить видео' : 'Загрузить фотографию'}
               </Button>
               <Button
                 variant="ghost"
@@ -154,7 +157,9 @@ export function UploadField({
       )}
       {busy && (
         <div className="button-row">
-          <p role="status">Загружаем и проверяем фотографию…</p>
+          <p role="status">
+            {video ? 'Загружаем и проверяем видео…' : 'Загружаем и проверяем фотографию…'}
+          </p>
           {onStart && (
             <Button
               variant="ghost"

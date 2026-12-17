@@ -39,7 +39,15 @@ type BrandComposition struct {
 	Spacing   string `json:"spacing,omitempty"`
 }
 
+const BrandPageVideo BrandPageBlockType = "campaign-video"
+
+type CampaignVideo struct {
+	Clip  *int64 `json:"clip,omitempty"`
+	Cover *int64 `json:"cover,omitempty"`
+}
+
 type BrandPageBlock struct {
+	Video        *CampaignVideo     `json:"video,omitempty"`
 	Look         *BrandLook         `json:"look,omitempty"`
 	Custom       *CustomSection     `json:"custom,omitempty"`
 	Style        *BrandBlockStyle   `json:"style,omitempty"`
@@ -142,6 +150,7 @@ func (b BrandPageBlock) validComposition() bool {
 }
 
 type BrandPageEditorState struct {
+	VideoWrites             bool             `json:"video_writes"`
 	LookWrites              bool             `json:"look_writes"`
 	CustomSectionWrites     bool             `json:"custom_section_writes"`
 	CollectionWritesEnabled bool             `json:"collection_writes_enabled"`

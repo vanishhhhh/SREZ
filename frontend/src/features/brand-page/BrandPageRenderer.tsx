@@ -1,3 +1,4 @@
+import { CampaignPlayer } from './LocalVideo';
 import { ShopLookView } from './ShopLook';
 import type { ProductCard } from '../../lib/types';
 import { CustomSectionView } from './LocalSection';
@@ -138,6 +139,18 @@ export function BrandPageRenderer({
           }),
         };
         switch (block.type) {
+          case 'campaign-video':
+            return (
+              block.video && (
+                <CampaignPlayer
+                  key={block.id + '-' + block.video.clip}
+                  id={block.id}
+                  value={block.video}
+                  selected={selectedID === block.id}
+                  preview={!!preview}
+                />
+              )
+            );
           case 'shop-look':
             return (
               block.look && (

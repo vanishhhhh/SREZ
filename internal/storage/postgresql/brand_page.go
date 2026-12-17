@@ -65,5 +65,8 @@ func (m *managementTx) SaveBrandPage(ctx context.Context, state entities.BrandPa
 	if err != nil {
 		return err
 	}
-	return m.replaceBrandPageMedia(ctx, state)
+	if err := m.replaceBrandPageMedia(ctx, state); err != nil {
+		return err
+	}
+	return m.replacePageVideos(ctx, state)
 }

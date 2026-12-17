@@ -7,6 +7,7 @@ export interface UploadTarget {
     | 'brand_logo'
     | 'brand_banner'
     | 'product_image'
+    | 'brand_campaign_video'
     | 'brand_editorial_image'
     | 'drop_cover';
   drop_id?: number;
@@ -24,7 +25,12 @@ export interface MediaUpload {
   state: string;
   asset: { id: number; state: string };
 }
-export function validateFile(file: File) {
+export function validateFile(file: File, purpose?: UploadTarget['purpose']) {
+  if (purpose === 'brand_campaign_video') {
+    if (file.type !== 'video/webm' || file.size < 1 || file.size > 5 * 1024 * 1024)
+      throw new Error('Выберите WebM без звука до 5 МБ.');
+    return;
+  }
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
     throw new Error('Выберите JPEG, PNG или WebP.');
   if (file.size < 1 || file.size > 5 * 1024 * 1024)
@@ -34,6 +40,7 @@ export function uploadError(error: unknown, purpose: UploadTarget['purpose']): s
   if (!(error instanceof ApiError))
     return error instanceof Error ? error.message : 'Загрузка прервана.';
   const fields = {
+    brand_campaign_video: 'видео кампании',
     drop_cover: 'обложку дропа',
     user_avatar: 'аватар',
     brand_logo: 'логотип',
@@ -42,6 +49,8 @@ export function uploadError(error: unknown, purpose: UploadTarget['purpose']): s
     brand_editorial_image: 'изображение для витрины',
   };
   const context = `Не удалось загрузить ${fields[purpose]}.`;
+  if (purpose === 'brand_campaign_video' && error.status === 400)
+    return context + ' Нужен WebM с одной дорожкой VP9 Profile 0 без звука.';
   if (error.status === 403 || error.status === 404) return context + ' Проверьте права доступа.';
   if (error.status === 0 || error.status >= 500)
     return context + ' Сервер недоступен. Попробуйте ещё раз.';
@@ -50,7 +59,7 @@ export function uploadError(error: unknown, purpose: UploadTarget['purpose']): s
   return context + ' ' + error.message;
 }
 export async function beginUpload(file: File, target: UploadTarget, signal?: AbortSignal) {
-  validateFile(file);
+  validateFile(file, target.purpose);
   const result = await session.request<{ upload: MediaUpload; content_url: string }>(
     '/media/uploads',
     {

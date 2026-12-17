@@ -1,3 +1,6 @@
+import { useImage } from '../media/useImage';
+import { session } from '../../lib/client';
+import type { BrandPageBlock } from '../../lib/brand-page';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Field } from '../../components/ui';
@@ -132,8 +135,74 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
       if (url) URL.revokeObjectURL(url);
     };
   }, [value.poster]);
+  return (
+    <Player
+      id={videoID}
+      title={title}
+      selected={selected}
+      poster={poster}
+      clip={clip}
+      path="/local-tests/campaign.webm"
+    />
+  );
+}
+
+export function CampaignPlayer({
+  id,
+  value,
+  selected,
+  preview,
+}: {
+  id: string;
+  value: NonNullable<BrandPageBlock['video']>;
+  selected: boolean;
+  preview: boolean;
+}) {
+  const [attempt, retry] = useState(0);
+  const cover = useImage(
+    value.cover ? '/media/assets/' + value.cover + '/content' : undefined,
+    preview,
+    true,
+    true,
+    attempt,
+  );
+  if (!preview && (!value.clip || !value.cover)) return null;
+  return (
+    <Player
+      id={id}
+      title=""
+      selected={selected}
+      poster={cover.src}
+      preview={preview}
+      path={value.clip ? '/media/assets/' + value.clip + '/content' : undefined}
+      retryCover={value.cover && cover.failed ? () => retry((n) => n + 1) : undefined}
+    />
+  );
+}
+
+function Player({
+  id,
+  title,
+  selected,
+  poster,
+  clip,
+  path,
+  preview,
+  retryCover,
+}: {
+  id: string;
+  title: string;
+  selected: boolean;
+  poster?: string;
+  clip?: File;
+  path?: string;
+  preview?: boolean;
+  retryCover?: () => void;
+}) {
+  const local = id === videoID;
+  const request = useRef<AbortController | null>(null);
   const player = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState<'poster' | 'playing' | 'error'>('poster');
+  const [status, setStatus] = useState<'poster' | 'loading' | 'playing' | 'error'>('poster');
   const retry = useRef<HTMLButtonElement>(null);
   const source = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
@@ -146,10 +215,11 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
     }
     setStatus('poster');
     return () => {
+      request.current?.abort();
       if (source.current) URL.revokeObjectURL(source.current);
       source.current = undefined;
     };
-  }, [clip]);
+  }, [clip, path]);
   function failed(video: HTMLVideoElement) {
     if (player.current !== video || !video.hasAttribute('src')) return;
     const focused = video.ownerDocument.activeElement === video;
@@ -159,12 +229,29 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
     setStatus('error');
     if (focused) requestAnimationFrame(() => retry.current?.focus({ preventScroll: true }));
   }
-  function play() {
+  async function play() {
     const video = player.current;
-    if (!video) return;
+    if (!video || !path) return;
+    if (preview && !source.current) {
+      const controller = new AbortController();
+      request.current = controller;
+      setStatus('loading');
+      try {
+        const blob = await session.request<Blob>(path, {
+          auth: true,
+          responseType: 'blob',
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        source.current = URL.createObjectURL(blob);
+      } catch {
+        if (!controller.signal.aborted) setStatus('error');
+        return;
+      }
+    }
     setStatus('playing');
     if (clip) source.current ??= URL.createObjectURL(clip);
-    video.src = source.current ?? '/local-tests/campaign.webm';
+    video.src = source.current ?? path;
     video.controls = true;
     video.focus({ preventScroll: true });
     const requested = video.src;
@@ -276,7 +363,9 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
         {status !== 'playing' && (
           <div
             style={{
-              backgroundImage: 'linear-gradient(#14161245, #14161245), url(' + poster + ')',
+              backgroundImage: poster
+                ? 'linear-gradient(#14161245, #14161245), url(' + poster + ')'
+                : undefined,
             }}
           >
             {status === 'error' && (
@@ -286,9 +375,23 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
                   : 'Не удалось загрузить видео. Попробуйте ещё раз.'}
               </p>
             )}
-            <button ref={retry} type="button" onClick={play}>
-              Смотреть видео
-            </button>
+            {retryCover ? (
+              <button type="button" onClick={retryCover}>
+                Повторить загрузку обложки
+              </button>
+            ) : !path ? (
+              <p>Выберите видео</p>
+            ) : (
+              <button ref={retry} type="button" disabled={status === 'loading'} onClick={play}>
+                {local
+                  ? 'Смотреть видео'
+                  : status === 'loading'
+                    ? 'Загрузка…'
+                    : status === 'error'
+                      ? 'Повторить'
+                      : 'Смотреть'}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -297,7 +400,8 @@ export function VideoPreview({ value, selected }: { value: LocalCampaign; select
   return (
     <section
       className="container local-video"
-      data-block-id={videoID}
+      data-block-id={id}
+      data-brand-block={local ? undefined : 'campaign-video'}
       data-preview-selected={selected || undefined}
     >
       <style>{css}</style>
