@@ -41,6 +41,7 @@ for (const type of ['collection', 'shop-look']) {
         const order = () =>
           rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-editor-block')));
         const insert = async () => {
+          await button('Структура').click();
           await add.click();
           await page
             .getByRole('combobox', { name: 'Вставить', exact: true })
@@ -51,15 +52,19 @@ for (const type of ['collection', 'shop-look']) {
             .toEqual([original[0], 'custom-section', type, ...original.slice(1)]);
         };
         await insert();
+        await button('Структура').click();
         await button('Отменить последнее действие').click();
         await expect.poll(order).toEqual(original);
         await insert();
+        await button('Структура').click();
         await add.click();
         await expect(starter).toBeDisabled();
         await expect(starter).toHaveAccessibleDescription(/уже есть «Своя секция»/);
         await page.keyboard.press('Escape');
         await button('Сохранить черновик').click();
-        await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+        await expect(
+          page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+        ).toBeVisible();
         const empty = await read();
         expect(empty.draft.blocks[1].custom.photo).toBeFalsy();
         const feature = empty.draft.blocks[2];
@@ -69,11 +74,13 @@ for (const type of ['collection', 'shop-look']) {
           expect(feature.look.pins).toEqual([]);
           await expect(button('Опубликовать оформление')).toBeDisabled();
         }
+        await button('Настройки').click();
         await chooseStudioPhoto(
           page,
           page.getByRole('button', { name: /^(Добавить|Заменить) фото$/ }),
           photos[1],
         );
+        await page.getByRole('button', { name: 'Структура', exact: true }).click();
         await page
           .locator('[data-editor-block=' + type + ']')
           .getByRole('button', { name: /Настроить/ })
@@ -128,7 +135,7 @@ for (const type of ['collection', 'shop-look']) {
           .poll(order)
           .toEqual([original[0], 'custom-section', type, ...original.slice(1)]);
         await button('Опубликовать оформление').click();
-        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
         expect((await read()).published).toEqual(saved.draft);
         await guest.reload();
         await expect(guest.getByText('Новый дроп')).toBeVisible();

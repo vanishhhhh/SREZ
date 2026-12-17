@@ -84,7 +84,7 @@ test('split, full bleed and stacked mobile use the same content', async ({ page 
     expect(await section.evaluate((el) => el.ownerDocument.documentElement.scrollWidth)).toBe(390);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Открыть предпросмотр' }).click();
+  await page.getByRole('button', { name: 'Холст' }).click();
   await expect(section).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
@@ -117,8 +117,10 @@ for (const mixed of [false, true]) {
       await add(page);
       await page.getByLabel('Заголовок', { exact: true }).fill('Секретный черновик');
       await collection(page);
+      await page.getByRole('button', { name: 'Структура', exact: true }).click();
       await page.locator('[data-editor-id="products"] .studio-outline__select').click();
     }
+    if (!mixed) await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByLabel('Отступы секции').selectOption('compact');
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
@@ -178,6 +180,16 @@ test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) =
       steps: 10,
     });
     await expect(page.locator('.local-line')).toBeVisible();
+    // The wider canvas needs edge scrolling to reach the next block's midpoint.
+    await expect
+      .poll(async () => {
+        const products = (await page
+          .frameLocator('iframe')
+          .locator('[data-block-id=products]')
+          .boundingBox())!;
+        return products.y + products.height / 2 < frame.y + (down ? frame.height - 10 : 10);
+      })
+      .toBe(down);
     await page.mouse.up();
     await expect
       .poll(order)
@@ -193,6 +205,7 @@ test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) =
 
 test('a tap away from the handle selects the section without moving it', async ({ page }) => {
   const section = await add(page);
+  await page.getByRole('button', { name: 'Структура', exact: true }).click();
   await page.locator('[data-editor-id="products"] .studio-outline__select').click();
   await page.getByRole('button', { name: 'Свернуть свойства' }).click();
   await section.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
@@ -233,6 +246,7 @@ test('swiping the photo scrolls the phone preview', async ({ page, browserName }
 });
 
 async function collection(page: Page) {
+  await page.getByRole('button', { name: 'Структура', exact: true }).click();
   await page.getByRole('button', { name: 'Добавить блок' }).click();
   await page.getByRole('button', { name: 'Добавить: Подборка товаров' }).click();
   await page.getByLabel('Заголовок подборки').fill('Для долгих прогулок');

@@ -152,6 +152,7 @@ test('V5 conversion preserves rendering and style overrides inherit and reset', 
     await expect(gallery).toHaveAttribute('data-button-style', 'filled');
     await expect(note).toHaveAttribute('data-spacing', 'compact');
 
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page.locator('#studio-select-gallery').click();
     const props = propertyPanel(page);
     const desktop = props.getByLabel('Вид кнопок блока', { exact: true });

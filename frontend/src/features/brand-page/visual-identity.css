@@ -1,9 +1,24 @@
-.header.header--brand-identity {
+.header.header--site.header--brand-identity {
   background: var(--identity-header-bg);
   color: var(--identity-header-text);
   border-color: var(--identity-header-border);
   --paper: var(--identity-header-bg);
   --ink: var(--identity-header-text);
+}
+/* Keep the validated palette opaque even over a campaign photo. */
+.header--site.header--brand-identity .main-nav--open {
+  background: var(--paper);
+  border-color: var(--identity-header-border);
+}
+.header--site.header--brand-identity .header__guest-register {
+  color: var(--paper);
+  background: var(--ink);
+}
+@media (hover: hover) {
+  .header--site.header--brand-identity
+    :is(.main-nav a:not(.active), .header-counter, .header__guest-login, .menu-toggle):hover {
+    background: var(--paper);
+  }
 }
 .header--brand-identity :is(a, button):focus-visible,
 .brand-catalog :is(a, button):focus-visible {

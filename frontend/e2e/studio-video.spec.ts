@@ -34,7 +34,7 @@ test('campaign video stays private until publish and loads only on play', async 
       const done = page.waitForResponse(
         (r) => r.url().endsWith(path + '/draft') && r.request().method() === 'PUT',
       );
-      await button('Сохранить черновик').click();
+      await button(page.viewportSize()?.width === 390 ? 'Сохранить' : 'Сохранить черновик').click();
       const response = await done;
       expect(response.status()).toBe(200);
       const state = await response.json();
@@ -43,7 +43,9 @@ test('campaign video stays private until publish and loads only on play', async 
     };
     const publish = async () => {
       const done = page.waitForResponse((r) => r.url().endsWith(path + '/publish'));
-      await button('Опубликовать оформление').click();
+      await button(
+        page.viewportSize()?.width === 390 ? 'Опубликовать' : 'Опубликовать оформление',
+      ).click();
       expect((await done).status()).toBe(200);
     };
     const upload = async () => {
@@ -111,7 +113,7 @@ test('campaign video stays private until publish and loads only on play', async 
       requests.length = 0;
     }
     await page.setViewportSize({ width: 390, height: 900 });
-    await button('Свойства').click();
+    await button('Настройки').click();
     await chooseStudioPhoto(page, picker, b);
     await upload();
     const second = await save();
@@ -134,6 +136,7 @@ test('campaign video stays private until publish and loads only on play', async 
     await button('Убрать видео').click();
     await button('Убрать обложку').click();
     expect(await save()).toEqual({});
+    await expect(button('Опубликовать')).toHaveCount(0);
     expect(await status(second.clip)).toBe(200);
     await button('Удалить блок видео').click();
     await save();
