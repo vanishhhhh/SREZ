@@ -20,8 +20,8 @@ func TestPostgresPrivateBrandVideo(t *testing.T) {
 	h, db := newPVMHTTP(t)
 	objects := &mediaS3Recorder{S3: adapter}
 	repo := postgresql.NewMedia(db)
-	media := usecase.NewMedia(repo, objects, "srez-media", h.management)
-	h.SetMedia(media)
+	disabled := usecase.NewMedia(repo, objects, "srez-media", h.management)
+	h.SetMedia(disabled)
 	owner, ownerID := pvmAccount(t, h, "video_owner")
 	editor, editorID := pvmAccount(t, h, "video_editor")
 	other, otherID := pvmAccount(t, h, "video_other")
@@ -46,6 +46,10 @@ func TestPostgresPrivateBrandVideo(t *testing.T) {
 	metadata, _ := json.Marshal(oversize)
 	owner.call("POST", "/media/uploads", string(metadata), 413)
 	metadata, _ = json.Marshal(req)
+	owner.call("POST", "/media/uploads", string(metadata), 403)
+	media := usecase.NewMedia(repo, objects, "srez-media", h.management)
+	media.EnableBrandVideoWrites()
+	h.SetMedia(media)
 	other.call("POST", "/media/uploads", string(metadata), 404)
 	guest.call("POST", "/media/uploads", string(metadata), 401)
 	start, err := media.Create(ctx, editorID, req)
@@ -56,7 +60,20 @@ func TestPostgresPrivateBrandVideo(t *testing.T) {
 		_, err := media.Upload(ctx, uid, id, req.ContentType, int64(len(data)), bytes.NewReader(data))
 		return err
 	}
+	// Simulate a restart with writes disabled after the editor reserved the upload.
 	writes := objects.puts.Load()
+	body := bytes.NewReader(clip)
+	if _, err = disabled.Upload(ctx, editorID, start.ID, req.ContentType, req.SizeBytes, body); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatal("disabled video completion", err)
+	}
+	if objects.puts.Load() != writes || body.Len() != len(clip) {
+		t.Fatal("disabled upload consumed bytes or wrote to storage")
+	}
+	pending, err := repo.Upload(ctx, editorID, start.ID)
+	if err != nil || pending.State != "pending" {
+		t.Fatal("disabled upload claimed reservation", err)
+	}
+
 	if err = upload(otherID, start.ID, clip); !errors.Is(err, usecase.ErrResourceHidden) {
 		t.Fatal("foreign upload", err)
 	}
@@ -67,6 +84,7 @@ func TestPostgresPrivateBrandVideo(t *testing.T) {
 		t.Fatal("invalid upload", err)
 	}
 	ready := auditUpload(t, editor, req, clip)
+	h.SetMedia(disabled) // Existing private reads must survive rollback.
 	id := ready.AssetID
 	content := fmt.Sprintf("/media/assets/%d/content", id)
 	for _, user := range []pvmHTTPClient{owner, editor} {

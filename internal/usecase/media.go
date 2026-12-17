@@ -121,13 +121,17 @@ type MediaRepository interface {
 	CleanupLegacy(context.Context, MediaObjects, string) error
 }
 type Media struct {
-	repo       MediaRepository
-	objects    MediaObjects
-	bucket     string
-	management *Management
-	uploads    chan struct{}
-	deliveries chan struct{}
+	brandVideoWrites bool
+	repo             MediaRepository
+	objects          MediaObjects
+	bucket           string
+	management       *Management
+	uploads          chan struct{}
+	deliveries       chan struct{}
 }
+
+// EnableBrandVideoWrites is a startup option. Private reads and GC are independent.
+func (m *Media) EnableBrandVideoWrites() { m.brandVideoWrites = true }
 
 func NewMedia(r MediaRepository, o MediaObjects, bucket string, management ...*Management) *Media {
 	m := &Media{repo: r, objects: o, bucket: bucket, uploads: make(chan struct{}, 1), deliveries: make(chan struct{}, 2)}
@@ -242,6 +246,10 @@ func (m *Media) withinTarget(ctx context.Context, uid int64, t *MediaTarget, wri
 	return m.management.brand(ctx, uid, t.BrandID, permission, func(tx ManagementTx, b *entities.Brand) error {
 		if b.Status() == entities.BrandSuspended {
 			return ErrResourceHidden
+		}
+		// Both reservation and PUT pass here before claiming or storing bytes.
+		if t.Purpose == BrandVideoPurpose && !m.brandVideoWrites {
+			return ErrForbidden
 		}
 		mt, ok := tx.(MediaTx)
 		if !ok {
