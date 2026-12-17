@@ -57,8 +57,14 @@ test('photo-first look, canvas pins and explicit publication', async ({
       .locator('[data-editor-block=shop-look]')
       .getByRole('button', { name: /Настроить/ })
       .click();
-    for (const product of products)
+    for (const product of products) {
       await page.getByLabel('Добавить товар', { exact: true }).selectOption(String(product.id));
+      const place = page.getByRole('button', { name: 'Поставить метку на фото' });
+      await expect(place.locator('img')).toBeVisible();
+      const box = (await place.boundingBox())!;
+      const fraction = product === products[0] ? 0.54 : 0.32;
+      await place.click({ position: { x: box.width * fraction, y: box.height * fraction } });
+    }
     await page.getByLabel('Кадр на телефоне').selectOption('1:1');
     const pins = page.locator('.shop-pins button');
     await expect(pins.first()).toBeVisible();

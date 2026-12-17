@@ -27,7 +27,11 @@ export function useSelectionProducts(brandID: number, ids: number[]) {
   );
 }
 
-type Actions = { change: (next: Collection) => void; remove: () => void };
+type Actions = {
+  placePin?: (product: ProductCard, index: number) => void;
+  change: (next: Collection) => void;
+  remove: () => void;
+};
 export function SelectionControls({
   brandID,
   value,
@@ -70,6 +74,7 @@ export function CollectionControls({
   products,
   change,
   publishedBlock,
+  placePin,
   photoPicker,
   remove,
 }: Props &
@@ -90,6 +95,11 @@ export function CollectionControls({
         <select
           value={id ?? ''}
           onChange={(e) => {
+            if (placePin) {
+              const item = products.find((p) => p.id === Number(e.target.value));
+              if (item) placePin(item, index);
+              return;
+            }
             const next = ids.slice();
             next[index] = Number(e.target.value);
             change({ ...value, ids: next });

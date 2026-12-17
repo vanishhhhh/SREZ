@@ -1,41 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Field, Media, Button } from '../../components/ui';
+import { Field, Media } from '../../components/ui';
 import type { ShopLook } from '../../lib/brand-page';
 import { money } from '../../lib/format';
 import type { ProductCard } from '../../lib/types';
 import { SelectionControls, useSelectionProducts } from './LocalCollection';
 import { StudioMediaPicker } from './StudioMediaPicker';
-import { project } from './LookPins';
+import { StudioDialog } from './StudioDialog';
+import { PinEditor, project } from './LookPins';
 import lookCSS from './local-look.css?inline';
 import pinsCSS from './look-pins.css?inline';
 import css from './shop-look.css?inline';
 
 type Change = (look: ShopLook) => void;
 export const lookIDs = (look?: ShopLook) => look?.pins.map((pin) => pin.product_id) ?? [];
-function initialPin(product_id: number, index: number) {
-  return {
-    product_id,
-    ...[
-      { x: 0.5, y: 0.5 },
-      { x: 0.32, y: 0.32 },
-      { x: 0.68, y: 0.68 },
-    ][index],
-  };
-}
-// Removing an earlier item must not put the next new pin on a retained one.
-function selectPins(look: ShopLook, ids: number[]) {
-  const kept = look.pins.filter((pin) => ids.includes(pin.product_id));
-  return ids.map((id) => {
-    const existing = kept.find((p) => p.product_id === id);
-    if (existing) return existing;
-    const candidates = [0, 1, 2].map((i) => initialPin(id, i));
-    return (
-      candidates.find((p) => kept.every((k) => Math.hypot(p.x - k.x, p.y - k.y) > 0.15)) ??
-      candidates[0]
-    );
-  });
-}
 export function LookControls({
   value,
   change,
@@ -53,70 +31,91 @@ export function LookControls({
   onStart: () => null | (() => void);
   onUpload: (id: number) => void;
 }) {
+  const [pending, setPending] = useState<{ product: ProductCard; index: number }>();
   return (
-    <SelectionControls
-      brandID={brandID}
-      value={{ ids: lookIDs(value), heading: '' }}
-      remove={remove}
-      change={({ ids }) =>
-        change({
-          ...value,
-          pins: selectPins(value, ids),
-        })
-      }
-      photoPicker={
-        <>
-          <StudioMediaPicker
-            brandID={brandID}
-            library={library}
-            current={value.photo}
-            label={value.photo ? 'Заменить фото' : 'Добавить фото'}
-            disabled={false}
-            uploadLabel="Загрузить фото образа"
-            onStart={onStart}
-            onUpload={onUpload}
-            choose={(photo) => {
-              if (photo !== value.photo)
-                change({ ...value, photo, pins: lookIDs(value).map(initialPin) });
-            }}
-          />
-          <Field label="Кадр на телефоне">
-            <select
-              value={value.ratio}
-              onChange={(e) => change({ ...value, ratio: e.target.value })}
-            >
-              <option>4:5</option>
-              <option>1:1</option>
-              <option>3:2</option>
-            </select>
-          </Field>
-          <Field label="Выравнивание на телефоне">
-            <select
-              value={value.align}
-              onChange={(e) => change({ ...value, align: e.target.value })}
-            >
-              <option value="top">Сверху</option>
-              <option value="center">По центру</option>
-              <option value="bottom">Снизу</option>
-            </select>
-          </Field>
-          {!!value.pins.length && (
-            <>
-              <p>
-                Перетащите метку на холсте или выберите её и используйте стрелки. Метки за границами
-                кадра скрыты.
-              </p>
-              <Button
-                variant="ghost"
-                onClick={() => change({ ...value, pins: lookIDs(value).map(initialPin) })}
-              >
-                Сбросить позиции меток
-              </Button>
-            </>
+    <>
+      {pending && (
+        <StudioDialog title={pending.product.name} close={() => setPending(undefined)}>
+          {value.photo ? (
+            <PinEditor
+              expanded
+              photo={value.photo}
+              items={[pending.product]}
+              pins={{}}
+              change={(points) => {
+                const product_id = pending.product.id;
+                const point = points[product_id];
+                if (!point) return;
+                const pins = value.pins.slice();
+                pins[pending.index] = { product_id, ...point };
+                change({ ...value, pins });
+                setPending(undefined);
+              }}
+            />
+          ) : (
+            <p>Сначала выберите фото образа.</p>
           )}
-        </>
-      }
-    />
+        </StudioDialog>
+      )}
+      <SelectionControls
+        placePin={(product, index) => setPending({ product, index })}
+        brandID={brandID}
+        value={{ ids: lookIDs(value), heading: '' }}
+        remove={remove}
+        change={({ ids }) =>
+          change({
+            ...value,
+            pins: ids.map((id) => value.pins.find((pin) => pin.product_id === id)!),
+          })
+        }
+        photoPicker={
+          <>
+            <StudioMediaPicker
+              brandID={brandID}
+              library={library}
+              current={value.photo}
+              label={value.photo ? 'Заменить фото' : 'Добавить фото'}
+              disabled={false}
+              uploadLabel="Загрузить фото образа"
+              onStart={onStart}
+              onUpload={onUpload}
+              choose={(photo) => {
+                if (photo !== value.photo) change({ ...value, photo, pins: [] });
+              }}
+            />
+            <Field label="Кадр на телефоне">
+              <select
+                value={value.ratio}
+                onChange={(e) => change({ ...value, ratio: e.target.value })}
+              >
+                <option>4:5</option>
+                <option>1:1</option>
+                <option>3:2</option>
+              </select>
+            </Field>
+            <Field label="Выравнивание на телефоне">
+              <select
+                value={value.align}
+                onChange={(e) => change({ ...value, align: e.target.value })}
+              >
+                <option value="top">Сверху</option>
+                <option value="center">По центру</option>
+                <option value="bottom">Снизу</option>
+              </select>
+            </Field>
+            {!!value.pins.length && (
+              <>
+                <p>
+                  Перетащите метку на холсте или выберите её и используйте стрелки. Метки за
+                  границами кадра скрыты.
+                </p>
+                <p>При замене фото метки нужно поставить заново.</p>
+              </>
+            )}
+          </>
+        }
+      />
+    </>
   );
 }
 

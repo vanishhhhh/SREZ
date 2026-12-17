@@ -474,26 +474,17 @@ function BrandPageForm({
     [localMedia, saved.media_ids],
   );
   function editorialDrop() {
-    const productIDs = (products.data?.items ?? [])
-      .filter((item) => item.brand_id === brand.id && item.status === 'published')
-      .map((item) => item.id);
     const plan = (variant: DropVariant) =>
       planDrop({
         variant,
         config,
         addable,
-        library,
-        productIDs,
         insertIndex,
         blocked: uploads
           ? 'Дождитесь загрузки фото.'
           : writeLimited
             ? 'Запись этой страницы ограничена.'
-            : products.loading
-              ? 'Загружаем товары…'
-              : products.error
-                ? 'Не удалось загрузить товары.'
-                : '',
+            : '',
       });
     return {
       reason: (variant: DropVariant) => plan(variant).reason,

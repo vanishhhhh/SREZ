@@ -8,8 +8,6 @@ function options(): Parameters<typeof planDrop>[0] {
     config: defaultBrandPage(),
     addable: ['custom-section', 'collection', 'shop-look'],
     insertIndex: 0,
-    library: [24, 36],
-    productIDs: [4, 3, 7, 9],
     blocked: '',
   };
 }
@@ -21,13 +19,11 @@ for (const variant of ['collection', 'look'] as const) {
     const next = planDrop(input).create!();
     expect(readBrandPageConfig(next)).toEqual(next);
     expect(next.schema_version).toBe(2);
-    expect(next.blocks[0].custom?.photo).toBe(24);
-    if (variant === 'look')
-      expect(next.blocks[1].look).toMatchObject({
-        photo: 36,
-        pins: [{ product_id: 4, x: 0.5, y: 0.5 }],
-      });
-    else expect(next.blocks[1].content.product_ids).toEqual([4, 3, 7]);
+    expect(next.blocks[0].custom?.photo).toBeUndefined();
+    if (variant === 'look') {
+      expect(next.blocks[1].look?.photo).toBeUndefined();
+      expect(next.blocks[1].look?.pins).toEqual([]);
+    } else expect(next.blocks[1].content.product_ids).toBeUndefined();
     expect(next.blocks.slice(2)).toEqual(input.config.blocks);
     expect(input.config).toEqual(defaultBrandPage());
   });
@@ -56,7 +52,7 @@ for (const variant of ['collection', 'look'] as const) {
   });
 }
 
-it('needs both slots and all starter assets', () => {
+it('needs both slots and respects write restrictions', () => {
   const input = options();
   input.config.schema_version = 2;
   for (let i = 0; i < 15; i++)
@@ -72,7 +68,5 @@ it('needs both slots and all starter assets', () => {
   expect(input.config).toEqual(previous);
   input.config.blocks.pop();
   expect(planDrop(input).create!().blocks).toHaveLength(20);
-  expect(planDrop({ ...input, productIDs: [] }).create).toBeUndefined();
-  expect(planDrop({ ...input, variant: 'look', library: [1] }).create).toBeUndefined();
   expect(planDrop({ ...input, blocked: 'Загрузка' }).create).toBeUndefined();
 });

@@ -12,21 +12,14 @@ type Options = {
   config: BrandPageConfig;
   addable: BlockType[];
   insertIndex: number;
-  library: number[];
-  productIDs: number[];
   blocked: string;
 };
 
 // Use the same eligible block list as individual insertions. Allocate IDs only on click.
-export function planDrop({
-  variant,
-  config,
-  addable,
-  insertIndex,
-  library,
-  productIDs,
-  blocked,
-}: Options): { reason: string; create?: () => BrandPageConfig } {
+export function planDrop({ variant, config, addable, insertIndex, blocked }: Options): {
+  reason: string;
+  create?: () => BrandPageConfig;
+} {
   const second = variant === 'look' ? 'shop-look' : 'collection';
   const pair = ['custom-section', second] as const;
   if (config.blocks.length + pair.length > 20)
@@ -38,13 +31,6 @@ export function planDrop({
     if (!addable.includes(type)) return { reason: 'Добавление блока «' + label + '» отключено.' };
   }
   if (blocked) return { reason: blocked };
-  if (!library.length || (variant === 'look' && library.length < 2))
-    return {
-      reason:
-        variant === 'look' ? 'Нужны два фото в медиабиблиотеке.' : 'Нужно фото в медиабиблиотеке.',
-    };
-  if (!productIDs.length) return { reason: 'Нужен опубликованный товар бренда.' };
-
   return {
     reason: '',
     create() {
@@ -54,16 +40,14 @@ export function planDrop({
         layout: brandPageBlocks[type].layouts[0],
         content: { source: brandPageBlocks[type].source },
       }));
-      intro.custom = dropIntro(library[0]);
+      intro.custom = dropIntro();
       if (variant === 'collection') {
         feature.content.title = 'Вещи дропа';
-        feature.content.product_ids = productIDs.slice(0, 3);
       } else {
         feature.look = {
-          photo: library[1],
           ratio: '4:5',
           align: 'center',
-          pins: [{ product_id: productIDs[0], x: 0.5, y: 0.5 }],
+          pins: [],
         };
       }
       const blocks = config.blocks.slice();
@@ -77,7 +61,7 @@ export function planDrop({
   };
 }
 
-export function dropIntro(photo: number) {
+export function dropIntro(photo?: number) {
   const section = emptySection(photo);
   section.parts = [
     { id: 1, kind: 'heading', value: 'Новый дроп' },
