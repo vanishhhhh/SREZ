@@ -1,3 +1,4 @@
+import { CampaignControls } from './CampaignControls';
 import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
 import { LookControls, LookLayer, lookIDs } from './ShopLook';
 import { useSelectionProducts } from './LocalCollection';
@@ -263,6 +264,9 @@ function BrandPageForm({
   }
   const products = useBrandPageProducts(brand.id, String(page), sectionMode ? '2' : '12');
   const [selectedPin, selectPin] = useState<number>();
+  const video = config.blocks.find((b) => b.video)?.video;
+  const videoAllowed = saved.video_writes === true && (saved.max_write_version ?? 3) >= 2;
+  const missingVideo = video && (!video.clip || !video.cover);
   const outfitBlock = config.blocks.find((b) => b.look);
   const outfit = outfitBlock?.look;
   const outfitProducts = useSelectionProducts(brand.id, lookIDs(outfit));
@@ -436,6 +440,7 @@ function BrandPageForm({
     saved.collection_writes_enabled === true && (saved.max_write_version ?? 3) >= 2;
   const writeLimited =
     config.schema_version > (saved.max_write_version ?? 3) ||
+    (video && !videoAllowed) ||
     (outfit && !lookAllowed) ||
     (hasCustom && !customAllowed) ||
     (hasSelection && !canAddCollection);
@@ -546,6 +551,7 @@ function BrandPageForm({
     setLocalMedia((current) => [id, ...current]);
   }
   function addBlock(type: BlockType) {
+    if (type === 'campaign-video' && !videoAllowed) return;
     if (type === 'shop-look' && !lookAllowed) return;
     if (type === 'custom-section' && !customAllowed) return;
     if (type === 'collection' && !canAddCollection) return;
@@ -563,6 +569,7 @@ function BrandPageForm({
       type,
       layout: definition.layouts[0],
       content: { source: definition.source },
+      ...(type === 'campaign-video' && { video: {} }),
       ...(type === 'shop-look' && { look: { ratio: '4:5', align: 'center', pins: [] } }),
       ...(type === 'custom-section' && { custom: emptySection() }),
     };
@@ -644,6 +651,7 @@ function BrandPageForm({
   function removable(block: BrandPageBlock) {
     return (
       block.type === 'story' ||
+      block.type === 'campaign-video' ||
       block.type === 'shop-look' ||
       block.type === 'custom-section' ||
       block.type === 'collection' ||
@@ -691,7 +699,14 @@ function BrandPageForm({
   const idle = !uploads && !action.busy && !writeLimited && !conflict;
   const saveReady = idle && validConfig && (dirty || !saved.revision);
   const publishReady =
-    idle && validConfig && canPublish && !incomplete && !dirty && !!saved.revision && !isPublished;
+    idle &&
+    validConfig &&
+    canPublish &&
+    !incomplete &&
+    !missingVideo &&
+    !dirty &&
+    !!saved.revision &&
+    !isPublished;
 
   function save(publish: boolean) {
     if (publish ? !publishReady : !saveReady) return;
@@ -777,6 +792,7 @@ function BrandPageForm({
   const definition = brandPageBlocks[block.type];
   const blockLabel = `блок ${ids.indexOf(block.id) + 1}, ${definition.label}${block.content.title ? ', ' + block.content.title : ''}`;
   const addable = [
+    ...(!sectionMode && videoAllowed && !video ? ['campaign-video' as const] : []),
     ...(!sectionMode && lookAllowed && !outfit ? ['shop-look' as const] : []),
     ...(!sectionMode && customAllowed && !hasCustom ? ['custom-section' as const] : []),
     ...(!sectionMode && canAddCollection && !hasSelection ? ['collection' as const] : []),
@@ -906,6 +922,11 @@ function BrandPageForm({
       </header>
       <div className="studio-workspace__messages">
         <Notice error>{action.error}</Notice>
+        {missingVideo && (
+          <Notice>
+            Видео кампании · Для публикации нужны видео и обложка. Можно сохранить черновик.
+          </Notice>
+        )}
         {incomplete && (
           <Notice>Образ с фото · {incomplete}. До этого можно сохранить только черновик.</Notice>
         )}
@@ -1571,6 +1592,18 @@ function BrandPageForm({
               products={choices}
               change={setCollection}
               remove={() => removeBlock(collectionID)}
+            />
+          ) : !editingLocal && block.video ? (
+            <CampaignControls
+              key={block.id}
+              value={block.video}
+              brandID={brand.id}
+              library={library}
+              busy={uploads > 0}
+              onStart={startUpload}
+              onUpload={registerMedia}
+              change={(video) => changeBlock({ ...block, video })}
+              remove={() => removeBlock(block.id)}
             />
           ) : !editingLocal && block.look ? (
             <LookControls

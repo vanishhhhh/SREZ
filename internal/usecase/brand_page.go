@@ -12,7 +12,8 @@ var ErrBrandPageWritesLimited = errors.New("brand page version is read-only duri
 // EnableCustomSectionWrites is an independent reader-first rollout gate.
 func (m *Management) EnableCustomSectionWrites() { m.customSectionWrites = true }
 
-func (m *Management) EnableLookWrites() { m.lookWrites = true }
+func (m *Management) EnableVideoWrites() { m.videoWrites = true }
+func (m *Management) EnableLookWrites()  { m.lookWrites = true }
 
 // EnableCollectionWrites opts in at startup after all readers support the block.
 func (m *Management) EnableCollectionWrites() { m.collectionWritesEnabled = true }
@@ -101,6 +102,14 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 				if block.Type == entities.BrandPageCollection && !m.collectionWritesEnabled {
 					return ErrBrandPageWritesLimited
 				}
+				if video := block.Video; video != nil {
+					if !m.videoWrites {
+						return ErrBrandPageWritesLimited
+					}
+					if permission == studioPublish && (video.Clip == nil || video.Cover == nil) {
+						return entities.ErrInvalidValue
+					}
+				}
 				ids := block.Content.ProductIDs
 				requirePublished := true
 				if look := block.Look; look != nil {
@@ -146,6 +155,7 @@ func (m *Management) brandPage(ctx context.Context, uid, id int64, permission Br
 			}
 		}
 		page.CustomSectionWrites = m.customSectionWrites
+		page.VideoWrites = m.videoWrites
 		page.LookWrites = m.lookWrites
 		page.CollectionWritesEnabled = m.collectionWritesEnabled
 		page.MaxWriteVersion = m.brandPageWriteVersion

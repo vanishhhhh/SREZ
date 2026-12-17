@@ -186,6 +186,8 @@ func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.Medi
  SELECT FROM drops d WHERE d.brand_id=b.id AND d.cover_media_id=a.id AND d.status IN ('scheduled','released','archived'))) OR
  (r.purpose='product_image' AND b.status='active' AND (p.status='published' OR EXISTS(
  SELECT FROM drop_products dp WHERE dp.preview_media_id=a.id AND dp.product_id=p.id AND dp.brand_id=b.id AND dp.status='scheduled'))) OR
+ (r.purpose='brand_campaign_video' AND b.status='active' AND EXISTS(
+ SELECT FROM brand_page_videos s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
  (r.purpose='brand_editorial_image' AND b.status='active' AND EXISTS(
  SELECT 1 FROM brand_page_media s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
  (r.purpose IN ('brand_campaign_video','drop_cover','brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
@@ -207,11 +209,18 @@ func (s *Media) Garbage(ctx context.Context) ([]usecase.MediaAsset, error) {
 		return nil, e
 	}
 	defer tx.Rollback()
-	// Video staging has no public or snapshot references. Detach via the usual GC queue.
-	if _, e = tx.ExecContext(ctx, `DELETE FROM brand_campaign_videos WHERE asset_id IN (
-     SELECT v.asset_id FROM brand_campaign_videos v JOIN media_assets a ON a.id=v.asset_id
-     WHERE v.retain_until<now() ORDER BY a.id LIMIT 100 FOR UPDATE OF a SKIP LOCKED)`); e != nil {
+	// A concurrent Save may commit while this query is acquiring asset locks.
+	var videos []int64
+	if e = tx.SelectContext(ctx, &videos, `SELECT v.asset_id FROM brand_campaign_videos v JOIN media_assets a ON a.id=v.asset_id
+ WHERE v.retain_until<now() AND NOT EXISTS(SELECT FROM brand_page_videos s WHERE s.asset_id=v.asset_id)
+ ORDER BY a.id LIMIT 100 FOR UPDATE OF a SKIP LOCKED`); e != nil {
 		return nil, e
+	}
+	if len(videos) > 0 {
+		if _, e = tx.ExecContext(ctx, `DELETE FROM brand_campaign_videos v WHERE v.asset_id=ANY($1)
+ AND v.retain_until<now() AND NOT EXISTS(SELECT FROM brand_page_videos s WHERE s.asset_id=v.asset_id)`, pq.Array(videos)); e != nil {
+			return nil, e
+		}
 	}
 	if e = expireEditorialMedia(ctx, tx); e != nil {
 		return nil, e

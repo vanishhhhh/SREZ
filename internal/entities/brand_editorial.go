@@ -31,6 +31,9 @@ type BrandPageImage struct {
 func (p BrandPageConfig) MediaIDs() []int64 {
 	var ids []int64
 	for _, block := range p.Blocks {
+		if block.Video != nil && block.Video.Cover != nil {
+			ids = append(ids, *block.Video.Cover)
+		}
 		if block.Look != nil && block.Look.Photo != nil {
 			ids = append(ids, *block.Look.Photo)
 		}
@@ -62,7 +65,7 @@ func (p BrandPageConfig) MediaIDs() []int64 {
 
 func (b BrandPageBlock) systemBlock() bool {
 	switch b.Type {
-	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts, BrandPageCustom, BrandPageLook, BrandPageCollection:
+	case BrandPageHero, BrandPageStory, BrandPageProducts, BrandPageContacts, BrandPageCustom, BrandPageLook, BrandPageVideo, BrandPageCollection:
 		return true
 	}
 	return false
@@ -109,6 +112,17 @@ func (i BrandPageImage) valid() bool {
 
 func (b BrandPageBlock) validForVersion(version int) bool {
 	if b.Content.ProductIDs != nil && b.Type != BrandPageCollection {
+		return false
+	}
+	if b.Type == BrandPageVideo {
+		c, v := b.Content, b.Video
+		return version >= BrandPageEditorialVersion && b.Layout == "video" && c.Source == "video" && v != nil &&
+			(v.Clip == nil || *v.Clip > 0 && *v.Clip <= MaxBrandPageRevision) &&
+			(v.Cover == nil || *v.Cover > 0 && *v.Cover <= MaxBrandPageRevision) &&
+			len(c.Images) == 0 && c.Text == "" && c.Title == "" && c.Gap == "" && c.Size == "" && c.Columns == "" && c.Align == "" &&
+			b.Look == nil && b.Custom == nil && b.Campaign == nil && b.Catalog == nil && b.Style == nil && b.PhotoGrid == nil && b.Composition == nil && b.SectionStyle == nil
+	}
+	if b.Video != nil {
 		return false
 	}
 	if b.Type == BrandPageLook {

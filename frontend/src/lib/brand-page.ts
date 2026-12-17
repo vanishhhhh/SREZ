@@ -38,6 +38,7 @@ export const brandPageBlocks = {
       'stacked',
     ],
   },
+  'campaign-video': { label: 'Видео кампании', source: 'video', layouts: ['video'] },
   'shop-look': { label: 'Образ с фото', source: 'look', layouts: ['look'] },
   collection: { label: 'Подборка товаров', source: 'brand_selection', layouts: ['grid'] },
   products: { label: 'Товары', source: 'brand_catalog', layouts: ['grid'] },
@@ -71,7 +72,14 @@ export const v5EditorialLayouts = ['fullscreen', 'alternating', 'lookbook'] as c
 export type BlockType = keyof typeof brandPageBlocks;
 export type EditorialBlock = Exclude<
   BlockType,
-  'hero' | 'story' | 'products' | 'contacts' | 'custom-section' | 'collection' | 'shop-look'
+  | 'hero'
+  | 'story'
+  | 'products'
+  | 'contacts'
+  | 'custom-section'
+  | 'collection'
+  | 'shop-look'
+  | 'campaign-video'
 >;
 export const editorialBlocks: EditorialBlock[] = [
   'image',
@@ -112,6 +120,7 @@ export type ShopLook = {
   pins: (BrandPageCrop & { product_id: number })[];
 };
 export type BrandPageBlock = {
+  video?: { clip?: number; cover?: number };
   look?: ShopLook;
   custom?: Section;
   style?: BlockStyle;
@@ -150,6 +159,7 @@ export type BrandPageEditorState = {
   revision: number;
   published_revision: number | null;
   media_ids: number[];
+  video_writes?: boolean;
   look_writes?: boolean;
   custom_section_writes?: boolean;
   collection_writes_enabled?: boolean;
@@ -231,6 +241,21 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     return false;
   const definition = brandPageBlocks[v.type as BlockType];
   const c = v.content;
+  if (v.type === 'campaign-video') {
+    const video = v.video;
+    return (
+      version >= 2 &&
+      v.layout === 'video' &&
+      c.source === 'video' &&
+      Object.keys(c).length === 1 &&
+      Object.keys(v).every((key) => ['id', 'type', 'content', 'layout', 'video'].includes(key)) &&
+      object(video) &&
+      Object.keys(video).every((key) => key === 'clip' || key === 'cover') &&
+      (video.clip === undefined || positiveID(video.clip)) &&
+      (video.cover === undefined || positiveID(video.cover))
+    );
+  }
+  if (v.video !== undefined) return false;
   if (v.type === 'shop-look') {
     const l = v.look;
     return (
@@ -436,6 +461,7 @@ export function readBrandPageEditor(v: unknown): BrandPageEditorState | undefine
     draft,
     published,
     media_ids: Array.isArray(v.media_ids) ? v.media_ids.filter(positiveID) : [],
+    video_writes: v.video_writes === true,
     look_writes: v.look_writes === true,
     custom_section_writes: v.custom_section_writes === true,
     collection_writes_enabled: v.collection_writes_enabled === true,

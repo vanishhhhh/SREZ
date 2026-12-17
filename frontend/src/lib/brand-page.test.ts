@@ -117,3 +117,32 @@ it('requires explicit collection write permission without gating reads', () => {
     expect(editor?.published).toEqual(draft);
   }
 });
+
+it('reads campaign drafts independently of the write gate and rejects malformed video blocks', () => {
+  const v1 = defaultBrandPage();
+  const block = {
+    id: 'video',
+    type: 'campaign-video',
+    content: { source: 'video' },
+    layout: 'video',
+    video: { clip: 2, cover: 3 },
+  };
+  const page = (...blocks: unknown[]) => ({
+    ...v1,
+    schema_version: 2,
+    blocks: [...v1.blocks, ...blocks],
+  });
+  for (const video of [{}, { clip: 2 }, { cover: 3 }, block.video]) {
+    const draft = page({ ...block, video });
+    expect(readBrandPageConfig(draft)).toEqual(draft);
+    expect(
+      readBrandPageEditor({ revision: 1, draft, published: null, published_revision: null })
+        ?.video_writes,
+    ).toBe(false);
+  }
+  for (const video of [{ clip: 0 }, { cover: -1 }, { clip: 'url' }, { src: 'url' }]) {
+    expect(readBrandPageConfig(page({ ...block, video }))).toBeUndefined();
+  }
+  expect(readBrandPageConfig(page(block, { ...block, id: 'another' }))).toBeUndefined();
+  expect(readBrandPageConfig({ ...page(block), schema_version: 1 })).toBeUndefined();
+});

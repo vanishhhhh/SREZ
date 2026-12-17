@@ -67,6 +67,7 @@ type ManagementRepository interface {
 type Management struct {
 	repo                    ManagementRepository
 	brandPageWriteVersion   int
+	videoWrites             bool
 	lookWrites              bool
 	collectionWritesEnabled bool
 	customSectionWrites     bool

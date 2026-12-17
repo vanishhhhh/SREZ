@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"strconv"
@@ -125,6 +126,11 @@ func (h *Handler) readMediaContent(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Cache-Control", "no-store")
 		c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+		if a.Purpose == usecase.BrandVideoPurpose {
+			c.Header("Content-Type", a.MIME)
+			http.ServeContent(c.Writer, c.Request, "campaign.webm", time.Time{}, bytes.NewReader(data))
+			return
+		}
 		c.Data(200, a.MIME, data)
 	})
 	switch {
