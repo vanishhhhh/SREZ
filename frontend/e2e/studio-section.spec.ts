@@ -58,9 +58,11 @@ test('photo order and custom section stay in the draft until publication', async
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');
     const first = preview.locator('[data-block-id=pair] img').first();
     await expect(first).toHaveAttribute('alt', 'Север');
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByRole('button', { name: 'Переместить фото 2 назад' }).click();
     await expect(first).toHaveAttribute('alt', 'Юг');
     const undo = page.getByRole('button', { name: 'Отменить последнее действие' });
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await expect(undo).toBeVisible();
     await undo.click();
     await expect(first).toHaveAttribute('alt', 'Север');
@@ -101,19 +103,15 @@ test('photo order and custom section stay in the draft until publication', async
     await page.getByLabel('Порядок на телефоне').selectOption('312');
     await page.getByLabel('Макет', { exact: true }).selectOption('70/30');
     await expect(section.locator('h2')).toHaveText('Новая серия');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=editorial-grid]')
       .getByRole('button', { name: /Настроить/ })
       .click();
     await page.setViewportSize({ width: 390, height: 900 });
-    const open = page.getByRole('button', { name: 'Открыть предпросмотр' });
-    const back = page.getByRole('button', { name: 'К редактированию' });
+    const back = page.getByRole('button', { name: 'Настройки', exact: true });
     async function openPhoneCanvas() {
-      // The breakpoint can settle after setViewportSize. Device selection alone
-      // does not open the canvas when the structure tab is still active.
-      await expect(open.or(back)).toBeVisible();
-      if (await open.isVisible()) await open.tap();
-      await expect(back).toBeVisible();
+      await page.getByRole('button', { name: 'Холст', exact: true }).tap();
       await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
       await expect(page.locator('iframe[title="Предпросмотр витрины"]')).toBeVisible();
     }
@@ -141,7 +139,9 @@ test('photo order and custom section stay in the draft until publication', async
     await back.tap();
     await page.setViewportSize({ width: 1440, height: 940 });
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-    await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+    ).toBeVisible();
     await page.reload();
     await expect(first).toHaveAttribute('alt', 'Юг');
     await expect(section.locator('h2')).toHaveText('Новая серия');
@@ -152,7 +152,7 @@ test('photo order and custom section stay in the draft until publication', async
     await expect(guest.locator('[data-brand-block=products]')).toBeVisible();
     await expect(guest.locator('[data-brand-block=custom-section]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await read()).published).toEqual(saved.draft);
     for (const width of [390, 1440]) {
       await guest.setViewportSize({ width, height: 900 });
@@ -173,17 +173,20 @@ test('photo order and custom section stay in the draft until publication', async
       );
       await noOverflow(guest);
     }
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block="custom-section"]')
       .getByRole('button', { name: /Настроить/ })
       .click();
     await page.getByLabel('Макет', { exact: true }).selectOption('Три колонки');
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-    await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+    ).toBeVisible();
     await guest.reload();
     await expect(guest.locator('[data-brand-block=custom-section] h2')).toHaveText('Новая серия');
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await guest.reload();
     for (const width of [1440, 390]) {
       await guest.setViewportSize({ width, height: 900 });
@@ -243,7 +246,9 @@ test('photo order and custom section stay in the draft until publication', async
       const buttons = page.locator('.studio-photo-handles button[data-block="' + target.id + '"]');
       const saveOrder = async (reversed: boolean) => {
         await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-        await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+        await expect(
+          page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+        ).toBeVisible();
         await page.reload();
         await expect(buttons.first()).toBeVisible();
         const draft = (await read()).draft;
@@ -260,7 +265,7 @@ test('photo order and custom section stay in the draft until publication', async
         expect(draft.blocks.slice(1)).toEqual(next.slice(1));
         expect(await storefront()).toEqual(published);
         await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
         published = await storefront();
         const visible = structuredClone(top);
         if (columns) {
@@ -291,6 +296,7 @@ test('photo order and custom section stay in the draft until publication', async
         }
       }
     }
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block="custom-section"]')
       .getByRole('button', { name: /Настроить/ })
@@ -301,7 +307,9 @@ test('photo order and custom section stay in the draft until publication', async
     );
     await page.getByRole('button', { name: 'Удалить: Карточка товара' }).click();
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-    await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+    ).toBeVisible();
     expect(
       (await read()).draft.blocks[0].custom.parts.some(
         (part: { kind: string }) => part.kind === 'product',

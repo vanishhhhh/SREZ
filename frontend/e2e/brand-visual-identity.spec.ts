@@ -196,6 +196,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     expect((await getDraft()).schema_version).toBe(3);
     await button('Обновить черновик до V4').click();
     await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     const layout = choose('Композиция обложки');
     const heading = choose('Заголовок обложки');
     await layout.selectOption('typographic');
@@ -243,6 +244,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await page.getByLabel('Фон шапки', { exact: true }).fill('#203040');
     await page.getByLabel('Цвет текста шапки', { exact: true }).fill('#f6f5f1');
     await choose('Нижняя граница шапки').selectOption('none');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=products]')
       .getByRole('button', { name: /Настроить/ })
@@ -256,6 +258,8 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await choose('Заголовок каталога').selectOption('custom');
     await page.getByLabel('Текст заголовка каталога', { exact: true }).fill('Коллекция');
     await expect(frame.locator('.header')).toHaveCSS('background-color', 'rgb(32, 48, 64)');
+    await expect(frame.locator('.header')).toHaveCSS('color', 'rgb(246, 245, 241)');
+    await expect(frame.locator('.header__guest-register')).toHaveCSS('color', 'rgb(32, 48, 64)');
     await expect(frame.locator('.brand-catalog')).toHaveCSS('background-color', 'rgb(24, 36, 49)');
     await expect(frame.getByRole('heading', { name: 'Коллекция' })).toBeVisible();
     await expect(frame.locator('.product-tile__favorite')).toBeDisabled();
@@ -282,7 +286,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     expect((await api.get(photoPath(desktop))).status()).toBe(404);
     expect((await api.get(photoPath(mobile))).status()).toBe(404);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await getLive()).schema_version).toBe(4);
 
     await visitor.goto(publicRoute);
@@ -316,6 +320,11 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     const menu = visitor.getByRole('button', { name: 'Открыть меню', exact: true });
     await menu.focus();
     await menu.press('Enter');
+    await expect(visitor.locator('.main-nav--open')).toHaveCSS(
+      'background-color',
+      'rgb(32, 48, 64)',
+    );
+    await expect(visitor.locator('.main-nav a.active')).toHaveCSS('color', 'rgb(32, 48, 64)');
     await expect(visitor.getByRole('link', { name: 'Каталог', exact: true })).toBeFocused();
     await visitor.keyboard.press('Escape');
     await expect(menu).toBeFocused();
@@ -363,6 +372,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await openStudioBlockActions(page.locator('[data-editor-block=hero]'));
     await page.getByRole('button', { name: /Удалить блок .*Обложка/ }).click();
     await expect(frame.locator('h1')).toHaveClass('sr-only');
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=products]')
       .getByRole('button', { name: /Настроить/ })
@@ -372,7 +382,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await save.click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await visitor.goto(publicRoute);
     await expect(visitor.locator('.campaign-hero')).toHaveCount(0);
     await expect(visitor.getByRole('heading', { level: 1, name: brand.name })).toHaveCount(1);

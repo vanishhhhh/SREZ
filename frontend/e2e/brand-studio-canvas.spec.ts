@@ -135,6 +135,7 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
         frameDocument,
       );
     async function select(id: string) {
+      await page.getByRole('button', { name: 'Структура', exact: true }).click();
       await chooseBlock(page, id).click();
       await expect.poll(async () => (await canvasState(iframe, id)).visible).toBeGreaterThan(24);
       const state = await canvasState(iframe, id);
@@ -286,9 +287,9 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'На весь экран', exact: true })).toBeFocused();
     const workspaceTabs = page.getByRole('navigation', { name: 'Панели редактора' });
-    const inspectorTabs = page.getByRole('group', { name: 'Режим правой панели' });
-    await expect(workspaceTabs).toBeHidden();
-    await expect(outline).toBeVisible();
+    const inspectorTabs = page.getByRole('group', { name: 'Режим настроек' });
+    await expect(workspaceTabs).toBeVisible();
+    await expect(outline).toBeHidden();
     await expect(inspectorTabs.getByRole('button', { name: 'Стиль страницы' })).toBeVisible();
     await inspectorTabs.getByRole('button', { name: 'Свойства блока' }).click();
     const title = propertyPanel(page).getByRole('textbox', { name: 'Заголовок', exact: true });
@@ -307,7 +308,7 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
       }
     }
     await expect(workspaceTabs).toBeVisible();
-    await expect(inspectorTabs).toBeHidden();
+    await expect(inspectorTabs).toBeVisible();
     async function fillsPhone(panel: Locator, width: number) {
       const box = await panel.boundingBox();
       expect(box?.x).toBeCloseTo(0);
@@ -319,27 +320,24 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
       await expect(outline).toBeVisible();
       await expect(propertyPanel(page)).toBeHidden();
       await fillsPhone(outline, width);
-      await workspaceTabs.getByRole('button', { name: 'Свойства', exact: true }).click();
+      await workspaceTabs.getByRole('button', { name: 'Настройки', exact: true }).click();
       await expect(title).toHaveValue('Портрет после смены размера');
       await fillsPhone(propertyPanel(page), width);
-      await workspaceTabs.getByRole('button', { name: 'Стиль страницы' }).click();
+      await inspectorTabs.getByRole('button', { name: 'Стиль страницы' }).click();
       await fillsPhone(page.getByRole('complementary', { name: 'Стиль страницы' }), width);
     }
-    await workspaceTabs.getByRole('button', { name: 'Свойства', exact: true }).click();
+    await workspaceTabs.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(workspaceTabs).toBeHidden();
-    await expect(outline).toBeVisible();
+    await expect(workspaceTabs).toBeVisible();
+    await expect(outline).toBeHidden();
     await expect(title).toBeVisible();
     const desktopPropertiesTab = inspectorTabs.getByRole('button', { name: 'Свойства блока' });
-    const compactPropertiesTab = workspaceTabs.getByRole('button', {
-      name: 'Свойства',
-      exact: true,
-    });
     await desktopPropertiesTab.focus();
     await page.setViewportSize({ width: 834, height: 900 });
-    await expect(compactPropertiesTab).toBeFocused();
+    await expect(desktopPropertiesTab).toBeFocused();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(desktopPropertiesTab).toBeFocused();
+    await workspaceTabs.getByRole('button', { name: 'Структура' }).click();
     const collapseStructure = page.getByRole('button', { name: 'Свернуть структуру' });
     const expandStructure = page.getByRole('button', { name: 'Показать структуру' });
     await collapseStructure.click();
@@ -349,6 +347,7 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
     await expect(collapseStructure).toBeFocused();
     const collapseProperties = page.getByRole('button', { name: 'Свернуть свойства' });
     const expandProperties = page.getByRole('button', { name: 'Показать свойства' });
+    await workspaceTabs.getByRole('button', { name: 'Настройки' }).click();
     await collapseProperties.click();
     await expect(title).toBeHidden();
     await expect(expandProperties).toBeFocused();

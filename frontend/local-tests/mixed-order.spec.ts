@@ -13,7 +13,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const frame = (page: Page) => page.frameLocator('iframe');
 async function panel(page: Page, name: string) {
   const tab = button(page, name);
-  if (await tab.isVisible()) await tab.click();
+  if (name !== 'Холст' || page.viewportSize()!.width <= 760) await tab.click();
 }
 async function insert(page: Page, name: string, after: string) {
   await panel(page, 'Структура');
@@ -30,7 +30,7 @@ async function mixed(page: Page, width: number) {
   for (const id of ['1', '3', '2'])
     await page.getByLabel('Добавить товар', { exact: true }).selectOption(id);
   await expect(row(page, collection).locator('small')).toHaveText('3/3');
-  await panel(page, 'Открыть предпросмотр');
+  await panel(page, 'Холст');
   await expect(frame(page).locator('.local-collection .product-tile')).toHaveCount(3);
 }
 async function check(page: Page, expected: string[]) {
@@ -50,7 +50,7 @@ async function check(page: Page, expected: string[]) {
     .toEqual(expected);
 }
 async function toTop(page: Page, id: string, cancel?: 'outside' | 'escape') {
-  await panel(page, 'Открыть предпросмотр');
+  await panel(page, 'Холст');
   const block = frame(page).locator('[data-block-id="' + id + '"]');
   await block.evaluate((el) =>
     el.ownerDocument.scrollingElement!.scrollBy({
@@ -110,8 +110,10 @@ for (const width of [1440, 390]) {
     await expect(
       row(page, products).getByRole('button', { name: /Удалить/, includeHidden: true }),
     ).toHaveCount(0);
-    await expect(button(page, 'Сохранить черновик')).toBeDisabled();
-    await panel(page, 'Открыть предпросмотр');
+    if (width === 390)
+      await expect(page.locator('.studio-workspace__writes button:visible')).toHaveCount(0);
+    else await expect(button(page, 'Сохранить черновик')).toBeDisabled();
+    await panel(page, 'Холст');
     await expect(frame(page).locator('.local-collection h3')).toHaveText([
       'Плащ «Север»',
       'Парка «Лес»',
@@ -173,8 +175,8 @@ for (const width of [1440, 390]) {
         },
       });
     });
-    await button(page, 'Сохранить черновик').click();
-    await button(page, 'Опубликовать оформление').click();
+    await button(page, width === 390 ? 'Сохранить' : 'Сохранить черновик').click();
+    await button(page, width === 390 ? 'Опубликовать' : 'Опубликовать оформление').click();
     await expect.poll(() => requests).toEqual([{ revision: 1, config: draft }, { revision: 2 }]);
     await check(page, [story, products, videoID, look, section, collection]);
   });
@@ -258,7 +260,7 @@ for (const width of [1440, 390])
     const names = block.locator('a > span');
     const links = block.locator('a');
     async function verifyLook(ids: number[]) {
-      await panel(page, 'Открыть предпросмотр');
+      await panel(page, 'Холст');
       await expect(block.locator('h2')).toHaveText('Вещи в образе');
       await expect(block.locator('.product-tile,button')).toHaveCount(0);
       await expect(links).toHaveCount(ids.length);
@@ -290,7 +292,7 @@ for (const width of [1440, 390])
               : 'other';
         }),
       ).toBe(width === 390 ? 'stack' : 'split');
-      await panel(page, 'Свойства');
+      await panel(page, 'Настройки');
     }
     await expect(names).toHaveText(['Парка «Лес»']);
     await verifyLook([3]);
@@ -300,7 +302,7 @@ for (const width of [1440, 390])
     await verifyLook([1, 3, 2]);
     await button(page, 'Убрать товар 3').tap();
     await expect(names).toHaveText(['Плащ «Север»', 'Парка «Лес»']);
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     const next = frame(page).getByRole('button', { name: 'Далее' });
     await next.scrollIntoViewIfNeeded();
     const box = (await next.boundingBox())!;
@@ -346,14 +348,14 @@ for (const width of [1440, 390])
     const hint = block.getByText('Добавьте хотя бы одну вещь из образа');
     const photo = block.locator('.look-photo');
     async function empty(id: number) {
-      await panel(page, 'Открыть предпросмотр');
+      await panel(page, 'Холст');
       await expect(photo).toHaveAttribute('data-media-src', '/media/assets/' + id + '/content');
       await expect(photo.locator('img')).toBeVisible();
       await expect(hint).toBeVisible();
       const a = (await photo.boundingBox())!,
         b = (await hint.boundingBox())!;
       expect(width === 390 ? b.y >= a.y + a.height - 1 : b.x >= a.x + a.width - 1).toBe(true);
-      await panel(page, 'Свойства');
+      await panel(page, 'Настройки');
     }
     for (const id of [1, 2]) {
       await chooseStudioPhoto(
@@ -371,7 +373,7 @@ for (const width of [1440, 390])
     async function crop(r: string, a: string) {
       await ratio.selectOption(r);
       await align.selectOption(a);
-      await panel(page, 'Открыть предпросмотр');
+      await panel(page, 'Холст');
       const box = (await photo.boundingBox())!;
       expect(box.width / box.height).toBeCloseTo(
         width === 1440 ? 0.8 : r === '1:1' ? 1 : r === '3:2' ? 1.5 : 0.8,
@@ -382,7 +384,7 @@ for (const width of [1440, 390])
         width === 1440 || a === 'center' ? '50% 50%' : a === 'top' ? '50% 0%' : '50% 100%',
       );
       await expect(photo).toHaveAttribute('data-media-src', '/media/assets/2/content');
-      await panel(page, 'Свойства');
+      await panel(page, 'Настройки');
     }
     await crop('1:1', 'top');
     await expect(block.locator('a')).toContainText('Парка «Лес»');
@@ -445,7 +447,9 @@ for (const width of [1440, 390])
     await remove(section);
     await check(page, [products, collection]);
     await expect(canvas.locator('.local-collection h2')).toHaveText('Архив');
-    await expect(button(page, 'Сохранить черновик')).toBeDisabled();
+    if (width === 390)
+      await expect(page.locator('.studio-workspace__writes button:visible')).toHaveCount(0);
+    else await expect(button(page, 'Сохранить черновик')).toBeDisabled();
   });
 
 test('undo deletion survives drop insertion', async ({ page }) => {
@@ -455,10 +459,12 @@ test('undo deletion survives drop insertion', async ({ page }) => {
   const id = (await page.locator('[data-editor-block="contacts"]').getAttribute('data-editor-id'))!;
   await check(page, [products, id]);
   await (await actions(page, id)).getByRole('button', { name: /Удалить/ }).click();
+  await panel(page, 'Структура');
   await button(page, 'Добавить блок').click();
   await page.locator('.studio-dialog select').selectOption('start');
   await button(page, 'Добавить шаблон: Дроп: вступление + подборка').click();
   await check(page, [section, collection, products]);
+  await panel(page, 'Структура');
   await button(page, 'Отменить последнее действие').click();
   await check(page, [section, collection, products, id]);
 });
@@ -518,9 +524,9 @@ for (const width of [1440, 390])
     const photo = block.locator('.look-photo');
     const pin = page.locator('[data-pin="3"]');
     const list = block.locator('[data-look-item="3"]');
-    const properties = () => panel(page, 'Свойства');
+    const properties = () => panel(page, 'Настройки');
     async function show() {
-      await panel(page, 'Открыть предпросмотр');
+      await panel(page, 'Холст');
       await photo.evaluate((el) =>
         el.ownerDocument.scrollingElement!.scrollBy({
           top: el.getBoundingClientRect().top - 105,
@@ -633,7 +639,7 @@ for (const width of [390, 1440])
     await placePin(page, 0.5, 0.1);
     await page.getByLabel('Вещь для метки').selectOption('1');
     await placePin(page, 0.6, 0.75);
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     const photo = block.locator('.look-photo');
     async function show() {
       await photo.evaluate((el) =>
@@ -698,7 +704,7 @@ for (const width of [390, 1440])
     await page.getByLabel('Текст колонки 2').fill(long);
     await page.getByLabel('Текст колонки 3').fill('Новая серия');
     await page.getByLabel('Порядок на телефоне').selectOption('312');
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     const slot = (id: number) => canvas.locator('[data-slot="' + id + '"]');
     async function verify(viewport: number) {
       const mobile = viewport === 390;
@@ -739,7 +745,7 @@ for (const width of [390, 1440])
       await verify(viewport);
     }
     await button(page, 'Закрыть предпросмотр').click();
-    await panel(page, 'Свойства');
+    await panel(page, 'Настройки');
     for (const mode of ['50/50', 'Во всю ширину', '70/30']) {
       await layout.selectOption(mode);
       await expect(canvas.locator('.local-section h2')).toHaveText('Полевые заметки');
@@ -824,7 +830,7 @@ test('campaign video direct touch 390', async ({ page, browserName }) => {
   });
   await page.goto('/studio/brands/1?tab=page');
   await insert(page, 'Видео кампании', 'start');
-  await panel(page, 'Открыть предпросмотр');
+  await panel(page, 'Холст');
   await expect(frame(page).locator('.local-video')).toBeVisible();
   const overlay = page.locator('.local-video-parent');
   const block = (await overlay.count()) ? overlay : frame(page).locator('.local-video');
@@ -912,7 +918,7 @@ for (const width of [390, 1440])
         : frame(page).locator('.local-video');
     const video = player.locator('video');
     const play = player.getByRole('button', { name: 'Смотреть видео' });
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     await expect(play).toBeInViewport();
     await expect(video).toHaveAttribute('poster', /^blob:/);
     await expect(video).not.toHaveAttribute('src');
@@ -930,7 +936,7 @@ for (const width of [390, 1440])
 
     const source = await video.getAttribute('src');
     expect(await urls()).toEqual([poster, source]);
-    await panel(page, 'Свойства');
+    await panel(page, 'Настройки');
     const picture = page.getByLabel('Файл постера');
     const file = page.getByLabel('Файл видео');
     await picture.setInputFiles('src/features/storefront/editorial/home-landscape.webp');
@@ -960,10 +966,10 @@ for (const width of [390, 1440])
     });
     await expect(page.getByRole('alert')).toContainText('открыть изображение');
     await expect(video).toHaveAttribute('poster', second!);
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     await play.press('Enter');
     await expect(player.getByRole('alert')).toContainText('замените видео');
-    await panel(page, 'Свойства');
+    await panel(page, 'Настройки');
     await button(page, 'Убрать видео').click();
     await expect(video).toHaveAttribute('poster', second!);
     expect(await urls()).toEqual([second]);
@@ -974,10 +980,10 @@ for (const width of [390, 1440])
     expect(await urls()).toEqual([]);
     await picture.setInputFiles(demoPoster);
     await expect(video).toHaveAttribute('poster', /^blob:/);
-    await panel(page, 'Открыть предпросмотр');
+    await panel(page, 'Холст');
     await play.press('Enter');
     await expect(video).toHaveJSProperty('paused', false);
-    await panel(page, 'Свойства');
+    await panel(page, 'Настройки');
     await button(page, 'Удалить блок видео').click();
     await expect(video).toHaveCount(0);
     expect(await urls()).toEqual([]);

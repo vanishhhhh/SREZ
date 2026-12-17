@@ -41,7 +41,9 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await expect(preview.getByText('Выберите хотя бы одну вещь')).toBeVisible();
     const save = async () => {
       await page.getByRole('button', { name: 'Сохранить черновик' }).click();
-      await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
+      await expect(
+        page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
+      ).toBeVisible();
     };
     const publish = page.getByRole('button', { name: 'Опубликовать оформление' });
     await save();
@@ -53,6 +55,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await page.reload();
     await expect(preview.locator('.shop-look .look-photo img')).toBeVisible();
     expect((await guest.request.get(media)).status()).toBe(404);
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=shop-look]')
       .getByRole('button', { name: /Настроить/ })
@@ -76,7 +79,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await pins.first().press('ArrowRight');
     await expect(pins.first()).toContainText(products[0].name);
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.getByRole('button', { name: 'Открыть предпросмотр' }).tap();
+    await page.getByRole('button', { name: 'Холст' }).tap();
     await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
     const photo = preview.locator('.shop-look .look-photo img');
     await photo.scrollIntoViewIfNeeded();
@@ -92,7 +95,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
       y = rect.y + rect.height * 0.7;
     await swipe(x, y, x, y - 85);
     await expect.poll(scroll).toBeGreaterThan(before);
-    await page.getByRole('button', { name: 'К редактированию' }).tap();
+    await page.getByRole('button', { name: 'Настройки' }).tap();
     await page.setViewportSize({ width: 1440, height: 940 });
     await save();
     const saved = await read();
@@ -104,7 +107,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await expect(preview.locator('.shop-look .look-photo img')).toBeVisible();
     expect((await guest.request.get(media)).status()).toBe(404);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await read()).published).toEqual(saved.draft);
     await guest.goto('/brands/' + brand.slug);
     const item = guest.locator('.shop-look');
@@ -172,6 +175,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await guest.reload();
     await expect(targets).toHaveCount(1);
     await expect(guest.getByText(copy)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
       .locator('[data-editor-block=shop-look]')
       .getByRole('button', { name: /Настроить/ })
@@ -183,7 +187,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await save();
     await expect(warning).toHaveCount(0);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await guest.reload();
     await expect(guest.getByText(copy)).toBeVisible();
     await expect(targets).toHaveCount(1);
