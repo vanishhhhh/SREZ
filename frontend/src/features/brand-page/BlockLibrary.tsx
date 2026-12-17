@@ -70,7 +70,7 @@ export function BlockLibrary({
         </select>
       </label>
       <div className="studio-block-library">
-        {import.meta.env.DEV && drop && <DropCards drop={drop} />}
+        {drop && <DropCards drop={drop} />}
         {import.meta.env.DEV && addSection && (
           <button
             type="button"

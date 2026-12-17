@@ -2,6 +2,7 @@ import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './Loca
 import { LookControls, LookLayer, lookIDs } from './ShopLook';
 import { useSelectionProducts } from './LocalCollection';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
+import { dropIntro, planDrop } from './planDrop';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
@@ -472,6 +473,42 @@ function BrandPageForm({
     () => [...new Set([...localMedia, ...saved.media_ids])],
     [localMedia, saved.media_ids],
   );
+  function editorialDrop() {
+    const productIDs = (products.data?.items ?? [])
+      .filter((item) => item.brand_id === brand.id && item.status === 'published')
+      .map((item) => item.id);
+    const plan = (variant: DropVariant) =>
+      planDrop({
+        variant,
+        config,
+        addable,
+        library,
+        productIDs,
+        insertIndex,
+        blocked: uploads
+          ? 'Дождитесь загрузки фото.'
+          : writeLimited
+            ? 'Запись этой страницы ограничена.'
+            : products.loading
+              ? 'Загружаем товары…'
+              : products.error
+                ? 'Не удалось загрузить товары.'
+                : '',
+      });
+    return {
+      reason: (variant: DropVariant) => plan(variant).reason,
+      insert: (variant: DropVariant) => {
+        const next = plan(variant).create?.();
+        if (!next) return;
+        const id = next.blocks[insertIndex].id;
+        setUndo({ before: config, after: next.blocks });
+        editConfig(next);
+        setInsertAt(undefined);
+        selectBlock(id);
+        focusBlockControl(id);
+      },
+    };
+  }
   function dropStarter() {
     function reason(variant: DropVariant) {
       if (section) return 'На странице уже есть «Своя секция».';
@@ -486,11 +523,7 @@ function BrandPageForm({
       reason,
       insert: (variant: DropVariant) => {
         if (reason(variant)) return;
-        const intro = starter(library[0]);
-        intro.parts = [
-          { id: 1, kind: 'heading', value: 'Новый дроп' },
-          { id: 2, kind: 'text', value: 'Верхняя одежда для прохладных дней.' },
-        ];
+        const intro = dropIntro(library[0]);
         insertPosition(sectionID, insertIndex, variant === 'look' ? lookID : collectionID);
         setSection(intro);
         if (variant === 'collection')
@@ -1781,7 +1814,7 @@ function BrandPageForm({
       </div>
       {insertAt !== undefined && (
         <BlockLibrary
-          drop={sectionMode ? dropStarter() : undefined}
+          drop={sectionMode ? dropStarter() : editorialDrop()}
           addVideo={
             sectionMode && localVideo === undefined
               ? () => {
