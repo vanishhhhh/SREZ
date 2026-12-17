@@ -284,7 +284,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     expect((await api.get(photoPath(desktop))).status()).toBe(404);
     expect((await api.get(photoPath(mobile))).status()).toBe(404);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await getLive()).schema_version).toBe(4);
 
     await visitor.goto(publicRoute);
@@ -375,7 +375,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await save.click();
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await visitor.goto(publicRoute);
     await expect(visitor.locator('.campaign-hero')).toHaveCount(0);
     await expect(visitor.getByRole('heading', { level: 1, name: brand.name })).toHaveCount(1);

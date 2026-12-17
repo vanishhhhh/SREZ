@@ -107,7 +107,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await expect(preview.locator('.shop-look .look-photo img')).toBeVisible();
     expect((await guest.request.get(media)).status()).toBe(404);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await read()).published).toEqual(saved.draft);
     await guest.goto('/brands/' + brand.slug);
     const item = guest.locator('.shop-look');
@@ -187,7 +187,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await save();
     await expect(warning).toHaveCount(0);
     await publish.click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await guest.reload();
     await expect(guest.getByText(copy)).toBeVisible();
     await expect(targets).toHaveCount(1);

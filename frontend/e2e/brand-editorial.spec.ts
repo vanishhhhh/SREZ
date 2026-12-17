@@ -164,7 +164,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
         .locator('[data-brand-block="photo-text"]'),
     ).toHaveCount(2);
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await visitor.request.get(`/api/media/assets/${cover}/content`)).ok()).toBe(true);
     const gallery = visitor.getByRole('region', { name: 'Съёмка' });
     const delivery429: string[] = [];

@@ -274,7 +274,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
     await expect(publicFeature).toHaveAttribute('data-layout', 'photo-left');
     await expect(publicNewHeading).toHaveCount(0);
     await button('Опубликовать оформление').click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await guest.reload();
     await expect(publicContent).toHaveAttribute('data-typography', 'classic');
     await expect(publicFeature).toHaveAttribute('data-layout', 'photo-right');

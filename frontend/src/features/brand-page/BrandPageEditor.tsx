@@ -500,6 +500,8 @@ function BrandPageForm({
   const isPublished =
     saved.published_revision !== null && saved.published_revision === saved.revision;
 
+  const showPublished = isPublished && !!saved.published && !dirty && !action.busy;
+
   function changeColor(field: (typeof paletteFields)[number][0], value: string) {
     editConfig((current) => ({
       ...current,
@@ -733,7 +735,7 @@ function BrandPageForm({
         setSaved(state);
         setConfig((current) => (current === sent ? state.draft : current));
         setConflict(false);
-        toast(publish ? 'Оформление опубликовано' : 'Черновик сохранён');
+        if (!publish) toast('Черновик сохранён');
       } catch (error) {
         if (!signal.aborted) throw error;
       } finally {
@@ -851,14 +853,6 @@ function BrandPageForm({
       <header className="studio-workspace__toolbar">
         <div className="studio-workspace__identity">
           <HeaderWordmark />
-          <Link
-            to={`/studio/brands/${brand.id}`}
-            className="text-link studio-return"
-            aria-label="Вернуться в Studio"
-          >
-            <span aria-hidden="true">←</span>
-            <span className="studio-return-label"> Студия</span>
-          </Link>
           <div>
             <h1 title={brand.name}>{brand.name}</h1>
           </div>
@@ -866,31 +860,45 @@ function BrandPageForm({
         <div className="studio-workspace__status" aria-live="polite">
           {sectionMode && <strong>Локальный прототип</strong>}
           {brand.status !== 'active' && <span>Бренд скрыт</span>}
-          <span>
-            {dirty
-              ? 'Есть несохранённые правки.'
-              : isPublished && saved.published
-                ? 'Оформление опубликовано.'
-                : saved.revision
-                  ? 'Черновик сохранён. Витрина не изменилась'
-                  : 'Оформление ещё не опубликовано.'}
-          </span>
+          {action.busy ? (
+            <span>Обновляем оформление…</span>
+          ) : (
+            !showPublished && (
+              <span>
+                {dirty
+                  ? 'Есть несохранённые правки.'
+                  : saved.revision
+                    ? 'Черновик сохранён. Витрина не изменилась'
+                    : 'Оформление ещё не опубликовано.'}
+              </span>
+            )
+          )}
         </div>
+        <Link to={`/studio/brands/${brand.id}`} className="text-link studio-return">
+          Вернуться в кабинет
+        </Link>
         <div className="studio-workspace__writes">
           {(!phone || dirty) && (
             <Button key="save" onClick={() => save(false)} disabled={!saveReady}>
               {phone ? 'Сохранить' : 'Сохранить черновик'}
             </Button>
           )}
-          {canPublish && (!phone || publishReady) && (
-            <Button
-              key="publish"
-              variant="outline"
-              onClick={() => save(true)}
-              disabled={!publishReady}
-            >
-              {phone ? 'Опубликовать' : 'Опубликовать оформление'}
-            </Button>
+          {showPublished ? (
+            <span className="studio-published" role="status">
+              Опубликовано
+            </span>
+          ) : (
+            canPublish &&
+            (!phone || publishReady) && (
+              <Button
+                key="publish"
+                variant="outline"
+                onClick={() => save(true)}
+                disabled={!publishReady}
+              >
+                {phone ? 'Опубликовать' : 'Опубликовать оформление'}
+              </Button>
+            )
           )}
         </div>
       </header>

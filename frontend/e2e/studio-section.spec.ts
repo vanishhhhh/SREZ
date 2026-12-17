@@ -152,7 +152,7 @@ test('photo order and custom section stay in the draft until publication', async
     await expect(guest.locator('[data-brand-block=products]')).toBeVisible();
     await expect(guest.locator('[data-brand-block=custom-section]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await read()).published).toEqual(saved.draft);
     for (const width of [390, 1440]) {
       await guest.setViewportSize({ width, height: 900 });
@@ -186,7 +186,7 @@ test('photo order and custom section stay in the draft until publication', async
     await guest.reload();
     await expect(guest.locator('[data-brand-block=custom-section] h2')).toHaveText('Новая серия');
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     await guest.reload();
     for (const width of [1440, 390]) {
       await guest.setViewportSize({ width, height: 900 });
@@ -265,7 +265,7 @@ test('photo order and custom section stay in the draft until publication', async
         expect(draft.blocks.slice(1)).toEqual(next.slice(1));
         expect(await storefront()).toEqual(published);
         await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
         published = await storefront();
         const visible = structuredClone(top);
         if (columns) {

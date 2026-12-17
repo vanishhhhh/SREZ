@@ -4,7 +4,7 @@ import { uploadFixture } from './media-fixture';
 import { chooseStudioPhoto } from './studio-fixtures';
 
 test.use({ hasTouch: true });
-for (const width of [390, 1440])
+for (const width of [390, 800, 1440])
   test(
     'Studio photo focus, draft and publication ' + width,
     async ({ baseURL, playwright, page, browser }) => {
@@ -65,6 +65,10 @@ for (const width of [390, 1440])
         await page.setViewportSize({ width, height: phone ? 844 : 900 });
         await page.goto('/studio/brands/' + brand.id + '?tab=page');
         const button = (name: string) => page.getByRole('button', { name, exact: true });
+        const badge = page.getByText('Опубликовано', { exact: true });
+        const cabinet = page.getByRole('link', { name: 'Вернуться в кабинет' });
+        await expect(cabinet).toHaveAttribute('href', '/studio/brands/' + brand.id);
+        await expect(badge).toBeVisible();
         const writes = page.locator('.studio-workspace__writes button:visible');
         const feature = page.frameLocator('iframe').locator('[data-block-id=feature]');
         await expect(feature).toBeVisible();
@@ -97,6 +101,12 @@ for (const width of [390, 1440])
         }
         await expect(feature).toHaveAttribute('data-preview-selected', 'true');
         await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(3);
+        await expect(badge).toHaveCount(0);
+        await cabinet.focus();
+        await cabinet.press('Enter');
+        await expect(page.getByText('Остались несохранённые изменения')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(cabinet).toBeFocused();
         const requests: string[] = [];
         page.on('request', (r) => {
           if (r.url().includes(endpoint + '/') && r.method() !== 'GET') requests.push(r.method());
@@ -125,6 +135,8 @@ for (const width of [390, 1440])
           try {
             await action.tap();
             await pending;
+            await expect(badge).toHaveCount(0);
+            await expect(page.getByText('Обновляем оформление…')).toBeVisible();
             await expect(
               page.locator('.studio-workspace__writes button:visible:enabled'),
             ).toHaveCount(0);
@@ -135,6 +147,7 @@ for (const width of [390, 1440])
         }
         await write(phone ? 'Сохранить' : 'Сохранить черновик', '/draft');
         await expect(page.getByText('Черновик сохранён. Витрина не изменилась')).toBeVisible();
+        await expect(badge).toHaveCount(0);
         expect(requests).toEqual(['PUT']);
         const saved = await read();
         expect(saved.draft.blocks[0].content.images[0].media_id).toBe(second);
@@ -144,9 +157,11 @@ for (const width of [390, 1440])
         await expect(image).toHaveAttribute('data-media-src', new RegExp('/' + first + '/'));
         if (phone) await expect(writes).toHaveCount(1);
         await write(phone ? 'Опубликовать' : 'Опубликовать оформление', '/publish');
-        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
         expect(requests).toEqual(['PUT', 'POST']);
         if (phone) await expect(writes).toHaveCount(0);
+        await cabinet.click();
+        await expect(page).toHaveURL(new RegExp('/studio/brands/' + brand.id + '$'));
         await guest.reload();
         await expect(image).toHaveAttribute('data-media-src', new RegExp('/' + second + '/'));
       } finally {

@@ -437,7 +437,7 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
   await expect(frame.locator('header .brand-wordmark')).toHaveCSS('width', '120px');
   await expect(frame.locator('.brand-wordmark')).toHaveAttribute('inert', '');
   await expect(page).toHaveURL(/\/studio\/brands\/1\?tab=page$/);
-  await page.getByRole('link', { name: 'Вернуться в Studio' }).click();
+  await page.getByRole('link', { name: 'Вернуться в кабинет' }).click();
   await page.getByRole('link', { name: 'Настройки бренда', exact: true }).click();
   await expect(page.getByLabel('Загрузить логотип', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Удалить логотип', exact: true })).toBeVisible();

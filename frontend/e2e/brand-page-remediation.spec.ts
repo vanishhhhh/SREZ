@@ -186,7 +186,7 @@ test('save and publish reconcile committed snapshots after response loss', async
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#def');
     for (const [operation, button, status] of [
       ['draft', submit, 'Черновик сохранён'],
-      ['publish', publish, 'Оформление опубликовано'],
+      ['publish', publish, 'Опубликовано'],
     ] as const) {
       await page.route(
         '**' + endpoint + '/' + operation,

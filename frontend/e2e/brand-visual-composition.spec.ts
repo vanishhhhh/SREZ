@@ -219,7 +219,7 @@ test('V4 art direction survives save and publish, mirrors desktop photos and pre
     await expect(page.getByText('Черновик сохранён', { exact: true })).toBeVisible();
     expect(await publicSnapshot()).toEqual(previous);
     await page.getByRole('button', { name: 'Опубликовать оформление', exact: true }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
 
     const longProductName = 'Пальто с поясом из плотной шерсти с длинным названием';
     expect(

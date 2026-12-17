@@ -30,13 +30,22 @@
 .studio-workspace__toolbar {
   grid-area: toolbar;
   display: grid;
-  grid-template-areas: 'identity status writes';
-  grid-template-columns: minmax(180px, 1fr) minmax(160px, auto) auto;
+  grid-template-areas: 'identity status cabinet writes';
+  grid-template-columns: minmax(180px, 1fr) minmax(130px, auto) auto auto;
   align-items: center;
   gap: 12px;
-  padding: 15px clamp(10px, 1.7vw, 24px);
-  border-bottom: 1px solid var(--studio-edge);
+  margin: 8px clamp(8px, 1vw, 16px);
+  padding: 10px 14px;
+  border: 1px solid var(--studio-edge);
+  border-radius: 12px;
   background: var(--studio-paper);
+}
+@supports (backdrop-filter: blur(6px)) or (-webkit-backdrop-filter: blur(6px)) {
+  .studio-workspace__toolbar {
+    background: linear-gradient(110deg, #ffffffeb, #fcfbf7bf);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
 }
 .studio-workspace__identity,
 .studio-workspace__tools,
@@ -70,11 +79,25 @@
   font-size: 7px;
 }
 .studio-return {
-  flex: none;
-  border-right: 1px solid var(--studio-edge);
-  padding-inline-end: 10px;
-  font-size: 12px;
+  grid-area: cabinet;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  justify-self: end;
+  font-size: 13px;
   white-space: nowrap;
+}
+.studio-published {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  padding-inline: 14px;
+  background: #e6ebdf;
+  color: #38482e;
+  border: 1px solid #cbd4c1;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .studio-workspace__tools {
   flex: 1;
@@ -123,8 +146,7 @@
   border: 1px solid var(--studio-edge);
   background: var(--studio-base);
 }
-.studio-segments [aria-pressed='true'],
-.studio-workspace__panels [aria-pressed='true'] {
+.studio-segments [aria-pressed='true'] {
   background: var(--studio-active);
 }
 
@@ -141,7 +163,7 @@
   justify-content: center;
 }
 .studio-workspace__panels [aria-pressed='true'] {
-  box-shadow: inset 0 -2px #171716;
+  box-shadow: inset 0 -1px #171716;
   background: transparent;
 }
 .studio-workspace__panels .brand-builder__switch {
@@ -191,16 +213,32 @@
   background: var(--studio-paper);
   padding: 18px;
 }
+.studio-workspace .studio-properties {
+  scroll-padding-block-start: 60px;
+}
 .studio-inspector__views {
   position: sticky;
   inset-block-start: -18px;
   z-index: 1;
   margin-block-end: 12px;
+  border-radius: 6px;
+  gap: 3px;
+  padding: 3px;
+  background: var(--studio-paper);
+}
+.studio-inspector__views .button:focus-visible,
+.studio-return:focus-visible {
+  outline: 2px solid #484339;
+  outline-offset: 1px;
 }
 .studio-inspector__views .button {
   flex: 1;
   min-block-size: 34px;
-  padding: 6px 7px;
+  padding: 6px 3px;
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: none;
 }
 .studio-canvas__pane-buttons {
   display: flex;
@@ -343,6 +381,10 @@
   min-block-size: 36px;
   padding: 6px 9px;
 }
+.studio-workspace .studio-properties select:not([multiple]) {
+  height: 40px;
+  padding: 0 30px 0 10px;
+}
 .studio-inspector .editorial-image-settings {
   padding: 9px;
   margin-block: 10px;
@@ -475,8 +517,8 @@
 
 @media (max-width: 960px) {
   .studio-workspace__toolbar {
-    grid-template-areas: 'identity writes' 'status status';
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'identity cabinet writes' 'status status status';
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 6px;
   }
   .studio-workspace__tools {
@@ -492,8 +534,11 @@
 }
 @media (max-width: 760px) {
   .studio-workspace__toolbar {
-    padding: 8px 12px;
-    min-height: 84px;
+    grid-template-areas: 'identity writes' 'status cabinet';
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin: 5px;
+    padding: 4px 10px;
+    gap: 0 6px;
     grid-template-rows: 44px auto;
   }
   .studio-workspace__identity {
@@ -512,7 +557,12 @@
   .studio-inspector__views .button {
     min-height: 44px;
   }
-  .studio-return-label,
+  .studio-return {
+    font-size: 12px;
+  }
+  .studio-workspace__writes {
+    justify-self: end;
+  }
   .studio-canvas__pane-buttons {
     display: none;
   }
@@ -547,8 +597,7 @@
     min-height: 54px;
   }
   .studio-workspace__panels [aria-pressed='true'] {
-    background: var(--studio-active);
-    box-shadow: inset 0 2px #171716;
+    box-shadow: inset 0 1px #171716;
   }
   .studio-canvas[open] {
     padding: 8px;

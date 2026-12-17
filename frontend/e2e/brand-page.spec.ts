@@ -85,7 +85,7 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await stylePanel(page);
     await expect(page.getByRole('textbox', { name: 'Фон', exact: true })).toHaveValue('#151515cf');
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-    await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     expect((await getPublic()).page.appearance.background_color).toBe('#151515cf');
 
     const loaded = await (await api.get(endpoint + '/manage', { headers: owner.headers })).json();
@@ -215,7 +215,7 @@ test('curated products follow the published snapshot and current public catalog'
     }
     async function publish() {
       await page.getByRole('button', { name: 'Опубликовать оформление' }).click();
-      await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
     }
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 900 });

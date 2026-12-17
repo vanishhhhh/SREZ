@@ -135,7 +135,7 @@ for (const type of ['collection', 'shop-look']) {
           .poll(order)
           .toEqual([original[0], 'custom-section', type, ...original.slice(1)]);
         await button('Опубликовать оформление').click();
-        await expect(page.getByText('Оформление опубликовано.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Опубликовано', { exact: true })).toBeVisible();
         expect((await read()).published).toEqual(saved.draft);
         await guest.reload();
         await expect(guest.getByText('Новый дроп')).toBeVisible();
