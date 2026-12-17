@@ -442,3 +442,52 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
   await expect(page.getByLabel('Загрузить логотип', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Удалить логотип', exact: true })).toBeVisible();
 });
+
+test.describe('storefront capsule', () => {
+  test.use({ hasTouch: true });
+  for (const width of [1440, 390]) {
+    test('guest header matches Studio preview at ' + width, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await fixtures(page);
+      await page.goto('/brands/brand-1');
+      await logoFits(page, brands[0].name);
+      const header = page.locator('.header.header--site');
+      const measure = (node: Element) => {
+        const style = node.ownerDocument.defaultView!.getComputedStyle(node);
+        return [
+          style.width,
+          style.height,
+          style.marginInlineStart,
+          style.paddingInlineStart,
+          style.borderRadius,
+          style.backgroundColor,
+          style.color,
+        ];
+      };
+      await expect(header).toHaveCSS('border-radius', '999px');
+      const geometry = await header.evaluate(measure);
+      await page.screenshot({ path: info.outputPath('public-' + width + '.png') });
+      if (width === 390) await header.getByRole('button', { name: 'Открыть меню' }).tap();
+      await expect(header.locator('a[aria-current=page]')).toHaveText('Бренды');
+      await header.getByRole('link', { name: 'Каталог', exact: true }).tap();
+      await expect(page).toHaveURL(/\/catalog$/);
+      await fixtures(page, true);
+      await page.goto('/brands/brand-1');
+      await expect(header.getByRole('link', { name: 'Мой профиль' })).toBeVisible();
+      await header.getByRole('link', { name: 'Корзина', exact: true }).tap();
+      await expect(page).toHaveURL(/\/cart$/);
+      await page.goto('/studio/brands/1?tab=page');
+      const preview = page
+        .frameLocator('iframe[title="Предпросмотр витрины"]')
+        .locator('.header.header--site');
+      await expect(preview.locator('.brand-wordmark img')).toBeVisible();
+      await expect(preview.locator('.header__guest-login')).toBeVisible();
+      await expect(preview.locator('.account-link, .header-counter, .studio-return')).toHaveCount(
+        0,
+      );
+      await expect(preview.locator('a[aria-current=page]')).toHaveText('Бренды');
+      await expect.poll(() => preview.evaluate(measure)).toEqual(geometry);
+      await page.screenshot({ path: info.outputPath('preview-' + width + '.png') });
+    });
+  }
+});

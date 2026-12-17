@@ -258,6 +258,8 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     await choose('Заголовок каталога').selectOption('custom');
     await page.getByLabel('Текст заголовка каталога', { exact: true }).fill('Коллекция');
     await expect(frame.locator('.header')).toHaveCSS('background-color', 'rgb(32, 48, 64)');
+    await expect(frame.locator('.header')).toHaveCSS('color', 'rgb(246, 245, 241)');
+    await expect(frame.locator('.header__guest-register')).toHaveCSS('color', 'rgb(32, 48, 64)');
     await expect(frame.locator('.brand-catalog')).toHaveCSS('background-color', 'rgb(24, 36, 49)');
     await expect(frame.getByRole('heading', { name: 'Коллекция' })).toBeVisible();
     await expect(frame.locator('.product-tile__favorite')).toBeDisabled();
@@ -318,6 +320,11 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
     const menu = visitor.getByRole('button', { name: 'Открыть меню', exact: true });
     await menu.focus();
     await menu.press('Enter');
+    await expect(visitor.locator('.main-nav--open')).toHaveCSS(
+      'background-color',
+      'rgb(32, 48, 64)',
+    );
+    await expect(visitor.locator('.main-nav a.active')).toHaveCSS('color', 'rgb(32, 48, 64)');
     await expect(visitor.getByRole('link', { name: 'Каталог', exact: true })).toBeFocused();
     await visitor.keyboard.press('Escape');
     await expect(menu).toBeFocused();

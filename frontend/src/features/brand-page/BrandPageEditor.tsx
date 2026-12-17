@@ -45,6 +45,7 @@ import './studio-workspace.css';
 import {
   Button,
   Field,
+  Icon,
   LoadError,
   Loading,
   Notice,
@@ -855,11 +856,15 @@ function BrandPageForm({
           <HeaderWordmark />
           <div>
             <h1 title={brand.name}>{brand.name}</h1>
+            {brand.status !== 'active' && <span>Бренд скрыт</span>}
           </div>
         </div>
+        <Link to={`/studio/brands/${brand.id}`} className="studio-return">
+          <Icon name="back" size={16} />
+          Вернуться в кабинет
+        </Link>
         <div className="studio-workspace__status" aria-live="polite">
           {sectionMode && <strong>Локальный прототип</strong>}
-          {brand.status !== 'active' && <span>Бренд скрыт</span>}
           {action.busy ? (
             <span>Обновляем оформление…</span>
           ) : (
@@ -874,9 +879,6 @@ function BrandPageForm({
             )
           )}
         </div>
-        <Link to={`/studio/brands/${brand.id}`} className="text-link studio-return">
-          Вернуться в кабинет
-        </Link>
         <div className="studio-workspace__writes">
           {(!phone || dirty) && (
             <Button key="save" onClick={() => save(false)} disabled={!saveReady}>
@@ -1366,13 +1368,7 @@ function BrandPageForm({
             }
             onEscape={fullscreen ? closePreview : undefined}
           >
-            {identity ? (
-              <SiteHeader brand={brand} config={config} preview />
-            ) : (
-              <header className="header" aria-label="Шапка витрины">
-                <HeaderWordmark brand={brand} authenticated />
-              </header>
-            )}
+            <SiteHeader brand={brand} config={config} preview />
             <main>
               <BrandPageRenderer
                 brand={brand}

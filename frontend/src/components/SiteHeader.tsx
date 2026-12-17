@@ -51,7 +51,7 @@ export function SiteHeader({
   const cartCount = owned ? buyer.cart?.items.reduce((n, i) => n + i.quantity, 0) || 0 : 0;
   const location = useLocation();
   const home = !preview && location.pathname === '/';
-  const guest = !preview && auth.status === 'anonymous';
+  const guest = preview || auth.status === 'anonymous';
   const links = [...headerLinks, ...(guest ? guestShoppingLinks : []), studioLink];
   const returnState = { from: location.pathname + location.search + location.hash };
   const showAppNavigation = !home || auth.status === 'anonymous' || auth.status === 'authenticated';
@@ -72,9 +72,8 @@ export function SiteHeader({
     <header
       ref={header}
       className={[
-        'header',
+        'header header--site',
         style && 'header--brand-identity',
-        !brand && !preview && 'header--site',
         guest && 'header--guest',
       ]
         .filter(Boolean)
@@ -144,7 +143,7 @@ export function SiteHeader({
               </>
             ) : (
               <>
-                {(preview || auth.status === 'authenticated') && (
+                {auth.status === 'authenticated' && (
                   <>
                     <Link
                       className="header-counter"
@@ -165,7 +164,7 @@ export function SiteHeader({
                   </>
                 )}
                 {auth.status === 'authenticated' && auth.user ? (
-                  !brand && !preview ? (
+                  !brand ? (
                     <ProfileMenu
                       key={auth.user.id}
                       user={auth.user}
