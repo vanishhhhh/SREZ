@@ -183,7 +183,11 @@ func buildMedia(db *sqlx.DB, management *usecase.Management) (*usecase.Media, er
 	if err != nil {
 		return nil, err
 	}
-	return usecase.NewMedia(postgresql.NewMedia(db), objects, cfg.Bucket, management), nil
+	media := usecase.NewMedia(postgresql.NewMedia(db), objects, cfg.Bucket, management)
+	if os.Getenv("SREZ_BRAND_CAMPAIGN_VIDEO_WRITES") == "true" {
+		media.EnableBrandVideoWrites()
+	}
+	return media, nil
 }
 
 func buildAuth(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens) *usecase.Auth {

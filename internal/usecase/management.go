@@ -42,6 +42,7 @@ type ManagementTx interface {
 	SaveBrandPage(context.Context, entities.BrandPageEditorState) error
 	BrandEditorialMedia(context.Context) ([]int64, error)
 	BindBrandEditorialMedia(context.Context, int64) error
+	BindBrandVideo(context.Context, int64) error
 	Membership(context.Context, int64) (*entities.BrandMembership, error)
 	SaveMembership(context.Context, entities.BrandMembership) error
 	ReplaceGrants(context.Context, int64, entities.BrandMembership, []string) error
