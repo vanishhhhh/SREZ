@@ -535,13 +535,15 @@ func (t expiredCommerceTx) PromoClock(ctx context.Context) (time.Time, error) {
 	return now.Add(time.Hour), err
 }
 
-func TestDemoPromoCheckout(t *testing.T) {
-	f := newPVMFixture(t, true)
+func TestDemoPromoCheckoutAfterUpgrade(t *testing.T) {
+	db := testDB(t)
 	var name string
-	pvmCheck(t, f.db.Get(&name, "SELECT current_database()"))
+	pvmCheck(t, db.Get(&name, "SELECT current_database()"))
 	if name != "srez" {
 		t.Skip("requires disposable srez database")
 	}
+	applyMigrationPrefix(t, db, "053_demo_promocode_checkout.sql")
+	f := seedPVMFixture(t, db, true)
 	ctx := t.Context()
 	repo := postgresql.NewSandboxOrders(f.db)
 	orders := usecase.NewOrders(repo)
@@ -551,6 +553,9 @@ func TestDemoPromoCheckout(t *testing.T) {
 	buyer := commerceBuyer(t, f, "promo_demo_buyer")
 	_, err := cart.ChangeCart(ctx, buyer, f.variant, 1, true)
 	pvmCheck(t, err)
+	migrate(t, db)
+	migrate(t, db)
+	assertCurrentMigrationJournal(t, db)
 	disabled := func() {
 		if _, err := orders.ChoosePromotion(ctx, buyer, "demo", promo.Campaign.Code, 0, 0); !errors.Is(err, usecase.ErrPromoCheckoutDisabled) {
 			t.Fatalf("expected disabled checkout, got %v", err)

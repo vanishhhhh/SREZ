@@ -28,7 +28,9 @@ func (t *cartTx) PromoCheckoutAllowed(ctx context.Context) (allowed bool, err er
 	if !t.paymentSandbox || !t.promoSandbox {
 		return false, nil
 	}
-	err = t.tx.GetContext(ctx, &allowed, `SELECT promo_test_database(demo) FROM deployment_mode WHERE singleton FOR SHARE`)
+	err = t.tx.GetContext(ctx, &allowed, `SELECT
+  (current_database()='srez_payments_sandbox' AND NOT demo) OR (current_database()='srez' AND demo)
+  FROM deployment_mode WHERE singleton FOR SHARE`)
 	return
 }
 func (t *cartTx) PromoClock(ctx context.Context) (now time.Time, err error) {
