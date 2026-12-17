@@ -69,6 +69,10 @@ func (s *Media) WithinMediaUser(ctx context.Context, uid int64, fn func(usecase.
 	}
 	return tx.Commit()
 }
+func (t *managementTx) BindBrandVideo(ctx context.Context, id int64) error {
+	_, err := t.tx.ExecContext(ctx, "INSERT INTO brand_campaign_videos(asset_id,brand_id) VALUES($1,$2)", id, t.brandID)
+	return err
+}
 func (t *managementTx) CreateMediaUpload(ctx context.Context, u *usecase.MediaUpload) error {
 	var count int
 	// Parent locks serialize claims within an entity. Also serialize per initiator
@@ -83,6 +87,16 @@ func (t *managementTx) CreateMediaUpload(ctx context.Context, u *usecase.MediaUp
 		return usecase.ErrMediaBusy
 	}
 	a := &u.Asset
+	if a.Purpose == usecase.BrandVideoPurpose {
+		if e := t.tx.GetContext(ctx, &count, `SELECT
+          (SELECT count(*) FROM brand_campaign_videos WHERE brand_id=$1) +
+          (SELECT count(*) FROM media_assets WHERE brand_id=$1 AND purpose='brand_campaign_video' AND state='processing' AND expires_at>now())`, a.BrandID); e != nil {
+			return e
+		}
+		if count >= 20 {
+			return usecase.ErrMediaLibraryFull
+		}
+	}
 	if a.Purpose == usecase.EditorialMediaPurpose {
 		if e := t.tx.GetContext(ctx, &count, `SELECT
    (SELECT count(*) FROM brand_editorial_media WHERE brand_id=$1) +
@@ -174,7 +188,7 @@ func (s *Media) ReadableAsset(ctx context.Context, uid, id int64) (*usecase.Medi
  SELECT FROM drop_products dp WHERE dp.preview_media_id=a.id AND dp.product_id=p.id AND dp.brand_id=b.id AND dp.status='scheduled'))) OR
  (r.purpose='brand_editorial_image' AND b.status='active' AND EXISTS(
  SELECT 1 FROM brand_page_media s WHERE s.asset_id=a.id AND s.brand_id=b.id AND s.published)) OR
- (r.purpose IN ('drop_cover','brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
+ (r.purpose IN ('brand_campaign_video','drop_cover','brand_editorial_image','brand_logo','brand_banner','product_image') AND b.status<>'suspended' AND EXISTS(
  SELECT 1 FROM editable WHERE brand_id=r.brand_id))))`, id, uid)
 	if e != nil {
 		return nil, mediaMissing(e)
@@ -193,6 +207,12 @@ func (s *Media) Garbage(ctx context.Context) ([]usecase.MediaAsset, error) {
 		return nil, e
 	}
 	defer tx.Rollback()
+	// Video staging has no public or snapshot references. Detach via the usual GC queue.
+	if _, e = tx.ExecContext(ctx, `DELETE FROM brand_campaign_videos WHERE asset_id IN (
+     SELECT v.asset_id FROM brand_campaign_videos v JOIN media_assets a ON a.id=v.asset_id
+     WHERE v.retain_until<now() ORDER BY a.id LIMIT 100 FOR UPDATE OF a SKIP LOCKED)`); e != nil {
+		return nil, e
+	}
 	if e = expireEditorialMedia(ctx, tx); e != nil {
 		return nil, e
 	}
