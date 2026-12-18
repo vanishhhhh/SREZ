@@ -13,6 +13,7 @@ export function compositionAttributes(
     'data-block-id': block.id,
     'data-brand-block': block.type,
     'data-layout': block.layout,
+    'data-mobile-order': block.composition?.mobile_order,
     'data-spacing': style?.spacing || block.composition?.spacing,
     'data-mobile-spacing': style?.mobileSpacing,
     'data-button-style': style?.button,

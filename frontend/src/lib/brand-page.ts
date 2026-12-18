@@ -106,6 +106,7 @@ export type BrandPageImage = {
   mobile_crop?: BrandPageCrop;
 };
 export const compositionChoices = {
+  mobile_order: ['photo-first', 'text-first'],
   vertical: ['top', 'center', 'bottom'],
   text_width: ['narrow', 'regular', 'wide'],
   spacing: ['compact', 'default', 'spacious'],
@@ -343,6 +344,8 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     if (
       version < 3 ||
       !object(p) ||
+      !optionalPreset(p.mobile_order, compositionChoices.mobile_order) ||
+      (p.mobile_order && v.type !== 'photo-text') ||
       !optionalPreset(p.spacing, compositionChoices.spacing) ||
       !optionalPreset(p.vertical, compositionChoices.vertical) ||
       !optionalPreset(p.text_width, compositionChoices.text_width) ||

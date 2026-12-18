@@ -34,9 +34,10 @@ type BrandPageContent struct {
 }
 
 type BrandComposition struct {
-	Vertical  string `json:"vertical,omitempty"`
-	TextWidth string `json:"text_width,omitempty"`
-	Spacing   string `json:"spacing,omitempty"`
+	MobileOrder string `json:"mobile_order,omitempty"`
+	Vertical    string `json:"vertical,omitempty"`
+	TextWidth   string `json:"text_width,omitempty"`
+	Spacing     string `json:"spacing,omitempty"`
 }
 
 const BrandPageVideo BrandPageBlockType = "campaign-video"

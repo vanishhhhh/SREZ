@@ -1755,6 +1755,7 @@ function BrandPageForm({
                 )}
                 {(block.type === 'story' || block.content.source === 'editorial') && (
                   <EditorialSettings
+                    phonePreview={device === 'mobile'}
                     movePhoto={(from, to) => movePhoto(block.id, from, to)}
                     block={block}
                     spacingFallback={spacingFallback}
