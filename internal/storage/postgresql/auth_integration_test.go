@@ -19,7 +19,7 @@ func TestPostgresAuth(t *testing.T) {
 	migrate(t, db)
 	ctx := context.Background()
 	tokens, _ := security.NewTokens([]byte(strings.Repeat("a", 32)), []byte(strings.Repeat("b", 32)), "srez", "api")
-	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	pw := "long enough password 123"
 	u, e := auth.Register(ctx, "Alice@EXAMPLE.com", "ALICE", "Alice", pw, true, usecase.CurrentAgreementVersion)
 	if e != nil {
@@ -35,10 +35,8 @@ func TestPostgresAuth(t *testing.T) {
 	if u.Email() != "alice@example.com" || u.Username() != "alice" || !strings.HasPrefix(u.PasswordHash(), "$argon2id$") {
 		t.Fatal("normalization/hash")
 	}
-	for _, pair := range [][2]string{{"alice@example.com", "another"}, {"other@example.com", "alice"}} {
-		if _, e = auth.Register(ctx, pair[0], pair[1], "Test", pw, true, usecase.CurrentAgreementVersion); !errors.Is(e, usecase.ErrAccountExists) {
-			t.Fatal(e)
-		}
+	if _, e = auth.Register(ctx, "alice@example.com", "another", "Test", pw, true, usecase.CurrentAgreementVersion); !errors.Is(e, usecase.ErrAccountExists) {
+		t.Fatal(e)
 	}
 	exec(t, db, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at) VALUES('legacy@example.com','legacy','Legacy','!',now(),now())`)
 	var legacyUntouched bool
@@ -53,7 +51,7 @@ func TestPostgresAuth(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if e = inbox.Verify(ctx, verification, "alice@example.com"); e != nil {
+	if e = inbox.Verify(ctx, auth, "alice@example.com", pw); e != nil {
 		t.Fatal(e)
 	}
 	login, e := auth.Login(ctx, "ALICE", pw)
@@ -177,12 +175,12 @@ func TestPostgresExpiredAndSessionCSRF(t *testing.T) {
 	migrate(t, db)
 	ctx := context.Background()
 	tokens, _ := security.NewTokens([]byte(strings.Repeat("a", 32)), []byte(strings.Repeat("b", 32)), "srez", "api")
-	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
 	pw := "a secure long password"
 	if _, e := auth.Register(ctx, "expiry@example.com", "expiry", "Expiry", pw, true, usecase.CurrentAgreementVersion); e != nil {
 		t.Fatal(e)
 	}
-	if e := inbox.Verify(ctx, verification, "expiry@example.com"); e != nil {
+	if e := inbox.Verify(ctx, auth, "expiry@example.com", pw); e != nil {
 		t.Fatal(e)
 	}
 	one, e := auth.Login(ctx, "expiry", pw)

@@ -97,13 +97,13 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	const email = "crm-owner@example.test"
 	owner, err := auth.Register(t.Context(), email, "crm_owner", "CRM Owner", "Local CRM fixture 2026!", true, usecase.CurrentAgreementVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = inbox.Verify(t.Context(), verification, email); err != nil {
+	if err = inbox.Verify(t.Context(), auth, email, "Local CRM fixture 2026!"); err != nil {
 		t.Fatal(err)
 	}
 	brand, err := management.CreateBrand(t.Context(), owner.ID(), "Мастерская CRM", "crm-workshop")
@@ -119,7 +119,7 @@ func TestCRMWorkspaceFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := inbox.Verify(t.Context(), verification, email); err != nil {
+		if err := inbox.Verify(t.Context(), auth, email, "Local CRM fixture 2026!"); err != nil {
 			t.Fatal(err)
 		}
 		if username == "crm_staff" {

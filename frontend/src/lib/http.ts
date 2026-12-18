@@ -15,8 +15,8 @@ function friendlyError(status: number, code: string): string {
     cart_pricing_version_required: 'Обновите страницу для нового расчёта стоимости.',
     'promocode checkout unavailable': 'Оформление с промокодами недоступно.',
     'promocode rate limit': 'Слишком много попыток. Повторите через минуту.',
-    'email verification required':
-      'Подтвердите email перед входом. Откройте письмо или запросите новую ссылку.',
+    'verification password required': 'Задайте пароль, чтобы завершить регистрацию.',
+    'verification username unavailable': 'Это имя пользователя занято. Выберите другое.',
     'invalid or expired verification link':
       'Ссылка недействительна, уже использована или срок её действия истёк. Запросите новую.',
     'email verification rate limited':
@@ -45,7 +45,6 @@ function friendlyError(status: number, code: string): string {
     'media processing busy':
       'Сервер обрабатывает другую фотографию. Повторите загрузку через несколько секунд.',
     'invalid credentials': 'Неверный логин или пароль.',
-    'account unavailable': 'Этот email или имя пользователя уже заняты.',
     'invalid account data': 'Проверьте email, имя пользователя и остальные поля.',
     'request origin denied':
       'Адрес сайта не совпадает с настройкой API. Для локального запуска используйте compose.frontend.yaml.',

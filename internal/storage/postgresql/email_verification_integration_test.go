@@ -20,7 +20,7 @@ func TestPostgresEmailVerificationAtomicAndIssuanceGate(t *testing.T) {
 	migrate(t, db)
 	ctx := context.Background()
 	tokens, _ := security.NewTokens(security.Digest("email jwt test"), security.Digest("email csrf test"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	user, e := auth.Register(ctx, "verify@example.com", "verify_user", "Verify", "a long verification password", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
@@ -31,7 +31,7 @@ func TestPostgresEmailVerificationAtomicAndIssuanceGate(t *testing.T) {
 	if _, e = auth.Login(ctx, "verify_user", "wrong password"); !errors.Is(e, usecase.ErrAuth) {
 		t.Fatal("enumeration without password")
 	}
-	if _, e = auth.Login(ctx, "verify_user", "a long verification password"); !errors.Is(e, usecase.ErrEmailUnverified) {
+	if _, e = auth.Login(ctx, user.Email(), "a long verification password"); !errors.Is(e, usecase.ErrAuth) {
 		t.Fatal("pending login allowed", e)
 	}
 	if count(t, db, "auth_sessions") != 0 || count(t, db, "auth_refresh_tokens") != 0 {
@@ -53,7 +53,10 @@ func TestPostgresEmailVerificationAtomicAndIssuanceGate(t *testing.T) {
 	results := make(chan error, 12)
 	for range 12 {
 		wg.Add(1)
-		go func() { defer wg.Done(); results <- v.Verify(ctx, raw) }()
+		go func() {
+			defer wg.Done()
+			results <- postgresql.NewAuth(db).VerifyEmail(ctx, security.Digest(raw), user.PasswordHash(), "")
+		}()
 	}
 	wg.Wait()
 	close(results)
@@ -68,7 +71,7 @@ func TestPostgresEmailVerificationAtomicAndIssuanceGate(t *testing.T) {
 	if success != 1 {
 		t.Fatal("token consumed more than once", success)
 	}
-	if e = v.Verify(ctx, raw); !errors.Is(e, usecase.ErrVerificationToken) {
+	if e = auth.VerifyEmail(ctx, raw, "a long verification password", ""); !errors.Is(e, usecase.ErrVerificationToken) {
 		t.Fatal("replay allowed")
 	}
 	if _, e = auth.Login(ctx, "verify_user", "a long verification password"); e != nil {
@@ -99,7 +102,7 @@ func TestPostgresEmailResendRotationExpiryAndPersistentLimits(t *testing.T) {
 	ctx := context.Background()
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("rotate jwt"), security.Digest("rotate csrf"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
 	u, e := auth.Register(ctx, "rotate@example.com", "rotate_user", "Rotate", "long rotate password 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
@@ -115,11 +118,11 @@ func TestPostgresEmailResendRotationExpiryAndPersistentLimits(t *testing.T) {
 	if got, e := repo.RotateVerification(ctx, u.Email(), security.Digest(next), ip, policy); e != nil || got == nil {
 		t.Fatal("rotation failed", e)
 	}
-	if e = v.Verify(ctx, old); !errors.Is(e, usecase.ErrVerificationToken) {
+	if e = auth.VerifyEmail(ctx, old, "", ""); !errors.Is(e, usecase.ErrVerificationToken) {
 		t.Fatal("old link accepted")
 	}
 	exec(t, db, `UPDATE email_verification_tokens SET created_at=created_at-interval '31 minutes',expires_at=expires_at-interval '31 minutes' WHERE token_hash=$1`, security.Digest(next))
-	if e = v.Verify(ctx, next); !errors.Is(e, usecase.ErrVerificationToken) {
+	if e = auth.VerifyEmail(ctx, next, "", ""); !errors.Is(e, usecase.ErrVerificationToken) {
 		t.Fatal("expired link accepted")
 	}
 	// Expired and revoked tokens still count toward the account's hourly cap.
@@ -149,14 +152,14 @@ func TestPostgresEmailVerificationRollbackAndLegacy(t *testing.T) {
 	ctx := context.Background()
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("rollback jwt"), security.Digest("rollback csrf"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
 	user, e := auth.Register(ctx, "rollback@example.com", "rollback_user", "Rollback", "rollback password 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
 	raw := inbox.Token(user.Email())
 	exec(t, db, `CREATE FUNCTION email_test_abort() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'isolated rollback fixture'; END; $$; CREATE TRIGGER email_test_abort BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION email_test_abort()`)
-	if e = v.Verify(ctx, raw); e == nil {
+	if e = auth.VerifyEmail(ctx, raw, "a long verification password", ""); e == nil {
 		t.Fatal("expected transaction rollback")
 	}
 	var used *time.Time
@@ -164,7 +167,7 @@ func TestPostgresEmailVerificationRollbackAndLegacy(t *testing.T) {
 		t.Fatal("token consumed on rollback", e)
 	}
 	exec(t, db, `DROP TRIGGER email_test_abort ON users`)
-	if e = v.Verify(ctx, raw); e != nil {
+	if e = auth.VerifyEmail(ctx, raw, "a long verification password", ""); e != nil {
 		t.Fatal(e)
 	}
 	p := security.NewPasswords(1)
@@ -191,5 +194,65 @@ func TestPostgresEmailVerificationRollbackAndLegacy(t *testing.T) {
 	}
 	if count(t, db, "users") != before {
 		t.Fatal("orphan account after rollback")
+	}
+}
+
+func TestPostgresConcurrentUsernameClaimAndResend(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	ctx := context.Background()
+	tokens, _ := security.NewTokens(security.Digest("claim jwt"), security.Digest("claim csrf"), "srez", "api")
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	emails := []string{"claim1@example.test", "claim2@example.test"}
+	for _, email := range emails {
+		if _, err := auth.Register(ctx, email, "same_name", "Claim", "initial password", true, usecase.CurrentAgreementVersion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type result struct {
+		email, raw string
+		err        error
+	}
+	out := make(chan result, 2)
+	start := make(chan struct{})
+	for _, email := range emails {
+		raw := inbox.Token(email)
+		go func() {
+			<-start
+			out <- result{email, raw, auth.VerifyEmail(ctx, raw, "final password", "")}
+		}()
+	}
+	close(start)
+	a, b := <-out, <-out
+	if b.err == nil {
+		a, b = b, a
+	}
+	if a.err != nil || !errors.Is(b.err, usecase.ErrVerificationUsername) {
+		t.Fatalf("claim results %v %v", a.err, b.err)
+	}
+	exec(t, db, `UPDATE email_verification_tokens SET created_at=created_at-interval '61 seconds',expires_at=expires_at-interval '61 seconds' WHERE token_hash=$1`, security.Digest(b.raw))
+	repo := postgresql.NewAuth(db)
+	replacement := security.Random()
+	rotated := make(chan error, 1)
+	go func() {
+		_, err := repo.RotateVerification(ctx, b.email, security.Digest(replacement), security.Digest("claim ip"), usecase.DefaultVerificationPolicy())
+		rotated <- err
+	}()
+	err := auth.VerifyEmail(ctx, b.raw, "final password", "other_name")
+	if rotateErr := <-rotated; rotateErr != nil {
+		t.Fatal(rotateErr)
+	}
+	if errors.Is(err, usecase.ErrVerificationToken) {
+		if err = auth.VerifyEmail(ctx, replacement, "final password", "other_name"); err != nil {
+			t.Fatal(err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	if err = auth.VerifyEmail(ctx, replacement, "final password", "other_name"); !errors.Is(err, usecase.ErrVerificationToken) {
+		t.Fatal("second activation", err)
+	}
+	if _, err = auth.Login(ctx, "other_name", "final password"); err != nil {
+		t.Fatal(err)
 	}
 }

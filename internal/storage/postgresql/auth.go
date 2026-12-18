@@ -18,7 +18,7 @@ type Auth struct{ db *sqlx.DB }
 func NewAuth(db *sqlx.DB) *Auth { return &Auth{db} }
 func (a *Auth) Register(ctx context.Context, u entities.User) (*entities.User, error) {
 	var row userRow
-	err := a.db.GetContext(ctx, &row, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING `+userColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), u.CreatedAt(), u.UpdatedAt())
+	err := a.db.GetContext(ctx, &row, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING `+assignedUserColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), u.CreatedAt(), u.UpdatedAt())
 	var pg *pq.Error
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		return nil, usecase.ErrAccountExists
@@ -30,7 +30,7 @@ func (a *Auth) Register(ctx context.Context, u entities.User) (*entities.User, e
 }
 func (a *Auth) FindLogin(ctx context.Context, key string) (*entities.User, error) {
 	var rows []userRow
-	if err := a.db.SelectContext(ctx, &rows, `SELECT `+userColumns+` FROM users WHERE lower(btrim(email))=$1 OR lower(username)=$1 LIMIT 2`, key); err != nil {
+	if err := a.db.SelectContext(ctx, &rows, `SELECT `+assignedUserColumns+` FROM users WHERE username IS NOT NULL AND (lower(btrim(email))=$1 OR lower(username)=$1) LIMIT 2`, key); err != nil {
 		return nil, err
 	}
 	if len(rows) != 1 {

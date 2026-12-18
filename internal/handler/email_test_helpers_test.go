@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"github.com/jmoiron/sqlx"
 	"srez/internal/security"
 	"srez/internal/testsupport"
@@ -17,7 +18,7 @@ func authWithTestInbox(t *testing.T, h *Handler, db *sqlx.DB, p *security.Passwo
 	t.Cleanup(func() { testInboxes.Delete(h) })
 	return a
 }
-func verifyTestAccount(t *testing.T, h *Handler, email string) {
+func verifyTestAccount(t *testing.T, h *Handler, email, password string) {
 	t.Helper()
 	v, ok := testInboxes.Load(h)
 	if !ok {
@@ -27,5 +28,9 @@ func verifyTestAccount(t *testing.T, h *Handler, email string) {
 	if raw == "" {
 		t.Fatal("verification message missing")
 	}
-	pvmHTTPClient{t: t, h: h}.call("POST", "/auth/verify-email", `{"token":"`+raw+`"}`, 200)
+	body, err := json.Marshal(map[string]string{"token": raw, "password": password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pvmHTTPClient{t: t, h: h}.call("POST", "/auth/verify-email", string(body), 200)
 }

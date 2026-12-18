@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"srez/internal/entities"
@@ -16,7 +17,8 @@ import (
 var ErrEmailUnverified = errors.New("email verification required")
 var ErrVerificationToken = errors.New("invalid or expired verification link")
 var ErrVerificationRate = errors.New("email verification rate limited")
-var ErrMailDelivery = errors.New("verification email delivery unavailable")
+var ErrVerificationPassword = errors.New("verification password required")
+var ErrVerificationUsername = errors.New("verification username unavailable")
 var ErrVerificationUnavailable = errors.New("email verification unavailable")
 
 type VerificationPolicy struct{ IPMinute, IPHour, AccountHour int }
@@ -31,16 +33,17 @@ type MailSender interface {
 type EmailVerificationRepository interface {
 	RegisterUnverified(context.Context, entities.User, []byte, []byte, VerificationPolicy, string) (*entities.User, error)
 	RotateVerification(context.Context, string, []byte, []byte, VerificationPolicy) (*entities.User, error)
-	VerifyEmail(context.Context, []byte) error
+	VerifyEmail(context.Context, []byte, string, string) error
 }
 type EmailVerification struct {
-	repo            EmailVerificationRepository
-	mail            MailSender
-	baseURL         string
-	ipKey           []byte
-	policy          VerificationPolicy
-	slots           chan struct{}
-	OnDeliveryError func()
+	repo              EmailVerificationRepository
+	mail              MailSender
+	baseURL           string
+	ipKey             []byte
+	policy            VerificationPolicy
+	slots             chan struct{}
+	reportingOverflow atomic.Bool
+	OnDeliveryError   func()
 }
 
 func NewEmailVerification(repo EmailVerificationRepository, mail MailSender, baseURL string, ipKey []byte, policy VerificationPolicy) *EmailVerification {
@@ -60,22 +63,33 @@ func challengeIPHash(key []byte, ip, purpose string) []byte {
 	h.Write([]byte(ip))
 	return h.Sum(nil)
 }
-func (v *EmailVerification) deliver(ctx context.Context, email, raw string) error {
-	if v.mail == nil {
-		return ErrMailDelivery
-	}
+
+// Called only after commit. Reserve capacity before spawning work. Neither
+// a slow SMTP server nor a full sender pool changes the public response.
+func (v *EmailVerification) send(email, raw string) {
 	select {
 	case v.slots <- struct{}{}:
 	default:
-		return ErrMailDelivery
+		// Coalesce overflow reports while logging is blocked. A saturated
+		// sender must not transfer a slow log sink onto the request path.
+		if v.OnDeliveryError != nil && v.reportingOverflow.CompareAndSwap(false, true) {
+			go func() {
+				defer v.reportingOverflow.Store(false)
+				v.OnDeliveryError()
+			}()
+		}
+		return
 	}
-	defer func() { <-v.slots }()
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := v.mail.SendVerification(ctx, email, v.baseURL+"/verify-email#token="+raw); err != nil {
-		return ErrMailDelivery
-	}
-	return nil
+	go func() {
+		defer func() { <-v.slots }()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if v.mail == nil || v.mail.SendVerification(ctx, email, v.baseURL+"/verify-email#token="+raw) != nil {
+			if v.OnDeliveryError != nil {
+				v.OnDeliveryError()
+			}
+		}
+	}()
 }
 func (v *EmailVerification) register(ctx context.Context, u entities.User, ip, version string) (*entities.User, error) {
 	raw := security.Random()
@@ -84,7 +98,8 @@ func (v *EmailVerification) register(ctx context.Context, u entities.User, ip, v
 		return nil, err
 	}
 	// Commit has completed before any network operation starts.
-	return saved, v.deliver(ctx, saved.Email(), raw)
+	v.send(saved.Email(), raw)
+	return saved, nil
 }
 func (v *EmailVerification) Resend(ctx context.Context, identifier, ip string) error {
 	identifier = strings.ToLower(strings.TrimSpace(identifier))
@@ -101,18 +116,6 @@ func (v *EmailVerification) Resend(ctx context.Context, identifier, ip string) e
 	if err != nil || user == nil {
 		return err
 	}
-	// Response never claims delivery and is independent of SMTP timing/account
-	// existence. No durable plaintext queue; a crash is recovered via resend.
-	go func() {
-		if err := v.deliver(context.Background(), user.Email(), raw); err != nil && v.OnDeliveryError != nil {
-			v.OnDeliveryError()
-		}
-	}()
+	v.send(user.Email(), raw)
 	return nil
-}
-func (v *EmailVerification) Verify(ctx context.Context, raw string) error {
-	if !security.ValidRandom(raw) {
-		return ErrVerificationToken
-	}
-	return v.repo.VerifyEmail(ctx, security.Digest(raw))
 }

@@ -296,20 +296,15 @@ export class SessionClient {
       method: 'POST',
       body: input,
     });
-    const user = publicUser(data);
     if (
-      data.email_verification_required !== true ||
-      !['sent', 'unavailable'].includes(data.email_delivery_status) ||
+      !data ||
+      typeof data.message !== 'string' ||
+      !data.message ||
       !Number.isSafeInteger(data.resend_after_seconds) ||
       data.resend_after_seconds < 0
     )
       throw new ApiError(502, 'invalid response');
-    return {
-      ...user,
-      email_verification_required: true,
-      email_delivery_status: data.email_delivery_status,
-      resend_after_seconds: data.resend_after_seconds,
-    };
+    return { message: data.message, resend_after_seconds: data.resend_after_seconds };
   }
   login(identifier: string, password: string): Promise<void> {
     if (this.loginFlight) return this.loginFlight;
@@ -343,11 +338,7 @@ export class SessionClient {
       this.channel?.postMessage('session-changed');
     } catch (error) {
       if (generation === this.generation) {
-        if (
-          error instanceof ApiError &&
-          (error.status === 401 || error.code === 'email verification required')
-        )
-          this.clear(error.message);
+        if (error instanceof ApiError && error.status === 401) this.clear(error.message);
         else this.unavailable(error);
       }
       throw error;

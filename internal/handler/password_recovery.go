@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"srez/internal/security"
 )
@@ -13,11 +15,12 @@ func (x *authHTTP) forgotPassword(c *gin.Context) {
 	if !decodeUserRequest(c, &r) {
 		return
 	}
+	started := time.Now()
 	if err := x.auth.ForgotPassword(c.Request.Context(), r.Email, c.ClientIP()); err != nil {
 		authError(c, err)
 		return
 	}
-	c.JSON(202, gin.H{"message": "If this address is eligible for recovery, a message will be attempted. Check your inbox or retry later.", "resend_after_seconds": 60})
+	acceptChallenge(c, started, "If this address is eligible for recovery, a message will be attempted. Check your inbox or retry later.")
 }
 func (x *authHTTP) resetPassword(c *gin.Context) {
 	c.Header("Referrer-Policy", "no-referrer")

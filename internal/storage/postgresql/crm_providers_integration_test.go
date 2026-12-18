@@ -153,8 +153,18 @@ func TestPostgresCRMPortalIsolation(t *testing.T) {
 func TestPostgresCRMUpgradeFrom046(t *testing.T) {
 	db := testDB(t)
 	applyMigrationPrefix(t, db, "047_")
-	f := crmFixtureWithDB(t, db, crmProvider{})
-	brand, owner := f.brands[0], f.owners[0]
+	// Schema 046 predates pending_username. Seed a legacy owner without current registration.
+	ctx := context.Background()
+	var owner int64
+	if err := db.Get(&owner, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at)
+ VALUES ('crm_alpha@example.test','crm_alpha','CRM owner','disabled',now(),now()) RETURNING id`); err != nil {
+		t.Fatal(err)
+	}
+	b, err := usecase.NewManagement(postgresql.NewManagement(db)).CreateBrand(ctx, owner, "CRM test brand", "crm-alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	brand := b.ID()
 	var id int64
 	if err := db.Get(&id, `INSERT INTO crm_connections(brand_id,provider,external_account_id,state,diagnostic)
  VALUES ($1,'moysklad',$2,'active','ok') RETURNING id`, brand, crmAccountA); err != nil {
@@ -185,7 +195,12 @@ func TestPostgresCRMUpgradeFrom046(t *testing.T) {
 	migrate(t, db)
 	migrate(t, db)
 	assertCurrentMigrationJournal(t, db)
-	checked, err := f.crm.Check(f.ctx, owner, brand, id)
+	registry, err := integration.NewRegistry(crmProvider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crm := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, []int64{brand})
+	checked, err := crm.Check(ctx, owner, brand, id)
 	if err != nil || checked.Diagnostic != "ok" || checked.Account != crmAccountA || checked.LastSyncedAt == nil {
 		t.Fatalf("legacy verification %v %v", checked, err)
 	}

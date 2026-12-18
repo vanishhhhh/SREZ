@@ -112,7 +112,7 @@ func TestCRMQuotaProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, verify, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	management := usecase.NewManagement(postgresql.NewManagement(db))
 	var brands, owners []int64
 	for _, name := range []string{"quota_alpha", "quota_bravo"} {
@@ -121,7 +121,7 @@ func TestCRMQuotaProcesses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = inbox.Verify(ctx, verify, email); err != nil {
+		if err = inbox.Verify(ctx, auth, email, "Synthetic test password 2026!"); err != nil {
 			t.Fatal(err)
 		}
 		brand, err := management.CreateBrand(ctx, user.ID(), "Quota fixture", name[6:]+"-quota")

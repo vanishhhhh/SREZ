@@ -118,11 +118,30 @@ func (a *Auth) RegisterFrom(ctx context.Context, email, username, name, password
 	}
 	return a.email.register(ctx, *user, ip, version)
 }
-func (a *Auth) VerifyEmail(ctx context.Context, raw string) error {
+func (a *Auth) VerifyEmail(ctx context.Context, raw, password, username string) error {
 	if a.email == nil {
 		return ErrVerificationUnavailable
 	}
-	return a.email.Verify(ctx, raw)
+	if !security.ValidRandom(raw) {
+		return ErrVerificationToken
+	}
+	username = strings.ToLower(strings.TrimSpace(username))
+	if username != "" && !entities.ValidUsername(username) {
+		return entities.ErrInvalidValue
+	}
+	var hash string
+	if password != "" {
+		if !security.ValidPassword(password) {
+			return entities.ErrInvalidValue
+		}
+		// Hash before taking any SQL locks, with the same bound as login.
+		var err error
+		hash, err = a.passwords.Hash(ctx, password)
+		if err != nil {
+			return err
+		}
+	}
+	return a.email.repo.VerifyEmail(ctx, security.Digest(raw), hash, username)
 }
 func (a *Auth) ResendVerification(ctx context.Context, identifier, ip string) error {
 	if a.email == nil {
@@ -146,7 +165,7 @@ func (a *Auth) Login(ctx context.Context, identifier, password string) (*AuthRes
 	if !ok || user == nil {
 		return nil, ErrAuth
 	}
-	// Reveal this state only after verifying the supplied password.
+	// Legacy pending accounts still reach this gate. HTTP masks the denial as invalid credentials.
 	if !user.CanAuthenticate() {
 		return nil, ErrEmailUnverified
 	}

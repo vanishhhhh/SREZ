@@ -2,15 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { session } from '../lib/client';
 import { ApiError } from '../lib/http';
-import { validReturnPath } from '../lib/format';
+import { passwordValid, validReturnPath } from '../lib/format';
 import { verificationLinkToken, forgetVerificationLink } from '../lib/verification-link';
-import { InputField } from '../components/forms';
+import { InputField, PasswordField } from '../components/forms';
 import { Button, Notice, useAction } from '../components/ui';
 import { AuthFrame as Frame } from '../components/AuthFrame';
-const mask = (value: string) => {
-  const index = value.indexOf('@');
-  return index > 0 ? value.slice(0, Math.min(2, index)) + '…' + value.slice(index) : '@' + value;
-};
 export function VerificationPendingPage() {
   const { state } = useLocation();
   const initial = state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
@@ -55,21 +51,15 @@ export function VerificationPendingPage() {
   }
   return (
     <Frame>
-      <h1>{initial.delivery === 'sent' ? 'Проверьте почту.' : 'Подтвердите email.'}</h1>
-      {initial.delivery === 'sent' ? (
-        <p className="muted">
-          Мы отправили письмо для подтверждения на <strong>{mask(identifier)}</strong>. Ссылка
-          действует 30 минут.
-        </p>
-      ) : (
-        <p className="muted">Подтвердите адрес из письма, чтобы войти в свой аккаунт.</p>
-      )}
-      {initial.delivery === 'unavailable' && (
-        <Notice error>
-          Аккаунт создан, но письмо отправить не удалось. Проверьте Mailpit и повторите отправку
-          ниже. Регистрироваться заново не нужно.
-        </Notice>
-      )}
+      <h1>Проверьте почту.</h1>
+      <p className="muted">
+        Если адрес нужно подтвердить, откройте ссылку из письма. Она действует 30 минут. Для новой
+        регистрации используйте email, указанный в форме.
+      </p>
+      <p className="field__hint">
+        Письма нет? Проверьте адрес и папку «Спам», затем запросите новую ссылку. Если вы уже
+        подтверждали почту, войдите или <Link to="/forgot-password">восстановите пароль</Link>.
+      </p>
       <form
         className="form-stack"
         aria-label="Повторная отправка письма"
@@ -90,7 +80,7 @@ export function VerificationPendingPage() {
         {requested && (
           <Notice>
             Если аккаунт существует и почта ещё не подтверждена, мы попытаемся отправить новую
-            ссылку. Проверьте входящие; если письма нет, повторите позже. Прежняя ссылка после
+            ссылку. Проверьте входящие. Если письма нет, повторите позже. Прежняя ссылка после
             перевыпуска не действует.
           </Notice>
         )}
@@ -98,10 +88,7 @@ export function VerificationPendingPage() {
           {remaining > 0 ? `Повторить через ${remaining} с` : 'Отправить новую ссылку'}
         </Button>
       </form>
-      <p className="field__hint">
-        Не чаще одного письма в минуту и не более пяти в час. В локальной версии письма находятся в
-        Mailpit — настоящая почта не используется.
-      </p>
+      <p className="field__hint">Не чаще одного письма в минуту и не более пяти в час.</p>
       <Link className="text-link" to="/login" state={{ from }}>
         Перейти ко входу
       </Link>
@@ -110,12 +97,36 @@ export function VerificationPendingPage() {
 }
 export function VerifyEmailPage() {
   const [token, setToken] = useState(verificationLinkToken);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [needsUsername, setNeedsUsername] = useState(false);
+  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
   const [success, setSuccess] = useState(false);
   const action = useAction();
   useEffect(() => () => forgetVerificationLink(), []);
   async function confirm() {
     await action.run(async () => {
-      await session.request('/auth/verify-email', { method: 'POST', body: { token } });
+      if (needsPassword && !passwordValid(password))
+        throw new Error('В пароле должно быть от 8 символов до 1024 байт.');
+      try {
+        await session.request('/auth/verify-email', {
+          method: 'POST',
+          body: {
+            token,
+            password: needsPassword ? password : undefined,
+            username: needsUsername ? username.trim() : undefined,
+          },
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'verification password required') {
+          setNeedsPassword(true);
+          return;
+        }
+        if (error instanceof ApiError && error.code === 'verification username unavailable')
+          setNeedsUsername(true);
+        throw error;
+      }
+      setPassword('');
       setToken('');
       forgetVerificationLink();
       setSuccess(true);
@@ -135,14 +146,45 @@ export function VerifyEmailPage() {
       ) : (
         <>
           <p className="muted">
-            Нажмите кнопку, чтобы подтвердить email. Открытие страницы само по себе не активирует
-            аккаунт.
+            {needsPassword
+              ? 'Введите пароль из формы регистрации или задайте новый. Для входа будет действовать только этот пароль.'
+              : 'Подтверждайте адрес, только если вы сами запросили письмо.'}
           </p>
           {!token ? (
             <Notice error>
               Ссылка отсутствует или недействительна. Откройте последнее письмо либо запросите новую
               ссылку.
             </Notice>
+          ) : needsPassword ? (
+            <form
+              className="form-stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void confirm();
+              }}
+            >
+              {needsUsername && (
+                <InputField
+                  label="Имя пользователя"
+                  required
+                  autoComplete="username"
+                  hint="3–30 латинских букв, цифр или _"
+                  pattern="[A-Za-z0-9_]{3,30}"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+              )}
+              <PasswordField
+                required
+                autoComplete="new-password"
+                value={password}
+                hint="Не менее 8 символов."
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <Button type="submit" loading={action.busy}>
+                Завершить регистрацию
+              </Button>
+            </form>
           ) : (
             <Button onClick={() => void confirm()} loading={action.busy}>
               Подтвердить почту

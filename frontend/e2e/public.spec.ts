@@ -52,8 +52,8 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
           agreement_version: '2026-12-07',
         },
       });
-      expect(registered.status()).toBe(201);
-      await verifyFixtureAccount(api, username + '@example.com');
+      expect(registered.status()).toBe(202);
+      await verifyFixtureAccount(api, username + '@example.com', password);
       const loggedIn = await api.post('/api/auth/login', {
         data: { identifier: username, password },
       });
