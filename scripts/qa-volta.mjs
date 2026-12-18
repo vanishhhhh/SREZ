@@ -138,6 +138,8 @@ try {
   writeFileSync(
     override,
     JSON.stringify({
+      // A disposable subnet avoids exhausting Docker's default pool on shared QA hosts.
+      networks: { data: { ipam: { config: [{ subnet: '10.239.' + randomInt(1, 255) + '.0/24' }] } } },
       services: {
         db: { volumes: ephemeral('/var/lib/postgresql/data') },
         seaweedfs: { volumes: ephemeral('/data') },
