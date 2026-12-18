@@ -3,21 +3,23 @@ import type { BlockType } from '../../lib/brand-page';
 import { StudioDialog } from './StudioDialog';
 
 const cards: Record<BlockType, [string, string]> = {
-  hero: ['hero', 'Первая фотография или типографическая обложка'],
-  story: ['pair', 'История марки из профиля бренда'],
-  'custom-section': ['pair', 'Фото, текст, кнопка и карточка товара'],
-  'campaign-video': ['image', 'Видео WebM без звука с обложкой'],
-  'shop-look': ['pair', 'Фото образа с метками для трёх вещей'],
-  collection: ['grid', 'До трёх опубликованных вещей в выбранном порядке'],
-  products: ['grid', 'Товары марки и переход к фильтрам'],
-  contacts: ['text', 'Сайт, почта и социальные каналы'],
-  image: ['hero', 'Один сильный кадр с подписью'],
-  'photo-text': ['pair', 'Редакционный текст рядом с фотографией'],
-  'horizontal-gallery': ['rail', 'Серия кадров с горизонтальной прокруткой'],
-  'vertical-gallery': ['stack', 'Серия кадров друг под другом'],
-  'editorial-grid': ['grid', 'Два или три кадра в композиции'],
-  text: ['text', 'Редакционный заголовок и текст'],
+  hero: ['hero', 'Фото или заголовок'],
+  story: ['pair', 'История из профиля'],
+  'custom-section': ['pair', 'Фото, текст и товары'],
+  'campaign-video': ['image', 'WebM без звука'],
+  'shop-look': ['pair', 'Фото с метками вещей'],
+  collection: ['grid', 'До трёх вещей'],
+  products: ['grid', 'Весь ассортимент'],
+  contacts: ['text', 'Сайт, почта и соцсети'],
+  image: ['hero', 'Кадр с подписью'],
+  'photo-text': ['pair', 'Текст рядом с фото'],
+  'horizontal-gallery': ['rail', 'Горизонтальная'],
+  'vertical-gallery': ['stack', 'Вертикальная'],
+  'editorial-grid': ['grid', 'Редакционная сетка'],
+  text: ['text', 'Заголовок и абзац'],
 };
+
+const galleries: BlockType[] = ['horizontal-gallery', 'vertical-gallery', 'editorial-grid'];
 
 export function BlockDiagram({ type }: { type: BlockType }) {
   return (
@@ -56,6 +58,7 @@ export function BlockLibrary({
   add: (type: BlockType) => void;
   close: () => void;
 }) {
+  const availableGalleries = galleries.filter((type) => types.includes(type));
   return (
     <StudioDialog title="Библиотека блоков" close={close}>
       <label className="field">
@@ -71,7 +74,27 @@ export function BlockLibrary({
         </select>
       </label>
       <div className="studio-block-library">
-        {drop && <DropCards drop={drop} />}
+        {drop && <DropCard drop={drop} />}
+        {availableGalleries.length > 0 && (
+          <div
+            className="studio-block-card studio-block-variants"
+            role="group"
+            aria-label="Галерея"
+          >
+            <BlockDiagram type="horizontal-gallery" />
+            <strong>Галерея</strong>
+            {availableGalleries.map((type) => (
+              <button
+                type="button"
+                key={type}
+                aria-label={`Добавить: ${brandPageBlocks[type].label}`}
+                onClick={() => add(type)}
+              >
+                {cards[type][1]}
+              </button>
+            ))}
+          </div>
+        )}
         {import.meta.env.DEV && addSection && (
           <button
             type="button"
@@ -120,19 +143,21 @@ export function BlockLibrary({
             <small>Локальный прототип</small>
           </button>
         )}
-        {types.map((type) => (
-          <button
-            type="button"
-            key={type}
-            className="studio-block-card"
-            aria-label={`Добавить: ${brandPageBlocks[type].label}`}
-            onClick={() => add(type)}
-          >
-            <BlockDiagram type={type} />
-            <strong>{brandPageBlocks[type].label}</strong>
-            <small>{cards[type][1]}</small>
-          </button>
-        ))}
+        {types
+          .filter((type) => !galleries.includes(type))
+          .map((type) => (
+            <button
+              type="button"
+              key={type}
+              className="studio-block-card"
+              aria-label={`Добавить: ${brandPageBlocks[type].label}`}
+              onClick={() => add(type)}
+            >
+              <BlockDiagram type={type} />
+              <strong>{brandPageBlocks[type].label}</strong>
+              <small>{cards[type][1]}</small>
+            </button>
+          ))}
       </div>
     </StudioDialog>
   );
@@ -143,27 +168,30 @@ type DropOptions = {
   reason: (variant: DropVariant) => string;
   insert: (variant: DropVariant) => void;
 };
-function DropCards({ drop }: { drop: DropOptions }) {
-  return (['collection', 'look'] as const).map((variant) => {
-    const reason = drop.reason(variant);
-    const list = variant === 'collection';
-    const title = list ? 'Дроп: вступление + подборка' : 'Дроп: вступление + образ';
-    return (
-      <button
-        type="button"
-        className="studio-block-card"
-        key={variant}
-        aria-label={`Добавить шаблон: ${title}`}
-        aria-describedby={`studio-drop-${variant}`}
-        disabled={!!reason}
-        onClick={() => drop.insert(variant)}
-      >
-        <BlockDiagram type={list ? 'products' : 'photo-text'} />
-        <strong>{title}</strong>
-        <small id={`studio-drop-${variant}`}>
-          «Своя секция» и {list ? '«Подборка товаров»' : '«Образ с фото»'}. {reason}
-        </small>
-      </button>
-    );
-  });
+function DropCard({ drop }: { drop: DropOptions }) {
+  return (
+    <div className="studio-block-card studio-block-variants" role="group" aria-label="Дроп">
+      <BlockDiagram type="photo-text" />
+      <strong>Дроп</strong>
+      <small>«Своя секция» и ещё один блок</small>
+      {(['collection', 'look'] as const).map((variant) => {
+        const reason = drop.reason(variant);
+        const list = variant === 'collection';
+        return (
+          <div key={variant}>
+            <button
+              type="button"
+              aria-label={`Добавить шаблон: Дроп: вступление + ${list ? 'подборка' : 'образ'}`}
+              aria-describedby={reason ? `studio-drop-${variant}` : undefined}
+              disabled={!!reason}
+              onClick={() => drop.insert(variant)}
+            >
+              {list ? 'С подборкой' : 'С образом'}
+            </button>
+            {reason && <small id={`studio-drop-${variant}`}>{reason}</small>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
