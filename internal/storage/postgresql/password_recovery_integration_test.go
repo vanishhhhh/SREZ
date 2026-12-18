@@ -19,7 +19,7 @@ func TestPostgresPasswordRecoveryRevokesAllCredentials(t *testing.T) {
 	migrate(t, db)
 	ctx := context.Background()
 	tokens, _ := security.NewTokens(security.Digest("recovery jwt"), security.Digest("recovery csrf"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	const email = "recovery@example.test"
 	const old = "old recovery password 123"
 	const next = "new recovery password 456"
@@ -34,7 +34,7 @@ func TestPostgresPasswordRecoveryRevokesAllCredentials(t *testing.T) {
 		t.Fatal("pending email eligible")
 	}
 	verificationToken := inbox.Token(email)
-	if e = inbox.Verify(ctx, v, email); e != nil {
+	if e = inbox.Verify(ctx, auth, email, old); e != nil {
 		t.Fatal(e)
 	}
 	one, e := auth.Login(ctx, email, old)
@@ -70,7 +70,7 @@ func TestPostgresPasswordRecoveryRevokesAllCredentials(t *testing.T) {
 	if !bytes.Equal(hash, security.Digest(raw)) || bytes.Equal(hash, []byte(raw)) || seconds != 1800 {
 		t.Fatal("reset hash/expiry")
 	}
-	if e = v.Verify(ctx, raw); !errors.Is(e, usecase.ErrVerificationToken) {
+	if e = auth.VerifyEmail(ctx, raw, "", ""); !errors.Is(e, usecase.ErrVerificationToken) {
 		t.Fatal("reset verifies email", e)
 	}
 	if e = auth.ResetPassword(ctx, verificationToken, next); !errors.Is(e, usecase.ErrResetToken) {
@@ -125,12 +125,12 @@ func TestPostgresPasswordRecoveryAtomicityConcurrencyAndRefreshRace(t *testing.T
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("race jwt"), security.Digest("race csrf"), "srez", "api")
 	passwords := security.NewPasswords(2)
-	auth, v, inbox := testsupport.NewAuth(db, passwords, tokens)
+	auth, _, inbox := testsupport.NewAuth(db, passwords, tokens)
 	u, e := auth.Register(ctx, "reset-race@example.test", "reset_race", "Race", "old password for race 123", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = inbox.Verify(ctx, v, u.Email()); e != nil {
+	if e = inbox.Verify(ctx, auth, u.Email(), "old password for race 123"); e != nil {
 		t.Fatal(e)
 	}
 	login, e := auth.Login(ctx, u.Email(), "old password for race 123")
@@ -202,12 +202,12 @@ func TestPostgresPasswordRecoveryRotationExpiryAndPersistentQuota(t *testing.T) 
 	ctx := context.Background()
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("quota jwt"), security.Digest("quota csrf"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(1), tokens)
 	u, e := auth.Register(ctx, "reset-quota@example.test", "reset_quota", "Quota", "a sufficiently long password", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = inbox.Verify(ctx, v, u.Email()); e != nil {
+	if e = inbox.Verify(ctx, auth, u.Email(), "a sufficiently long password"); e != nil {
 		t.Fatal(e)
 	}
 	p := usecase.VerificationPolicy{IPMinute: 100, IPHour: 100, AccountHour: 5}

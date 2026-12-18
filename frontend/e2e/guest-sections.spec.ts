@@ -61,13 +61,8 @@ async function mockAPI(context: BrowserContext, signedIn = false) {
         return route.fulfill({ json: credentials });
       case '/auth/register':
         return route.fulfill({
-          status: 201,
-          json: {
-            ...member,
-            email_verification_required: true,
-            email_delivery_status: 'sent',
-            resend_after_seconds: 60,
-          },
+          status: 202,
+          json: { message: 'Registration request accepted.', resend_after_seconds: 60 },
         });
       case '/auth/refresh':
         return route.fulfill({ json: credentials });

@@ -70,9 +70,13 @@ func (a *Auth) RegisterUnverified(ctx context.Context, u entities.User, hash, ip
 		return nil, e
 	}
 	var row userRow
-	e = tx.GetContext(ctx, &row, `INSERT INTO users(email,username,display_name,password_hash,created_at,updated_at,email_verification_required,agreement_version,agreement_accepted_at) VALUES($1,$2,$3,$4,$5,$5,true,$6,$5) RETURNING `+userColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), now, version)
-	var pg *pq.Error
-	if errors.As(e, &pg) && pg.Code == "23505" {
+	e = tx.GetContext(ctx, &row, `INSERT INTO users(email,pending_username,display_name,password_hash,created_at,updated_at,email_verification_required,agreement_version,agreement_accepted_at) VALUES($1,$2,$3,$4,$5,$5,true,$6,$5) ON CONFLICT (lower(btrim(email))) DO NOTHING RETURNING `+userColumns, u.Email(), u.Username(), u.DisplayName(), u.PasswordHash(), now, version)
+	if errors.Is(e, sql.ErrNoRows) {
+		// Commit the same IP charge as a new registration. A duplicate must
+		// neither rotate the current challenge nor trigger another message.
+		if e = tx.Commit(); e != nil {
+			return nil, e
+		}
 		return nil, usecase.ErrAccountExists
 	}
 	if e != nil {
@@ -136,7 +140,7 @@ func (a *Auth) RotateVerification(ctx context.Context, identifier string, hash, 
 	}
 	return user, nil
 }
-func (a *Auth) VerifyEmail(ctx context.Context, hash []byte) error {
+func (a *Auth) VerifyEmail(ctx context.Context, hash []byte, passwordHash, username string) error {
 	tx, e := a.db.BeginTxx(ctx, nil)
 	if e != nil {
 		return e
@@ -149,7 +153,8 @@ func (a *Auth) VerifyEmail(ctx context.Context, hash []byte) error {
 		return e
 	}
 	var verified *time.Time
-	if e = tx.GetContext(ctx, &verified, `SELECT email_verified_at FROM users WHERE id=$1 FOR UPDATE`, uid); errors.Is(e, sql.ErrNoRows) {
+	var required bool
+	if e = tx.QueryRowContext(ctx, `SELECT email_verified_at,email_verification_required FROM users WHERE id=$1 FOR UPDATE`, uid).Scan(&verified, &required); errors.Is(e, sql.ErrNoRows) {
 		return usecase.ErrVerificationToken
 	} else if e != nil {
 		return e
@@ -172,7 +177,26 @@ func (a *Auth) VerifyEmail(ctx context.Context, hash []byte) error {
 	if n != 1 {
 		return usecase.ErrVerificationToken
 	}
-	if _, e = tx.ExecContext(ctx, `UPDATE users SET email_verified_at=$2,updated_at=GREATEST(updated_at,$2) WHERE id=$1`, uid, now); e != nil {
+	// Only a live, single-use token may reach these decisions. A missing
+	// password or name conflict rolls back used_at along with the user update.
+	if required {
+		if passwordHash == "" {
+			return usecase.ErrVerificationPassword
+		}
+		_, e = tx.ExecContext(ctx, `UPDATE users
+			SET email_verified_at=$2, updated_at=GREATEST(updated_at,$2),
+			    password_hash=$3, username=COALESCE(username,NULLIF($4,''),pending_username),
+			    pending_username=NULL
+			WHERE id=$1`, uid, now, passwordHash, username)
+		var pg *pq.Error
+		if errors.As(e, &pg) && pg.Code == "23505" && (pg.Constraint == "users_username_auth_unique" || pg.Constraint == "users_username_key") {
+			return usecase.ErrVerificationUsername
+		}
+	} else {
+		// Voluntary verification must never replace legacy login credentials.
+		_, e = tx.ExecContext(ctx, `UPDATE users SET email_verified_at=$2,updated_at=GREATEST(updated_at,$2) WHERE id=$1`, uid, now)
+	}
+	if e != nil {
 		return e
 	}
 	return tx.Commit()

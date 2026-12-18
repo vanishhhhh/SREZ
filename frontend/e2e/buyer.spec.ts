@@ -27,8 +27,8 @@ async function account(api: APIRequestContext, origin: string) {
       agreement_version: '2026-12-07',
     },
   });
-  expect(registered.status()).toBe(201);
-  await verifyFixtureAccount(api, username + '@example.com');
+  expect(registered.status()).toBe(202);
+  await verifyFixtureAccount(api, username + '@example.com', password);
   const logged = await api.post('/api/auth/login', {
     headers: { Origin: origin },
     data: { identifier: username, password },

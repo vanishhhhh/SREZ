@@ -104,11 +104,12 @@ func TestPostgresHTTPAuthManagementCatalogIntegration(t *testing.T) {
 		t.Helper()
 		body := fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"cross feature test password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, name, name, name)
 		var user publicUserResponse
-		decode(call("POST", "/auth/register", body, "", "", nil, 201), &user)
-		verifyTestAccount(t, h, name+"@example.com")
+		call("POST", "/auth/register", body, "", "", nil, 202)
+		verifyTestAccount(t, h, name+"@example.com", "cross feature test password")
 		w := call("POST", "/auth/login", fmt.Sprintf(`{"identifier":"%s","password":"cross feature test password"}`, name), "", "", nil, 200)
 		var login usecase.AuthResult
 		decode(w, &login)
+		decode(call("GET", "/profile", "", login.AccessToken, "", nil, 200), &user)
 		cookies := w.Result().Cookies()
 		if len(cookies) != 1 {
 			t.Fatal("missing refresh cookie")

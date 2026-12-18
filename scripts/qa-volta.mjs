@@ -299,14 +299,20 @@ try {
     body: registration,
     headers: { Origin: 'http://localhost' },
   });
-  const registered = await request('/api/auth/register', 201, { body: registration });
+  const registered = await request('/api/auth/register', 202, { body: registration });
+  const accepted = await registered.text();
   check(
-    (await registered.json()).email_delivery_status === 'sent',
-    'SMTP did not accept confirmation',
+    accepted === JSON.stringify({ message: 'Registration request accepted.', resend_after_seconds: 60 }) &&
+      !registered.headers.has('set-cookie'),
+    'Unexpected registration response',
   );
-  await request('/api/auth/login', 403, { body: login });
+  const repeated = await request('/api/auth/register', 202, { body: registration });
+  check((await repeated.text()) === accepted, 'Duplicate registration disclosed account state');
+  await request('/api/auth/login', 401, { body: login });
+  const verification = { token: await mailToken('verify-email') };
+  await request('/api/auth/verify-email', 400, { body: verification });
   await request('/api/auth/verify-email', 200, {
-    body: { token: await mailToken('verify-email') },
+    body: { ...verification, password },
   });
   const loggedIn = await request('/api/auth/login', 200, { body: login });
   const cookie = loggedIn.headers.get('set-cookie') ?? '';
@@ -372,12 +378,12 @@ try {
   });
   check(relogin.headers.has('set-cookie'), 'Reset did not permit a new login');
   compose('stop', 'mailpit');
-  const unavailable = await request('/api/auth/register', 201, {
+  const unavailable = await request('/api/auth/register', 202, {
     body: { ...registration, email: 'unavailable@example.test', username: 'volta_unavailable' },
   });
   check(
-    (await unavailable.json()).email_delivery_status === 'unavailable',
-    'SMTP outage was not reported',
+    (await unavailable.text()) === accepted && !unavailable.headers.has('set-cookie'),
+    'Registration disclosed an SMTP outage',
   );
   console.log(
     'Production topology, catalog, proxy, auth, STARTTLS mail and SMTP outage checks passed',

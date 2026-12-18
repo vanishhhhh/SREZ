@@ -22,6 +22,8 @@ type User struct{ state UserState }
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,30}$`)
 
+func ValidUsername(name string) bool { return usernamePattern.MatchString(name) }
+
 func NewUser(email, username, displayName, passwordHash string, now time.Time) (*User, error) {
 	s := UserState{Email: email, Username: username, DisplayName: strings.TrimSpace(displayName), PasswordHash: passwordHash, CreatedAt: now, UpdatedAt: now}
 	if err := validateUser(s); err != nil {
@@ -55,7 +57,7 @@ func validateUser(s UserState) error {
 	if !validEmail(s.Email) {
 		return invalid("user.email")
 	}
-	if !usernamePattern.MatchString(s.Username) {
+	if !ValidUsername(s.Username) {
 		return invalid("user.username")
 	}
 	if !nonblankText(s.DisplayName) {

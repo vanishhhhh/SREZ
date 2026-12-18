@@ -38,8 +38,8 @@ export async function account(api: APIRequestContext, label = 'test'): Promise<A
       agreement_version: '2026-12-07',
     },
   });
-  expect(registered.status()).toBe(201);
-  await verifyFixtureAccount(api, username + '@example.test');
+  expect(registered.status()).toBe(202);
+  await verifyFixtureAccount(api, username + '@example.test', mvpPassword);
   const login = await api.post('/api/auth/login', {
     headers: { Origin: qaOrigin },
     data: { identifier: username, password: mvpPassword },
@@ -68,6 +68,8 @@ export async function registerInUI(
     throw new Error('Не удалось открыть QA-ссылку подтверждения почты');
   });
   await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click();
+  await page.getByLabel('Пароль', { exact: true }).fill(mvpPassword);
+  await page.getByRole('button', { name: 'Завершить регистрацию', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Почта подтверждена.' })).toBeVisible();
   if (keepReturnPage) {
     await page.goBack();

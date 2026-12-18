@@ -42,7 +42,10 @@ func (r userRow) user() (*entities.User, error) {
 	})
 }
 
-const userColumns = "id, email, username, display_name, password_hash, avatar_url, avatar_media_id, created_at, updated_at, email_verified_at, email_verification_required"
+// Project the requested name for entity validation only. Lookups and uniqueness use username.
+const userColumns = "id, email, COALESCE(username,pending_username) AS username, " + userDetails
+const assignedUserColumns = "id, email, username, " + userDetails
+const userDetails = "display_name, password_hash, avatar_url, avatar_media_id, created_at, updated_at, email_verified_at, email_verification_required"
 
 func (s *Users) List(ctx context.Context) ([]entities.User, error) {
 	var rows []userRow
@@ -76,7 +79,7 @@ func (s *Users) Insert(ctx context.Context, user entities.User) (*entities.User,
 	const query = `INSERT INTO users (email, username, display_name, password_hash, avatar_url, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (username) DO NOTHING
-		RETURNING ` + userColumns
+		RETURNING ` + assignedUserColumns
 	var row userRow
 	err := s.db.GetContext(ctx, &row, query, user.Email(), user.Username(), user.DisplayName(),
 		user.PasswordHash(), user.AvatarURL(), user.CreatedAt(), user.UpdatedAt())

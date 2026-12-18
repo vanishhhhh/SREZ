@@ -6,7 +6,6 @@ import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/Auth';
 import { session } from '../lib/client';
-import { ApiError } from '../lib/http';
 import { passwordValid, validReturnPath } from '../lib/format';
 import { InputField, PasswordField } from '../components/forms';
 import { HeaderWordmark } from '../components/HeaderWordmark';
@@ -21,7 +20,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const action = useAction();
-  const [needsVerification, setNeedsVerification] = useState('');
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [form, setForm] = useState({
     identifier: '',
@@ -46,7 +44,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         if (!passwordValid(form.password))
           throw new Error('Пароль: минимум 8 символов и максимум 1024 байта.');
         if (!form.display_name.trim()) throw new Error('Укажите имя.');
-        const created = await session.register({
+        const accepted = await session.register({
           email: form.email.trim(),
           username: form.username.trim(),
           display_name: form.display_name.trim(),
@@ -59,23 +57,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           replace: true,
           state: {
             identifier: form.email.trim(),
-            delivery: created.email_delivery_status,
-            retryAfter: created.resend_after_seconds,
+            retryAfter: accepted.resend_after_seconds,
             from,
           },
         });
         return;
       }
-      try {
-        await session.login(identifier, form.password);
-      } catch (error) {
-        if (error instanceof ApiError && error.code === 'email verification required') {
-          setNeedsVerification(identifier);
-          setForm((previous) => ({ ...previous, password: '' }));
-        }
-        throw error;
-      }
-
+      await session.login(identifier, form.password);
       setForm((previous) => ({ ...previous, password: '' }));
       navigate(from, { replace: true });
     }, undefined);
@@ -93,16 +81,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
               ? 'Один аккаунт — для выбора вещей и создания своего бренда.'
               : 'Войдите по email или имени пользователя.'}
           </p>
-          {needsVerification && (
-            <Notice>
-              <Link
-                to="/verify-email/pending"
-                state={{ identifier: needsVerification, delivery: 'unknown', from }}
-              >
-                Запросить письмо подтверждения
-              </Link>
-            </Notice>
-          )}
           {auth.status === 'unavailable' && (
             <div className="auth-recovery">
               <Notice error>{auth.error}</Notice>
@@ -164,7 +142,11 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 />
               )}
               <PasswordField
-                hint={creating ? 'Не менее 8 символов. Пробелы в пароле сохраняются.' : undefined}
+                hint={
+                  creating
+                    ? 'От 8 символов. При подтверждении почты введите пароль ещё раз.'
+                    : undefined
+                }
                 autoComplete={creating ? 'new-password' : 'current-password'}
                 required
                 value={form.password}
@@ -193,9 +175,18 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 {auth.status === 'unavailable' && formError === auth.error ? null : formError}
               </Notice>
               {!creating && (
-                <Link className="text-link" to="/forgot-password">
-                  Забыли пароль?
-                </Link>
+                <>
+                  <Link className="text-link" to="/forgot-password">
+                    Забыли пароль?
+                  </Link>
+                  <Link
+                    className="text-link"
+                    to="/verify-email/pending"
+                    state={{ identifier: form.identifier.trim(), from }}
+                  >
+                    Запросить письмо подтверждения
+                  </Link>
+                </>
               )}
               {checking && (
                 <p className="auth-checking" role="status">
@@ -349,7 +340,7 @@ function EditProfile() {
               <Link
                 className="text-link"
                 to="/verify-email/pending"
-                state={{ identifier: user.email, delivery: 'unknown' }}
+                state={{ identifier: user.email }}
               >
                 Подтвердить почту
               </Link>

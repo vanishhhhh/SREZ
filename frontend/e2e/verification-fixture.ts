@@ -57,11 +57,15 @@ async function accountMessage(email: string, path: string, exceptID: string | st
     await api.dispose();
   }
 }
-export async function verifyFixtureAccount(api: APIRequestContext, email: string) {
+export async function verifyFixtureAccount(
+  api: APIRequestContext,
+  email: string,
+  password: string,
+) {
   const { token } = await verificationMessage(api, email);
   const response = await api.post('/api/auth/verify-email', {
     headers: { Origin: 'http://localhost:5175' },
-    data: { token },
+    data: { token, password },
   });
   expect(response.status()).toBe(200);
 }

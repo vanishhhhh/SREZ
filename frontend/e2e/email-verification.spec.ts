@@ -54,10 +54,12 @@ async function register(api: APIRequestContext) {
       agreement_version: '2026-12-07',
     },
   });
-  expect(r.status()).toBe(201);
+  expect(r.status()).toBe(202);
   const body = await r.json();
-  expect(Number.isSafeInteger(body.id)).toBe(true);
-  return { username, email, id: body.id as number, body };
+  expect(body).toEqual({ message: 'Registration request accepted.', resend_after_seconds: 60 });
+  const id = isolatedSQL(`SELECT id FROM users WHERE email='${email}'`);
+  expect(id).toMatch(/^\d+$/);
+  return { username, email, id };
 }
 
 test('Mailpit: registration, password gate, real email link, explicit confirmation and login', async ({
@@ -82,7 +84,7 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
     headers: { Origin: origin },
     data: { identifier: username, password },
   });
-  expect(refused.status()).toBe(403);
+  expect(refused.status()).toBe(401);
   expect(refused.headers()['set-cookie']).toBeUndefined();
   const sent = await verificationMessage(request, email);
   expect(sent.message.Subject).toBe('Подтвердите email — SREZ');
@@ -108,7 +110,7 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
         data: { identifier: username, password },
       })
     ).status(),
-  ).toBe(403);
+  ).toBe(401);
   expect(
     await page.evaluate(
       () => Object.keys(localStorage).length + Object.keys(sessionStorage).length,
@@ -121,6 +123,8 @@ test('Mailpit: registration, password gate, real email link, explicit confirmati
   expect(html.headers()['cache-control']).toBe('no-store');
   expect(html.headers()['referrer-policy']).toBe('no-referrer');
   await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click();
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Завершить регистрацию', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Почта подтверждена.' })).toBeVisible();
   await page.screenshot({ path: 'docs/previews/email-confirmed-desktop.png', fullPage: true });
   expect((await context.cookies()).some((c) => c.name.includes('srez_refresh'))).toBe(false);
@@ -161,7 +165,10 @@ test('email links: cooldown, rotation, expiry, generic resend and concurrent one
   expect((await send(user.email)).status()).toBe(202);
   const newer = await verificationMessage(request, user.email, old.id);
   const confirm = (token: string) =>
-    request.post('/api/auth/verify-email', { headers: { Origin: origin }, data: { token } });
+    request.post('/api/auth/verify-email', {
+      headers: { Origin: origin },
+      data: { token, password },
+    });
   expect((await confirm(old.token)).status()).toBe(400);
   isolatedSQL(
     `UPDATE email_verification_tokens SET created_at=created_at-interval '31 minutes',expires_at=expires_at-interval '31 minutes' WHERE user_id=${user.id} AND used_at IS NULL AND revoked_at IS NULL`,
@@ -207,7 +214,6 @@ test('SMTP outage keeps the account; restarting isolated Mailpit permits resend'
   try {
     expect(spawnSync('docker', ['stop', name], { stdio: 'ignore' }).status).toBe(0);
     const user = await register(request);
-    expect(user.body.email_delivery_status).toBe('unavailable');
     expect(
       (
         await request.post('/api/auth/login', {
@@ -215,7 +221,7 @@ test('SMTP outage keeps the account; restarting isolated Mailpit permits resend'
           data: { identifier: user.username, password },
         })
       ).status(),
-    ).toBe(403);
+    ).toBe(401);
     expect(spawnSync('docker', ['start', name], { stdio: 'ignore' }).status).toBe(0);
     await expect
       .poll(async () => {
@@ -242,7 +248,7 @@ test('SMTP outage keeps the account; restarting isolated Mailpit permits resend'
       (
         await request.post('/api/auth/verify-email', {
           headers: { Origin: origin },
-          data: { token: sent.token },
+          data: { token: sent.token, password },
         })
       ).status(),
     ).toBe(200);

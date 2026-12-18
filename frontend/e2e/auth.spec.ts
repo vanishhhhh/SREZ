@@ -65,13 +65,8 @@ test.describe('auth UI and controlled failure responses', () => {
       registrations++;
       payload = route.request().postDataJSON() as Record<string, unknown>;
       return route.fulfill({
-        status: 201,
-        json: {
-          ...fixtureProfile,
-          email_verification_required: true,
-          email_delivery_status: 'sent',
-          resend_after_seconds: 60,
-        },
+        status: 202,
+        json: { message: 'Registration request accepted.', resend_after_seconds: 60 },
       });
     });
     await page.goto('/register');
@@ -171,22 +166,15 @@ test.describe('auth UI and controlled failure responses', () => {
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(page).toHaveURL(/\/account\?source=auth-test$/);
   });
-  test('registration retains the pending account when SMTP fails and never auto logs in', async ({
-    page,
-  }) => {
+  test('registration gives neutral next steps and never auto logs in', async ({ page }) => {
     let registrations = 0,
       logins = 0;
     await anonymous(page);
     await page.route('**/api/auth/register', (route) => {
       registrations++;
       return route.fulfill({
-        status: 201,
-        json: {
-          ...fixtureProfile,
-          email_verification_required: true,
-          email_delivery_status: 'unavailable',
-          resend_after_seconds: 60,
-        },
+        status: 202,
+        json: { message: 'Registration request accepted.', resend_after_seconds: 60 },
       });
     });
     await page.route('**/api/auth/login', (route) => {
@@ -201,7 +189,7 @@ test.describe('auth UI and controlled failure responses', () => {
     await page.getByRole('checkbox', { name: /Я принимаю пользовательское соглашение/ }).check();
     await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
     await expect(page).toHaveURL(/\/verify-email\/pending$/);
-    await expect(page.getByText(/Аккаунт создан, но письмо отправить не удалось/)).toBeVisible();
+    await expect(page.getByText(/Письма нет/)).toBeVisible();
     await expect(page.getByRole('button', { name: /Повторить через/ })).toBeDisabled();
     expect(registrations).toBe(1);
     expect(logins).toBe(0);
@@ -427,6 +415,8 @@ test('real Go: registration, username/email login, profile, reload, concurrent t
   await page.goto(confirmation.link);
   await expect(page).toHaveURL(/\/verify-email$/);
   await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click();
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Завершить регистрацию', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Почта подтверждена.' })).toBeVisible();
   await page.getByRole('link', { name: 'Войти в SREZ', exact: true }).click();
   await page.getByLabel('Email или имя пользователя', { exact: true }).fill(username);
