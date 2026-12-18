@@ -300,6 +300,7 @@ try {
     headers: { Origin: 'http://localhost' },
   });
   const registered = await request('/api/auth/register', 202, { body: registration });
+  const authWindowEnd = performance.now() + 61_000;
   const accepted = await registered.text();
   check(
     accepted === JSON.stringify({ message: 'Registration request accepted.', resend_after_seconds: 60 }) &&
@@ -377,6 +378,8 @@ try {
     body: { ...login, password: 'newpass1' },
   });
   check(relogin.headers.has('set-cookie'), 'Reset did not permit a new login');
+  // The ten previous attempts share the per-IP auth limit. Test SMTP in a fresh window.
+  await delay(Math.max(0, authWindowEnd - performance.now()));
   compose('stop', 'mailpit');
   const unavailable = await request('/api/auth/register', 202, {
     body: { ...registration, email: 'unavailable@example.test', username: 'volta_unavailable' },
