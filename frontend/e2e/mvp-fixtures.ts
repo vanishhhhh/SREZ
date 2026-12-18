@@ -48,6 +48,8 @@ export async function account(api: APIRequestContext, label = 'test'): Promise<A
   const token = (await login.json()).access_token;
   return { username, password: mvpPassword, token, headers: { Authorization: 'Bearer ' + token } };
 }
+const awaitingPasswordPrompt = new WeakSet<Page>();
+
 export async function registerInUI(
   page: Page,
   api: APIRequestContext,
@@ -67,7 +69,18 @@ export async function registerInUI(
   await page.goto(link).catch(() => {
     throw new Error('Не удалось открыть QA-ссылку подтверждения почты');
   });
-  await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click();
+  awaitingPasswordPrompt.add(page);
+  try {
+    const [prompt] = await Promise.all([
+      page.waitForResponse('**/api/auth/verify-email'),
+      page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click(),
+    ]);
+    expect(prompt.status()).toBe(400);
+    expect(await prompt.json()).toEqual({ error: 'verification password required' });
+    await expect(page.getByLabel('Пароль', { exact: true })).toBeVisible();
+  } finally {
+    awaitingPasswordPrompt.delete(page);
+  }
   await page.getByLabel('Пароль', { exact: true }).fill(mvpPassword);
   await page.getByRole('button', { name: 'Завершить регистрацию', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Почта подтверждена.' })).toBeVisible();
@@ -209,6 +222,15 @@ export function observeScriptErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(redactWishlistLinks(error.message)));
   page.on('console', (message) => {
+    // registerInUI asserts the exact password challenge before submitting credentials.
+    if (
+      awaitingPasswordPrompt.has(page) &&
+      message.location().url.endsWith('/api/auth/verify-email') &&
+      /Failed to load resource.*400/.test(message.text())
+    ) {
+      awaitingPasswordPrompt.delete(page);
+      return;
+    }
     if (message.type() === 'error' && !/Failed to load resource.*(?:401|404)/.test(message.text()))
       errors.push(redactWishlistLinks(message.text()));
   });
