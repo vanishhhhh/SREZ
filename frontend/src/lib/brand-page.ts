@@ -148,6 +148,7 @@ export type BrandPageBlock = {
 export type PhoneLayout = { mode: 'shared' | 'separate'; block_ids: string[] };
 
 export type BrandPageConfig = {
+  surface?: 'standard' | 'liquid-glass';
   phone_layout?: PhoneLayout;
   logo?: BrandLogoIdentity;
   schema_version: 1 | 2 | 3 | 4 | 5;
@@ -440,6 +441,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     !Array.isArray(v.blocks)
   )
     return;
+  if (v.surface !== undefined && v.surface !== 'standard' && v.surface !== 'liquid-glass') return;
   const version = v.schema_version;
   if (v.logo !== undefined && (version !== 5 || !validLogoIdentity(v.logo))) return;
   if (v.style !== undefined && (version !== 5 || !validGlobalStyle(v.style))) return;
@@ -464,6 +466,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     return;
   return {
     schema_version: version,
+    ...(v.surface && { surface: v.surface }),
     ...(v.phone_layout && { phone_layout: v.phone_layout }),
     ...(v.logo && { logo: v.logo }),
     ...(v.style && { style: v.style }),

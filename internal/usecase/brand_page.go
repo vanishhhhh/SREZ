@@ -7,6 +7,8 @@ import (
 	"srez/internal/entities"
 )
 
+var ErrBrandPageSurfaceRequired = errors.New("brand page surface required")
+
 var ErrBrandPageWritesLimited = errors.New("brand page version is read-only during rollout")
 
 // EnableCustomSectionWrites is an independent reader-first rollout gate.
@@ -46,6 +48,10 @@ func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64,
 		// A client that predates separate layouts must not erase a retained structure.
 		if page.Draft.PhoneLayout != nil && draft.PhoneLayout == nil {
 			return ErrConflict
+		}
+		// Old editors omit the field. Only an explicit standard selection can clear glass.
+		if page.Draft.Surface == "liquid-glass" && draft.Surface == "" {
+			return ErrBrandPageSurfaceRequired
 		}
 		page.Draft = draft
 		return nil

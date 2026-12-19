@@ -124,7 +124,12 @@ export function BrandPageRenderer({
     );
   }
   return (
-    <div className="brand-page-content" style={style} {...typographyAttributes(config.typography)}>
+    <div
+      className="brand-page-content"
+      data-surface={config.surface}
+      style={style}
+      {...typographyAttributes(config.typography)}
+    >
       {actions}
       {config.schema_version >= 4 && (
         <div className="brand-page-return">

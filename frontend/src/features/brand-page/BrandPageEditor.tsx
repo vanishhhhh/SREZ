@@ -1654,6 +1654,28 @@ function BrandPageForm({
             </div>
           ) : stylePanel ? (
             <div className="studio-inspector">
+              <fieldset className="editorial-image-settings">
+                <legend>Оформление витрины</legend>
+                <div className="studio-segments">
+                  {(['standard', 'liquid-glass'] as const).map((surface) => (
+                    <Button
+                      key={surface}
+                      variant="ghost"
+                      aria-pressed={(config.surface ?? 'standard') === surface}
+                      disabled={writeLimited || action.busy}
+                      onClick={() =>
+                        editConfig((current) => ({
+                          ...current,
+                          surface:
+                            surface === 'standard' && !saved.draft.surface ? undefined : surface,
+                        }))
+                      }
+                    >
+                      {surface === 'standard' ? 'Обычный' : 'Liquid Glass'}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
               {globalStyle && (
                 <LogoIdentitySettings
                   name={brand.name}

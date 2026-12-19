@@ -155,3 +155,42 @@
     display: none;
   }
 }
+
+/* The header lives outside the page container, including in the Studio iframe. */
+.header.header--site[data-surface='liquid-glass'],
+.brand-page-content[data-surface='liquid-glass']
+  :is(.brand-page-products .section-heading, .brand-hero .text-link, .brand-contacts a) {
+  --surface-fill: var(--identity-header-bg, var(--brand-background, #faf9f5));
+  background-color: var(--surface-fill);
+  background-image: linear-gradient(125deg, #ffffff40, transparent 38%, #ffffff12);
+  box-shadow:
+    inset 0 1px 1px #ffffff94,
+    inset 0 -1px 1px #28211618,
+    0 6px 22px #241c1012;
+  border-radius: 28px;
+}
+.brand-page-content[data-surface='liquid-glass'] .brand-page-products .section-heading {
+  padding: clamp(12px, 2cqi, 24px);
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.brand-page-content[data-surface='liquid-glass'] :is(.brand-hero .text-link, .brand-contacts a) {
+  display: inline-flex;
+  padding: 10px 16px;
+}
+.brand-page-content[data-surface='liquid-glass']
+  .brand-hero--full-width.brand-hero--image
+  .text-link {
+  --surface-fill: #242423;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .header.header--site[data-surface='liquid-glass'],
+    .brand-page-content[data-surface='liquid-glass']
+      :is(.brand-page-products .section-heading, .brand-hero .text-link, .brand-contacts a) {
+      background-color: color-mix(in srgb, var(--surface-fill) 76%, transparent);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      backdrop-filter: blur(20px) saturate(150%);
+    }
+  }
+}
