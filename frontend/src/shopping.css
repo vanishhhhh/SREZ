@@ -49,7 +49,7 @@
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  border-radius: 16px;
+  border-radius: var(--button-radius);
 }
 .profile-panel .button {
   margin-top: 8px;

@@ -276,7 +276,7 @@ export function BrandPageRenderer({
                     Фильтры каталога
                   </Link>
                 </div>
-                <ProductCollection {...products} preview={!!preview} />
+                <ProductCollection {...products} preview={!!preview} gallery />
                 {!products.loading &&
                   products.data &&
                   (config.schema_version < 4 || products.data.pages > 1) && (

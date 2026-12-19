@@ -41,6 +41,14 @@ export function CampaignHero({
   const position = campaign.horizontal || 'center';
   const vertical = campaign.vertical || 'center';
   const mobilePosition = narrow?.horizontal || position;
+  const shadeTitle =
+    block.layout === 'full-width' &&
+    block.content.size === 'large' &&
+    desktop &&
+    mobile &&
+    headingText &&
+    position !== 'center' &&
+    narrow?.vertical === 'bottom';
   const vars = (prefix: string, treatment?: HeroTreatment) => {
     const faces = {
       srez: "'Manrope Variable', Manrope, Arial, sans-serif",
@@ -124,7 +132,7 @@ export function CampaignHero({
           />
         </div>
       )}
-      <div className="campaign-hero__copy">
+      <div className="campaign-hero__copy" data-shade={shadeTitle ? position : undefined}>
         <h1
           className={campaign.heading === 'hidden' ? 'sr-only' : undefined}
           data-hero-readable={direction && headingText ? true : undefined}

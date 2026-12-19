@@ -93,6 +93,7 @@ export function ProductCollection({
   reload,
   empty,
   catalog = false,
+  gallery = catalog,
   preview = false,
 }: {
   loading: boolean;
@@ -101,6 +102,7 @@ export function ProductCollection({
   reload: () => Promise<void>;
   empty?: ReactNode;
   catalog?: boolean;
+  gallery?: boolean;
   preview?: boolean;
 }) {
   if (loading) return <ProductSkeletons count={catalog ? 6 : 4} catalog={catalog} />;
@@ -114,7 +116,7 @@ export function ProductCollection({
   return (
     <div className={`product-grid ${catalog ? 'product-grid--catalog' : ''}`}>
       {data.items.map((product) => (
-        <ProductTile key={product.id} product={product} preview={preview} catalog={catalog} />
+        <ProductTile key={product.id} product={product} preview={preview} catalog={gallery} />
       ))}
     </div>
   );
