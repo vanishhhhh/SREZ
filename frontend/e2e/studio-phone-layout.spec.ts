@@ -5,6 +5,33 @@ import { uploadFixture } from './media-fixture';
 const ids = (nodes: Locator, attr = 'data-block-id') =>
   nodes.evaluateAll((items, key) => items.map((item) => item.getAttribute(key)), attr);
 test.use({ hasTouch: true });
+
+test('shared layout opens on phone with a hint that focuses layout settings', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const owner = await account(request, 'hint');
+  const { brand } = await seedCatalog(request, owner, 0);
+  await login(page, owner);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/studio/brands/' + brand.id + '?tab=page');
+
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const hint = button('К настройкам макета');
+  await expect(button('Телефон')).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint).toBeVisible();
+  await hint.tap();
+  await expect(button('Настройки')).toHaveAttribute('aria-pressed', 'true');
+  const layout = page.getByRole('radiogroup', { name: 'Макет', exact: true });
+  await expect(layout.getByRole('radio', { name: 'Отдельно для телефона' })).toBeFocused();
+  await expect(layout.getByRole('radio', { name: 'Общий' })).toBeChecked();
+  await button('Холст').tap();
+  await expect(button('Телефон')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
 for (const empty of [false, true]) {
   test(
     'separate phone structure from ' + (empty ? 'empty' : 'desktop'),

@@ -376,22 +376,18 @@ function BrandPageForm({
   const [starting, setStarting] = useState(false);
   const layoutControl = useRef<HTMLInputElement>(null);
   const phoneButton = useRef<HTMLButtonElement>(null);
-  const [tip, setTip] = useState<'new' | 'visible' | 'done'>('new');
-  function previewPhone() {
-    setDevice('mobile');
-    if (!sectionMode && tip === 'new') setTip(independent ? 'done' : 'visible');
-  }
+  const [tipDismissed, setTipDismissed] = useState(false);
   function chooseLayout(enabled: boolean) {
     if (!phoneLayout) {
       if (enabled) setStarting(true);
       return;
     }
-    setTip('done');
+    setTipDismissed(true);
     changePhone({ ...phoneLayout, mode: enabled ? 'separate' : 'shared' });
   }
   function finishStart(start?: 'copy' | 'blank') {
     if (start && !phoneLayout && idle) {
-      setTip('done');
+      setTipDismissed(true);
       changePhone({
         mode: 'separate',
         block_ids: start === 'blank' ? [] : config.blocks.map((b) => b.id),
@@ -919,7 +915,7 @@ function BrandPageForm({
       });
     });
   }
-  const layoutTip = !sectionMode && tip === 'visible' && !independent && device === 'mobile' && (
+  const layoutTip = phoneMode && !independent && !tipDismissed && (
     <div className="layout-tip">
       <p role="status">
         Сейчас мобильный предпросмотр. Чтобы настроить телефон отдельно, выберите режим “Отдельно
@@ -929,7 +925,7 @@ function BrandPageForm({
         <button
           type="button"
           onClick={() => {
-            setTip('done');
+            setTipDismissed(true);
             openProperties();
             requestAnimationFrame(() => layoutControl.current?.focus());
           }}
@@ -941,7 +937,7 @@ function BrandPageForm({
         type="button"
         aria-label="Закрыть подсказку"
         onClick={() => {
-          setTip('done');
+          setTipDismissed(true);
           phoneButton.current?.focus();
         }}
       >
@@ -1379,7 +1375,7 @@ function BrandPageForm({
                       variant="ghost"
                       aria-pressed={device === 'mobile'}
                       ref={phoneButton}
-                      onClick={previewPhone}
+                      onClick={() => setDevice('mobile')}
                     >
                       Телефон
                     </Button>
