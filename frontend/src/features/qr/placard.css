@@ -75,10 +75,7 @@
 }
 .qr-modal__actions .button {
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 6px;
-  border-radius: 99px;
-  font-size: 13px;
+  padding-inline: 6px;
 }
 .qr-share-fallback {
   margin-top: 14px;

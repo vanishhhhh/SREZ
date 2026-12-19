@@ -362,6 +362,16 @@ select:disabled {
     opacity 0.18s;
   white-space: normal;
 }
+.follow-tabs .button,
+.brand-directory .button,
+.storefront-actions .button,
+.qr-modal__actions .button,
+.product-info > .button.wishlist-save {
+  min-height: 44px;
+  padding-block: 10px;
+  border-radius: 99px;
+  font-size: 13px;
+}
 .button--solid {
   background: var(--ink);
   color: var(--white);
@@ -3376,6 +3386,10 @@ fieldset.selection-block {
   border-color: #171715;
   color: #f7f6f1;
 }
+.button.wishlist-save {
+  gap: 9px;
+  padding-inline: clamp(10px, 1.3vw, 20px);
+}
 .wishlist-save--compact {
   position: absolute;
   top: 14px;
@@ -3391,7 +3405,7 @@ fieldset.selection-block {
   cursor: pointer;
 }
 @media (hover: hover) {
-  .wishlist-save--compact:enabled:hover svg {
+  .wishlist-save:enabled:hover svg {
     color: #000;
     fill: currentColor;
   }

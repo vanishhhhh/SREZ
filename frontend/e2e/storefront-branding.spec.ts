@@ -252,6 +252,11 @@ for (const width of [1440, 390]) {
     }
     await page.goto('/products/42');
     await expect(page.locator('.header .wordmark')).toHaveText('SREZ®');
+    const wishlist = page.getByRole('button', { name: /Добавить .* в вишлист/ });
+    await expect(wishlist).toHaveCSS('border-radius', '99px');
+    await expect(wishlist).toHaveCSS('height', '44px');
+    await wishlist.hover();
+    await expect(wishlist.locator('svg')).toHaveCSS('fill', 'rgb(0, 0, 0)');
     await expect(page.getByRole('button', { name: 'M', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'S', exact: true }).click();
     await expect(page.getByRole('button', { name: 'S', exact: true })).toHaveAttribute(
