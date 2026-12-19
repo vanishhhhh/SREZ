@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"strconv"
 	"time"
+
+	"srez/internal/config"
 )
 
 // All writes in Store enforce state and ownership again under transaction locks.
@@ -31,6 +33,17 @@ type Service struct {
 
 func New(store Store, provider PaymentProvider, returnURL, shop string) *Service {
 	return &Service{store: store, provider: provider, returnURL: returnURL, shop: shop}
+}
+
+// Keep the customer on the host that owns the session cookie. Never build
+// a redirect from arbitrary request headers or mutate the shared service.
+func (s *Service) ForOrigin(origin string) *Service {
+	if s.returnURL == config.StoreOrigin+"/orders" && origin == config.StoreWWWOrigin {
+		local := *s
+		local.returnURL = config.StoreWWWOrigin + "/orders"
+		return &local
+	}
+	return s
 }
 
 func (s *Service) ReconciliationOnly() *Service {
