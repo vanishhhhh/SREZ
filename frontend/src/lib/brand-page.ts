@@ -106,6 +106,7 @@ export type BrandPageImage = {
   mobile_crop?: BrandPageCrop;
 };
 export const compositionChoices = {
+  mobile_order: ['photo-first', 'text-first'],
   vertical: ['top', 'center', 'bottom'],
   text_width: ['narrow', 'regular', 'wide'],
   spacing: ['compact', 'default', 'spacious'],
@@ -144,7 +145,10 @@ export type BrandPageBlock = {
     columns?: string;
   };
 };
+export type PhoneLayout = { mode: 'shared' | 'separate'; block_ids: string[] };
+
 export type BrandPageConfig = {
+  phone_layout?: PhoneLayout;
   logo?: BrandLogoIdentity;
   schema_version: 1 | 2 | 3 | 4 | 5;
   style?: GlobalStyle;
@@ -343,6 +347,8 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     if (
       version < 3 ||
       !object(p) ||
+      !optionalPreset(p.mobile_order, compositionChoices.mobile_order) ||
+      (p.mobile_order && v.type !== 'photo-text') ||
       !optionalPreset(p.spacing, compositionChoices.spacing) ||
       !optionalPreset(p.vertical, compositionChoices.vertical) ||
       !optionalPreset(p.text_width, compositionChoices.text_width) ||
@@ -390,6 +396,38 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
   );
 }
 
+function validPhoneLayout(value: unknown, blocks: BrandPageBlock[]): value is PhoneLayout {
+  if (
+    !object(value) ||
+    (value.mode !== 'shared' && value.mode !== 'separate') ||
+    !Array.isArray(value.block_ids)
+  )
+    return false;
+  const ids = value.block_ids;
+  return (
+    ids.length <= blocks.length &&
+    new Set(ids).size === ids.length &&
+    ids.every((id) => blocks.some((b) => b.id === id))
+  );
+}
+
+export function phoneBlocks(config: BrandPageConfig) {
+  const layout = config.phone_layout;
+  if (layout?.mode !== 'separate') return config.blocks;
+  return layout.block_ids.map((id) => config.blocks.find((b) => b.id === id)!);
+}
+
+export function missingPhoneBlocks(config: BrandPageConfig) {
+  if (config.phone_layout?.mode !== 'separate') return [];
+  const types = phoneBlocks(config).map((b) => b.type);
+  const required: BlockType[] = ['products'];
+  if (config.schema_version < 4) required.push('hero');
+  if (config.schema_version < 3) required.push('story');
+  return required
+    .filter((type) => !types.includes(type))
+    .map((type) => brandPageBlocks[type].label);
+}
+
 export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
   if (
     !object(v) ||
@@ -414,6 +452,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     !blocks.every((block) => validBlock(block, version))
   )
     return;
+  if (v.phone_layout !== undefined && !validPhoneLayout(v.phone_layout, blocks)) return;
   const system = blocks.filter((b) => b.content.source !== 'editorial').map((b) => b.type);
   if (
     system.length !== new Set(system).size ||
@@ -425,6 +464,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     return;
   return {
     schema_version: version,
+    ...(v.phone_layout && { phone_layout: v.phone_layout }),
     ...(v.logo && { logo: v.logo }),
     ...(v.style && { style: v.style }),
     blocks,

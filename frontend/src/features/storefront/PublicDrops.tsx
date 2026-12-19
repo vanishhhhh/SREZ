@@ -108,21 +108,13 @@ function useReleases(path: string, detail = false) {
   return { ...load, elapsed, finished };
 }
 
-function ReleaseTime({
-  drop: d,
-  elapsed,
-  campaign,
-}: {
-  drop: Drop;
-  elapsed: number;
-  campaign?: boolean;
-}) {
+function ReleaseTime({ drop: d, elapsed }: { drop: Drop; elapsed: number }) {
   const date = d.released_at ?? d.release_at;
   const now = serverNow(d.server_time, elapsed);
   return (
     <div className="release-time">
       <time dateTime={date}>
-        {campaign && d.status === 'scheduled' && 'Релиз · '}
+        {d.status === 'scheduled' && 'Релиз · '}
         {new Date(date).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })}
       </time>
       <strong>
@@ -172,9 +164,9 @@ export function DropFeed({ home = false, brand }: { home?: boolean; brand?: numb
     ['released', 'Недавно вышедшие'],
     brand ? ['archived', 'Архив'] : ['following', 'Мои бренды'],
   ];
-  if (home) return <Listing path={path} size={size} page={page} setPage={setPage} home campaign />;
+  if (home) return <Listing path={path} size={size} page={page} setPage={setPage} home />;
   return (
-    <section className={brand ? 'container releases' : 'container releases campaigns'}>
+    <section className={`container releases campaigns${brand ? ' brand-releases' : ''}`}>
       {brand ? <h2>Дропы бренда</h2> : <h1>Дропы</h1>}
       <div className="release-tabs">
         {tabs.map(([value, label]) => (
@@ -203,7 +195,6 @@ export function DropFeed({ home = false, brand }: { home?: boolean; brand?: numb
         )
       ) : (
         <Listing
-          campaign={!brand}
           key={path + (following ? auth.user?.id : '')}
           path={path}
           size={size}
@@ -221,14 +212,12 @@ function Listing({
   page,
   setPage,
   home,
-  campaign,
 }: {
   path: string;
   size: number;
   page: number;
   setPage: (n: number) => void;
   home?: boolean;
-  campaign?: boolean;
 }) {
   const load = useReleases(path);
   const items = load.data?.items ?? [];
@@ -249,27 +238,22 @@ function Listing({
       )}
       {!items.length && <p>Пока нет дропов</p>}
       <div className="release-grid">
-        {items.slice(0, size).map((d) => {
-          const details = (
-            <>
+        {items.slice(0, size).map((d) => (
+          <Link
+            key={d.id}
+            data-release-status={d.status}
+            to={'/drops/' + encodeURIComponent(d.slug)}
+          >
+            <Cover src={d.cover_url} />
+            <div className="release-copy">
               <span className="eyebrow">{d.brand_name}</span>
               <h3>{d.title}</h3>
-              {campaign && items.length === 1 && d.description && <p>{d.description}</p>}
-              <ReleaseTime drop={d} elapsed={load.elapsed} campaign={campaign} />
-              {campaign && <span className="release-link">К дропу</span>}
-            </>
-          );
-          return (
-            <Link
-              key={d.id}
-              data-release-status={campaign ? d.status : undefined}
-              to={'/drops/' + encodeURIComponent(d.slug)}
-            >
-              <Cover src={d.cover_url} />
-              {campaign ? <div className="release-copy">{details}</div> : details}
-            </Link>
-          );
-        })}
+              {items.length === 1 && d.description && <p>{d.description}</p>}
+              <ReleaseTime drop={d} elapsed={load.elapsed} />
+              <span className="release-link">К дропу</span>
+            </div>
+          </Link>
+        ))}
       </div>
       {load.finished && (
         <Button disabled={load.loading} onClick={load.reload}>
@@ -314,7 +298,7 @@ export function DropPage() {
             {d.brand_name}
           </Link>
           <h1>{d.title}</h1>
-          <ReleaseTime drop={d} elapsed={load.elapsed} campaign />
+          <ReleaseTime drop={d} elapsed={load.elapsed} />
           {load.finished && (
             <Button disabled={load.loading} onClick={load.reload}>
               Обновить

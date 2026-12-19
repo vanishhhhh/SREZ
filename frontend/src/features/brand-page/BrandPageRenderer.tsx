@@ -18,7 +18,8 @@ import { Icon } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/hooks';
 import { mediaURL } from '../../lib/media';
-import { brandPalette } from '../../lib/brand-page';
+import { useSyncExternalStore } from 'react';
+import { brandPalette, phoneBlocks } from '../../lib/brand-page';
 import type { BrandPageBlock, BrandPageConfig } from '../../lib/brand-page';
 import type { Brand } from '../../lib/types';
 import { Pagination, ProductCollection } from '../storefront/shared';
@@ -63,6 +64,14 @@ function ProductSelection({
   );
 }
 
+const phoneQuery = '(max-width: 550px)';
+function subscribePhone(update: () => void) {
+  const media = window.matchMedia(phoneQuery);
+  media.addEventListener('change', update);
+  return () => media.removeEventListener('change', update);
+}
+const isPhone = () => window.matchMedia(phoneQuery).matches;
+
 export function BrandPageRenderer({
   brand,
   config,
@@ -86,8 +95,10 @@ export function BrandPageRenderer({
   previewSlots?: { index: number; node: ReactNode }[];
   selectedID?: string;
 }) {
+  const narrow = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const blocks = (preview ? preview === 'mobile' : narrow) ? phoneBlocks(config) : config.blocks;
   const sections: (BrandPageBlock | { node: ReactNode })[] =
-    preview && previewSlots ? [...config.blocks] : config.blocks;
+    preview && previewSlots ? [...blocks] : blocks;
   if (preview && previewSlots) {
     for (const slot of previewSlots) sections.splice(slot.index, 0, slot);
   }
@@ -121,7 +132,7 @@ export function BrandPageRenderer({
             <Link className="text-link" to="/brands">
               <Icon name="back" size={16} /> Все бренды
             </Link>
-            {!config.blocks.some((block) => block.type === 'hero') && (
+            {!blocks.some((block) => block.type === 'hero') && (
               <h1 className="sr-only">{brand.name}</h1>
             )}
           </div>
@@ -130,7 +141,7 @@ export function BrandPageRenderer({
       {sections.map((block, position) => {
         if (!('type' in block)) return block.node;
         // Alternating layouts count only saved block positions.
-        const index = preview && previewSlots ? config.blocks.indexOf(block) : position;
+        const index = preview && previewSlots ? blocks.indexOf(block) : position;
         const tokens = resolveBlockStyle(config, block);
         const attributes = {
           ...compositionAttributes(block, preview ? selectedID : undefined, tokens),
@@ -251,7 +262,7 @@ export function BrandPageRenderer({
                 className="section container brand-page-products"
                 id={preview ? undefined : 'brand-products'}
                 tabIndex={
-                  !preview && config.blocks.some((entry) => entry.campaign?.direction?.cta?.trim())
+                  !preview && blocks.some((entry) => entry.campaign?.direction?.cta?.trim())
                     ? -1
                     : undefined
                 }
@@ -265,7 +276,7 @@ export function BrandPageRenderer({
                     Фильтры каталога
                   </Link>
                 </div>
-                <ProductCollection {...products} preview={!!preview} />
+                <ProductCollection {...products} preview={!!preview} gallery />
                 {!products.loading &&
                   products.data &&
                   (config.schema_version < 4 || products.data.pages > 1) && (
@@ -309,8 +320,7 @@ export function BrandPageRenderer({
                 block={block}
                 alternateRight={
                   block.layout === 'alternating' &&
-                  config.blocks.slice(0, index).filter((entry) => entry.layout === 'alternating')
-                    .length %
+                  blocks.slice(0, index).filter((entry) => entry.layout === 'alternating').length %
                     2 ===
                     1
                 }

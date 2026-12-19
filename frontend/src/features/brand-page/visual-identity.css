@@ -24,7 +24,7 @@
 .brand-catalog :is(a, button):focus-visible {
   outline-color: currentColor;
 }
-.header--brand-identity :is(a, button):hover {
+.header--brand-identity :is(a, button):not(.main-nav a):hover {
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }

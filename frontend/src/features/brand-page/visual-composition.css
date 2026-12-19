@@ -384,6 +384,7 @@
   margin-block-end: 12px;
 }
 .brand-grid-diagrams > button {
+  border-radius: 14px;
   display: grid;
   gap: 4px;
   min-width: 76px;

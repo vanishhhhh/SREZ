@@ -129,7 +129,7 @@ async function fixtures(page: Page, authenticated = false) {
             is_available: true,
             available_colors: ['Графит'],
             available_sizes: ['S'],
-            colors: [],
+            colors: [{ id: 1, color: 'Графит', preview_image_url: '/media/assets/92/content' }],
           },
         ],
         headers: {
@@ -178,6 +178,60 @@ async function logoFits(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test('brand catalog changes photos without changing the brand grid', async ({ page }) => {
+  await fixtures(page);
+  await page.route('**/api/products/42', (route) =>
+    route.fulfill({
+      json: {
+        ...product,
+        colors: [
+          {
+            ...product.colors[0],
+            images: ['/media/assets/92/content', '/media/assets/94/content'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/brands/brand-1');
+  const grid = page.locator('.brand-page-products .product-grid');
+  await expect(grid).not.toHaveClass(/product-grid--catalog/);
+  const gallery = grid.locator('.product-tile__visual--gallery');
+  await gallery.scrollIntoViewIfNeeded();
+  const box = (await gallery.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+  await expect(gallery.locator('.product-tile__angle')).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await expect(gallery.locator('.media')).toHaveCSS('opacity', '1');
+});
+
+test('branded navigation keeps its hover outline without underlining tabs', async ({ page }) => {
+  await fixtures(page);
+  const config = defaultBrandPage();
+  config.schema_version = 5;
+  config.header = { mode: 'custom', background: '#510c22', text: '#fff2d6', border: 'none' };
+  config.blocks = config.blocks.filter((block) => block.type === 'products');
+  config.blocks.unshift({
+    id: 'hero',
+    type: 'hero',
+    layout: 'typographic',
+    content: { source: 'campaign' },
+    campaign: { heading: 'brand', direction: { cta: 'К объектам' } },
+  });
+  await page.route('**/api/brands/brand-1', (route) =>
+    route.fulfill({ json: { ...brands[0], page: config } }),
+  );
+  await page.goto('/brands/brand-1');
+  const tab = page.locator('.header--brand-identity .main-nav a[href="/catalog"]');
+  await tab.hover();
+  await expect(tab).toHaveCSS('text-decoration-line', 'none');
+  await expect(tab).not.toHaveCSS('box-shadow', 'none');
+  const cta = page.getByRole('link', { name: 'К объектам' });
+  await expect(cta).toHaveCSS('border-radius', '99px');
+  await expect(cta).toHaveCSS('height', '44px');
+  await expect(cta).toHaveAttribute('href', '#brand-products');
+});
+
 for (const width of [1440, 390]) {
   test(`brand logos, fallbacks and button layouts at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 960 });
@@ -202,11 +256,36 @@ for (const width of [1440, 390]) {
       await expect(link).toHaveAttribute('href', '/');
       if (current.id <= 3) {
         await logoFits(page, current.name);
-        if (current.id === 1)
+        if (current.id === 1) {
+          const dropTab = page.getByRole('button', { name: 'Предстоящие', exact: true });
+          await expect(dropTab).toHaveCSS('border-radius', '99px');
+          await expect(dropTab).toHaveCSS('height', '44px');
+          const tile = page.locator('.product-tile').first();
+          for (const selector of ['.product-tile__favorite', '.wishlist-save--compact']) {
+            const icon = tile.locator(selector);
+            await expect(icon).toHaveCSS('border-radius', '999px');
+            const box = await icon.boundingBox();
+            expect(box?.width).toBe(box?.height);
+          }
+          const actions = page.locator('.storefront-actions');
+          for (const name of ['Подписаться', 'QR-код бренда']) {
+            const button = actions.getByRole('button', { name, exact: true });
+            await expect(button).toHaveCSS('border-radius', '99px');
+            await expect(button).toHaveCSS('height', '44px');
+          }
           await page.screenshot({
             path: testInfo.outputPath(`brand-${width}.png`),
             fullPage: true,
           });
+          await actions.getByRole('button', { name: 'QR-код бренда' }).click();
+          const dialog = page.getByRole('dialog', { name: 'Готовая QR-табличка' });
+          for (const name of ['Скачать', 'Поделиться']) {
+            const button = dialog.getByRole('button', { name, exact: true });
+            await expect(button).toHaveCSS('border-radius', '99px');
+            await expect(button).toHaveCSS('height', '44px');
+          }
+          await dialog.getByRole('button', { name: 'Закрыть' }).click();
+        }
       } else {
         if (current.id === 4)
           await expect(page.locator('html')).toHaveAttribute('data-brand-logo-failed', 'true');
@@ -221,8 +300,23 @@ for (const width of [1440, 390]) {
     }
     await page.goto('/products/42');
     await expect(page.locator('.header .wordmark')).toHaveText('SREZ®');
+    const wishlist = page.getByRole('button', { name: /Добавить .* в вишлист/ });
+    const addToCart = page.getByRole('button', { name: 'Добавить в корзину' });
+    await expect(addToCart).toBeDisabled();
+    for (const button of [
+      wishlist,
+      addToCart,
+      page.locator('.color-options button'),
+      page.locator('.size-options button').first(),
+    ]) {
+      await expect(button).toHaveCSS('border-radius', '99px');
+      await expect(button).toHaveCSS('height', '44px');
+    }
+    await wishlist.hover();
+    await expect(wishlist.locator('svg')).toHaveCSS('fill', 'rgb(0, 0, 0)');
     await expect(page.getByRole('button', { name: 'M', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'S', exact: true }).click();
+    await expect(addToCart).toBeEnabled();
     await expect(page.getByRole('button', { name: 'S', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -255,8 +349,11 @@ test('photo actions fit Russian labels and keep replacement available at 320px',
   await page.goto('/studio/brands/1/products/42');
   const replace = page.getByRole('button', { name: 'Заменить фото 2', exact: true });
   await expect(replace).toBeVisible();
+  await expect(page.locator('.color-tabs button').first()).toHaveCSS('border-radius', '99px');
+  await expect(page.locator('.image-cover-button').first()).toHaveCSS('border-radius', '99px');
   await page.evaluate(() => document.fonts.ready);
   for (const button of await page.locator('.editor-image__actions button').all()) {
+    await expect(button).toHaveCSS('border-radius', '99px');
     const fits = await button.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -426,6 +523,10 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
   ).toBeVisible();
   await logoRequest;
   await expect(page.locator('.studio-workspace__toolbar .wordmark')).toBeVisible();
+  await expect(page.locator('.studio-inspector__views button').first()).toHaveCSS(
+    'border-radius',
+    '99px',
+  );
   await expect(page.locator('.site-layout > .header')).toBeHidden();
   await expect(page.locator('.header .brand-wordmark')).toHaveCount(0);
   await expect(frame.locator('main').getByRole('img', { name: /КОНТУР/ })).toHaveCount(0);

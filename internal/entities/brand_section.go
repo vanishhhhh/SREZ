@@ -62,6 +62,9 @@ func (s *CustomSection) valid() bool {
 
 // PublicView removes inactive photo references without changing either editor snapshot.
 func (p BrandPageConfig) PublicView() BrandPageConfig {
+	if p.PhoneLayout != nil && p.PhoneLayout.Mode == "shared" {
+		p.PhoneLayout = nil
+	}
 	for i, block := range p.Blocks {
 		if block.Custom == nil {
 			continue

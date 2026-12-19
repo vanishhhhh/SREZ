@@ -1120,6 +1120,7 @@ test('catalog preloads angles and holds the last photo until the next is ready',
     await expect(gallery).toBeVisible();
     await move(0.5);
     await expect(angles.first()).toHaveCSS('opacity', '1');
+    await expect(gallery.locator('.product-tile__photo-indicator')).toHaveCount(0);
     await move(0.9);
     await expect(gallery.locator('.product-tile__waiting')).toBeAttached();
     await expect(angles.first()).toHaveCSS('opacity', '1');
@@ -1193,6 +1194,12 @@ test('catalog wishlist action opens the picker and returns focus', async ({ page
   await expect(page.getByRole('button', { name: 'Меню профиля', exact: true })).toBeVisible();
   const picker = page.getByRole('button', { name: `Добавить ${card.name} в вишлист`, exact: true });
   await expect(picker).toBeEnabled();
+  const bookmark = picker.locator('svg');
+  await expect(bookmark).toHaveCSS('fill', 'none');
+  await picker.hover();
+  await expect(bookmark).toHaveCSS('fill', 'rgb(0, 0, 0)');
+  await page.mouse.move(0, 0);
+  await expect(bookmark).toHaveCSS('fill', 'none');
   await picker.focus();
   await expect(picker).toBeFocused();
   await page.keyboard.press('Enter');
