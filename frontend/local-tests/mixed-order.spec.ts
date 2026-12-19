@@ -405,11 +405,11 @@ for (const width of [1440, 390])
       await panel(page, 'Структура');
       await button(page, 'Добавить блок').click();
       await page.locator('.studio-dialog select').selectOption(products);
-      return button(page, 'Добавить шаблон: Дроп: вступление + образ');
+      return button(page, 'С образом — добавить шаблон “Дроп”');
     }
     async function blocked(reason: string) {
       await expect(await open()).toBeDisabled();
-      await expect(button(page, 'Добавить шаблон: Дроп: вступление + подборка')).toBeDisabled();
+      await expect(button(page, 'С подборкой — добавить шаблон “Дроп”')).toBeDisabled();
       await expect(page.locator('.studio-dialog')).toContainText(reason);
       await button(page, 'Закрыть').click();
     }
@@ -462,7 +462,7 @@ test('undo deletion survives drop insertion', async ({ page }) => {
   await panel(page, 'Структура');
   await button(page, 'Добавить блок').click();
   await page.locator('.studio-dialog select').selectOption('start');
-  await button(page, 'Добавить шаблон: Дроп: вступление + подборка').click();
+  await button(page, 'С подборкой — добавить шаблон “Дроп”').press('Enter');
   await check(page, [section, collection, products]);
   await panel(page, 'Структура');
   await button(page, 'Отменить последнее действие').click();
@@ -474,8 +474,8 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/studio/brands/1?tab=page');
     await panel(page, 'Структура');
-    const list = button(page, 'Добавить шаблон: Дроп: вступление + подборка');
-    const outfit = button(page, 'Добавить шаблон: Дроп: вступление + образ');
+    const list = button(page, 'С подборкой — добавить шаблон “Дроп”');
+    const outfit = button(page, 'С образом — добавить шаблон “Дроп”');
     const library = page.getByRole('dialog', { name: 'Библиотека блоков' });
     await button(page, 'Добавить блок').click();
     const grid = library.locator('.studio-block-library');

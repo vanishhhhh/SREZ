@@ -176,17 +176,17 @@ function DropCard({ drop }: { drop: DropOptions }) {
       <small>«Своя секция» и ещё один блок</small>
       {(['collection', 'look'] as const).map((variant) => {
         const reason = drop.reason(variant);
-        const list = variant === 'collection';
+        const label = variant === 'collection' ? 'С подборкой' : 'С образом';
         return (
           <div key={variant}>
             <button
               type="button"
-              aria-label={`Добавить шаблон: Дроп: вступление + ${list ? 'подборка' : 'образ'}`}
+              aria-label={`${label} — добавить шаблон “Дроп”`}
               aria-describedby={reason ? `studio-drop-${variant}` : undefined}
               disabled={!!reason}
               onClick={() => drop.insert(variant)}
             >
-              {list ? 'С подборкой' : 'С образом'}
+              {label}
             </button>
             {reason && <small id={`studio-drop-${variant}`}>{reason}</small>}
           </div>
