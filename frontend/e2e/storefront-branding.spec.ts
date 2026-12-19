@@ -229,6 +229,14 @@ for (const width of [1440, 390]) {
             path: testInfo.outputPath(`brand-${width}.png`),
             fullPage: true,
           });
+          await actions.getByRole('button', { name: 'QR-код бренда' }).click();
+          const dialog = page.getByRole('dialog', { name: 'Готовая QR-табличка' });
+          for (const name of ['Скачать', 'Поделиться']) {
+            const button = dialog.getByRole('button', { name, exact: true });
+            await expect(button).toHaveCSS('border-radius', '99px');
+            await expect(button).toHaveCSS('height', '44px');
+          }
+          await dialog.getByRole('button', { name: 'Закрыть' }).click();
         }
       } else {
         if (current.id === 4)

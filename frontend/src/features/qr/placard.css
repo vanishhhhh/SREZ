@@ -74,8 +74,11 @@
   gap: 10px;
 }
 .qr-modal__actions .button {
-  padding-inline: 6px;
   min-width: 0;
+  min-height: 44px;
+  padding: 10px 6px;
+  border-radius: 99px;
+  font-size: 13px;
 }
 .qr-share-fallback {
   margin-top: 14px;
@@ -111,9 +114,6 @@
   .qr-modal__header .eyebrow {
     letter-spacing: 0.06em;
     font-size: 10px;
-  }
-  .qr-modal__actions .button {
-    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
