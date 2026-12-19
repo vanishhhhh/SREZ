@@ -30,6 +30,10 @@ export function propertyPanel(page: Page) {
   return page.getByRole('complementary', { name: 'Свойства блока' });
 }
 
+export function blockLayout(page: Page) {
+  return propertyPanel(page).getByRole('combobox', { name: 'Макет', exact: true });
+}
+
 export async function chooseStudioPhoto(page: Page, button: Locator, id: number) {
   await button.click();
   const dialog = page.getByRole('dialog', { name: 'Медиабиблиотека' });

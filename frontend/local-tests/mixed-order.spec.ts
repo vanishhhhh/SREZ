@@ -1,5 +1,5 @@
 import { money } from '../src/lib/format';
-import { chooseStudioPhoto } from '../e2e/studio-fixtures';
+import { chooseStudioPhoto, blockLayout } from '../e2e/studio-fixtures';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { defaultBrandPage } from '../src/lib/brand-page';
@@ -131,7 +131,7 @@ for (const width of [1440, 390]) {
     await mixed(page, width);
     await panel(page, 'Структура');
     await row(page, section).locator('.studio-outline__select').click();
-    await page.getByLabel('Макет', { exact: true }).selectOption('Три колонки');
+    await blockLayout(page).selectOption('Три колонки');
     await page.getByLabel('Текст колонки 2').fill('Только локально');
     await toTop(page, products);
     await insert(page, 'Контакты', products);
@@ -693,7 +693,7 @@ for (const width of [390, 1440])
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/studio/brands/1?tab=page');
     await insert(page, 'Своя секция', 'start');
-    const layout = page.getByLabel('Макет', { exact: true });
+    const layout = blockLayout(page);
     await layout.selectOption('Три колонки');
     const canvas = frame(page);
     const slots = canvas.locator('.local-columns [data-slot]');

@@ -146,3 +146,33 @@ it('reads campaign drafts independently of the write gate and rejects malformed 
   expect(readBrandPageConfig(page(block, { ...block, id: 'another' }))).toBeUndefined();
   expect(readBrandPageConfig({ ...page(block), schema_version: 1 })).toBeUndefined();
 });
+
+it('accepts phone order only on photo-text compositions and keeps legacy layouts intact', () => {
+  const page = defaultBrandPage();
+  const pair = {
+    id: 'pair',
+    type: 'photo-text',
+    layout: 'photo-right',
+    content: { source: 'editorial', images: [{ media_id: 9 }] },
+  };
+  const config = { ...page, schema_version: 3, blocks: [...page.blocks, pair] };
+  expect(readBrandPageConfig(config)).toEqual(config);
+  for (const mobile_order of ['photo-first', 'text-first']) {
+    const composition = { mobile_order };
+    const next = { ...config, blocks: [...page.blocks, { ...pair, composition }] };
+    expect(readBrandPageConfig(next)).toEqual(next);
+    expect(readBrandPageConfig({ ...next, schema_version: 2 })).toBeUndefined();
+    expect(
+      readBrandPageConfig({
+        ...config,
+        blocks: page.blocks.map((b) => (b.type === 'story' ? { ...b, composition } : b)),
+      }),
+    ).toBeUndefined();
+  }
+  expect(
+    readBrandPageConfig({
+      ...config,
+      blocks: [...page.blocks, { ...pair, composition: { mobile_order: 'reverse' } }],
+    }),
+  ).toBeUndefined();
+});

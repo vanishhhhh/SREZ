@@ -194,6 +194,15 @@
     .composition-pair__visual {
     order: -1;
   }
+
+  .brand-page-content:not(.brand-page-content--desktop)
+    [data-mobile-order='photo-first']
+    .composition-pair__visual,
+  .brand-page-content:not(.brand-page-content--desktop)
+    [data-mobile-order='text-first']
+    .composition-pair__copy {
+    order: -2;
+  }
 }
 
 .composition-empty {

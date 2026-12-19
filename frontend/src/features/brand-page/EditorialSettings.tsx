@@ -1,4 +1,4 @@
-import { CompositionControls, LayoutCards } from './CompositionSettings';
+import { CompositionControls, LayoutCards, PhoneOrder } from './CompositionSettings';
 import { Button, Field, Media } from '../../components/ui';
 import { brandPageBlocks, imageLimits, photoTextColumns } from '../../lib/brand-page';
 import type { BrandPageBlock, BrandPageCrop, BrandPageImage } from '../../lib/brand-page';
@@ -89,6 +89,7 @@ export const HeroSize = ({
 );
 
 type Props = {
+  phonePreview: boolean;
   movePhoto: (from: number, to: number) => void;
   spacingFallback?: string;
   v5?: boolean;
@@ -104,6 +105,7 @@ type Props = {
 };
 
 export function EditorialSettings({
+  phonePreview,
   movePhoto,
   block,
   spacingFallback,
@@ -137,7 +139,9 @@ export function EditorialSettings({
   return (
     <div className="brand-editorial-settings">
       <h4 className="studio-setting-title">Композиция</h4>
-      {brandStory || story || block.type === 'editorial-grid' || (v5 && single) ? (
+      {story && phonePreview ? (
+        <PhoneOrder block={block} change={(next) => change(next, 3)} />
+      ) : brandStory || story || block.type === 'editorial-grid' || (v5 && single) ? (
         <LayoutCards
           block={block}
           v5={v5}

@@ -124,6 +124,32 @@ function Preset<K extends string>({
   );
 }
 
+export function PhoneOrder({
+  block,
+  change,
+}: {
+  block: BrandPageBlock;
+  change: (next: BrandPageBlock) => void;
+}) {
+  return (
+    <Preset
+      label="Порядок на телефоне"
+      fallback="Как на компьютере"
+      options={{ 'photo-first': 'Сначала фото', 'text-first': 'Сначала текст' }}
+      value={block.composition?.mobile_order}
+      change={(order) => {
+        const composition = { ...block.composition };
+        if (order) composition.mobile_order = order;
+        else delete composition.mobile_order;
+        change({
+          ...block,
+          composition: Object.keys(composition).length ? composition : undefined,
+        });
+      }}
+    />
+  );
+}
+
 export function CompositionControls({
   block,
   change,

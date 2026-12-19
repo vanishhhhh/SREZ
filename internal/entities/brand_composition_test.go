@@ -38,3 +38,25 @@ func TestBrandCompositionSchemas(t *testing.T) {
 		t.Fatal("V2 accepted a missing story")
 	}
 }
+
+func TestBrandCompositionMobileOrder(t *testing.T) {
+	page := DefaultBrandPage(BrandAppearance{})
+	page.SchemaVersion = 4
+	pair := BrandPageBlock{ID: "pair", Type: BrandPagePhotoText, Layout: "photo-right", Content: BrandPageContent{Source: "editorial", Images: []BrandPageImage{{MediaID: 7}}}}
+	page.Blocks = []BrandPageBlock{pair, page.Blocks[2]}
+	for _, order := range []string{"", "photo-first", "text-first"} {
+		page.Blocks[0].Composition = &BrandComposition{MobileOrder: order}
+		if err := page.Validate(); err != nil {
+			t.Fatal(order, err)
+		}
+	}
+	page.Blocks[0].Composition.MobileOrder = "reverse"
+	if page.Validate() == nil {
+		t.Fatal("invalid phone order accepted")
+	}
+	page.Blocks[0].Composition = nil
+	page.Blocks[1].Composition = &BrandComposition{MobileOrder: "photo-first"}
+	if page.Validate() == nil {
+		t.Fatal("phone order accepted on products")
+	}
+}

@@ -49,6 +49,7 @@ func (h *Handler) getBrandPage(c *gin.Context) {
 }
 
 type brandPageSaveConfig struct {
+	PhoneLayout   *entities.BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *entities.BrandLogoIdentity `json:"logo,omitempty"`
 	Style         *entities.BrandGlobalStyle  `json:"style,omitempty"`
 	Typography    *entities.BrandTypography   `json:"typography,omitempty"`
@@ -80,6 +81,7 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 		return
 	}
 	config := entities.BrandPageConfig{
+		PhoneLayout:   request.Config.PhoneLayout,
 		SchemaVersion: request.Config.SchemaVersion,
 		Logo:          request.Config.Logo,
 		Style:         request.Config.Style,

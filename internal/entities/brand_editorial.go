@@ -163,6 +163,7 @@ func (b BrandPageBlock) validForVersion(version int) bool {
 	if c := b.Composition; c != nil {
 		hasText := b.Type == BrandPageStory || b.Type == BrandPagePhotoText || b.Type == BrandPageText
 		if version < BrandPageCompositionVersion ||
+			(c.MobileOrder != "" && (b.Type != BrandPagePhotoText || !pagePreset(c.MobileOrder, "photo-first", "text-first"))) ||
 			!pagePreset(c.Spacing, "", "compact", "default", "spacious") ||
 			!pagePreset(c.Vertical, "", "top", "center", "bottom") ||
 			(c.Vertical != "" && b.Type != BrandPageStory && b.Type != BrandPagePhotoText) ||

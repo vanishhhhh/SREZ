@@ -43,6 +43,10 @@ func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64,
 		if page.Draft.SchemaVersion >= entities.BrandPageVisualIdentityVersion && draft.SchemaVersion < page.Draft.SchemaVersion {
 			return ErrConflict
 		}
+		// A client that predates separate layouts must not erase a retained structure.
+		if page.Draft.PhoneLayout != nil && draft.PhoneLayout == nil {
+			return ErrConflict
+		}
 		page.Draft = draft
 		return nil
 	})
@@ -53,7 +57,7 @@ func (m *Management) PublishBrandPage(ctx context.Context, uid, id, revision int
 		if revision == 0 {
 			return ErrConflict
 		}
-		if err := page.Draft.Validate(); err != nil {
+		if err := page.Draft.ValidatePublish(); err != nil {
 			return err
 		}
 		if page.Draft.SchemaVersion > m.brandPageWriteVersion {
