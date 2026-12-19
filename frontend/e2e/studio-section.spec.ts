@@ -87,7 +87,7 @@ test('photo order and custom section stay in the draft until publication', async
     await addStudioBlock(page, 'custom-section');
     await chooseStudioPhoto(
       page,
-      page.getByRole('button', { name: /^(Добавить|Заменить) фото$/ }),
+      page.getByRole('button', { name: /^(Выбрать|Заменить) фото$/ }),
       images[0].media_id,
     );
     await page.getByLabel('Добавить элемент').selectOption('heading');

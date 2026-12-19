@@ -234,7 +234,7 @@ async function addLook(page: Page) {
   const block = frame(page).locator('.local-look');
   await expect(block).toContainText('Выберите фото');
   const picker = page.locator('.local-curation [data-current-media-id]');
-  await button(page, 'Добавить фото').click();
+  await button(page, 'Выбрать фото').click();
   const dialog = page.getByRole('dialog', { name: 'Медиабиблиотека' });
   await dialog.locator('[data-media-id="1"]').click();
   await dialog.getByRole('button', { name: 'Использовать фото' }).click();
@@ -358,11 +358,7 @@ for (const width of [1440, 390])
       await panel(page, 'Настройки');
     }
     for (const id of [1, 2]) {
-      await chooseStudioPhoto(
-        page,
-        page.locator('.local-curation button').filter({ hasText: /Добавить фото|Заменить фото/ }),
-        id,
-      );
+      await chooseStudioPhoto(page, page.locator('.local-curation .inspector-media button'), id);
       await empty(id);
     }
     await page.getByLabel('Добавить товар', { exact: true }).selectOption('3');
@@ -699,7 +695,7 @@ for (const width of [390, 1440])
     const slots = canvas.locator('.local-columns [data-slot]');
     await expect(slots.filter({ hasText: 'Добавьте фото или текст' })).toHaveCount(3);
     await page.getByLabel('Колонка 1', { exact: true }).selectOption('Фото');
-    await chooseStudioPhoto(page, button(page, 'Фото колонки 1'), 2);
+    await chooseStudioPhoto(page, page.getByRole('button', { name: /^Фото колонки 1 —/ }), 2);
     const long = 'Север'.repeat(46);
     await page.getByLabel('Текст колонки 2').fill(long);
     await page.getByLabel('Текст колонки 3').fill('Новая серия');
