@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { defaultBrandPage } from '../src/lib/brand-page';
-import { chooseStudioPhoto } from '../e2e/studio-fixtures';
+import { chooseStudioPhoto, blockLayout } from '../e2e/studio-fixtures';
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -52,7 +52,7 @@ test('edit a campaign and reuse library images and product tiles', async ({ page
 
 test('split, full bleed and stacked mobile use the same content', async ({ page }) => {
   const section = await add(page);
-  const layout = page.getByLabel('Макет', { exact: true });
+  const layout = blockLayout(page);
   const picture = section.locator('.local-picture');
   for (const [name, width] of [
     ['70/30', 1008],
@@ -160,10 +160,10 @@ test('canvas handle, collapsed inspector and keyboard moves', async ({ page }) =
   const section = await add(page);
   const btn = (name: string) => page.getByRole('button', { name, exact: true });
   await page.getByLabel('Заголовок', { exact: true }).fill('В пути');
-  await page.getByLabel('Макет', { exact: true }).selectOption('50/50');
+  await blockLayout(page).selectOption('50/50');
   await btn('Свернуть свойства').click();
   await page.locator('[data-handle-id="local:section"]').click();
-  await expect(page.getByLabel('Макет', { exact: true })).toBeVisible();
+  await expect(blockLayout(page)).toBeVisible();
   const order = () =>
     page
       .frameLocator('iframe')
@@ -211,7 +211,7 @@ test('a tap away from the handle selects the section without moving it', async (
   await section.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   const photo = (await section.locator('.local-picture').boundingBox())!;
   await page.touchscreen.tap(photo.x + photo.width / 2, photo.y + photo.height / 2);
-  await expect(page.getByLabel('Макет', { exact: true })).toBeVisible();
+  await expect(blockLayout(page)).toBeVisible();
   await expect(page.locator('.local-line')).toHaveCount(0);
 });
 

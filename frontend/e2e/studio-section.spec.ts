@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { account, login, noOverflow, requireMVP, seedCatalog } from './mvp-fixtures';
 import { uploadFixture } from './media-fixture';
-import { studioSwipe, addStudioBlock, chooseStudioPhoto } from './studio-fixtures';
+import { studioSwipe, addStudioBlock, chooseStudioPhoto, blockLayout } from './studio-fixtures';
 
 test.use({ hasTouch: true });
 test('photo order and custom section stay in the draft until publication', async ({
@@ -97,11 +97,11 @@ test('photo order and custom section stay in the draft until publication', async
     const section = preview.locator('[data-brand-block="custom-section"]');
     await expect(section.locator('h2')).toHaveText('Новая серия');
     for (const layout of ['50/50', 'Во всю ширину', 'Три колонки']) {
-      await page.getByLabel('Макет', { exact: true }).selectOption(layout);
+      await blockLayout(page).selectOption(layout);
     }
     for (let i = 1; i <= 3; i++) await page.getByLabel('Текст колонки ' + i).fill('Номер ' + i);
     await page.getByLabel('Порядок на телефоне').selectOption('312');
-    await page.getByLabel('Макет', { exact: true }).selectOption('70/30');
+    await blockLayout(page).selectOption('70/30');
     await expect(section.locator('h2')).toHaveText('Новая серия');
     await page.getByRole('button', { name: 'Структура', exact: true }).click();
     await page
@@ -113,6 +113,7 @@ test('photo order and custom section stay in the draft until publication', async
     async function openPhoneCanvas() {
       await page.getByRole('button', { name: 'Холст', exact: true }).tap();
       await page.getByRole('button', { name: 'Телефон', exact: true }).tap();
+      await page.getByRole('button', { name: 'Закрыть подсказку', exact: true }).tap();
       await expect(page.locator('iframe[title="Предпросмотр витрины"]')).toBeVisible();
     }
     await openPhoneCanvas();
@@ -178,7 +179,7 @@ test('photo order and custom section stay in the draft until publication', async
       .locator('[data-editor-block="custom-section"]')
       .getByRole('button', { name: /Настроить/ })
       .click();
-    await page.getByLabel('Макет', { exact: true }).selectOption('Три колонки');
+    await blockLayout(page).selectOption('Три колонки');
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(
       page.getByText('Черновик сохранён. Витрина не изменилась', { exact: true }),
@@ -280,6 +281,16 @@ test('photo order and custom section stay in the draft until publication', async
           if (width === 390) {
             await page.setViewportSize({ width, height: 900 });
             await openPhoneCanvas();
+            if (columns) {
+              // Center the gap between the stacked photos so both drag handles fit.
+              await section.locator('[data-section-photo="1"]').evaluate((photo) => {
+                const view = photo.ownerDocument.defaultView!;
+                view.scrollBy({
+                  top: photo.getBoundingClientRect().top - view.innerHeight / 2,
+                  behavior: 'instant',
+                });
+              });
+            }
           }
           await expect(buttons.first()).toBeVisible();
           await expect(buttons.nth(1)).toBeVisible();
@@ -301,7 +312,7 @@ test('photo order and custom section stay in the draft until publication', async
       .locator('[data-editor-block="custom-section"]')
       .getByRole('button', { name: /Настроить/ })
       .click();
-    await page.getByLabel('Макет', { exact: true }).selectOption('70/30');
+    await blockLayout(page).selectOption('70/30');
     await expect(page.getByLabel('Вещь бренда').locator('option:checked')).toHaveText(
       'Товар недоступен',
     );
