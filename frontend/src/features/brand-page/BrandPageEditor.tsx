@@ -1,3 +1,7 @@
+import { StudioDialog } from './StudioDialog';
+import { PhoneLayoutControls } from './PhoneLayoutControls';
+import { PhoneOrder } from './CompositionSettings';
+import { missingPhoneBlocks, type PhoneLayout } from '../../lib/brand-page';
 import { CampaignControls } from './CampaignControls';
 import { type LocalCampaign, VideoPreview, VideoControls, videoID } from './LocalVideo';
 import { LookControls, LookLayer, lookIDs } from './ShopLook';
@@ -311,11 +315,21 @@ function BrandPageForm({
 
   // Only the transient positions live outside the ordinary draft. Both surfaces
   // consume this same order. Splicing in ascending order also handles adjacent slots.
+  const phoneMode = !sectionMode && device === 'mobile';
+  const separate = phoneMode && config.phone_layout?.mode === 'separate';
+  const phoneMissing = missingPhoneBlocks(config);
+  function changePhone(layout: PhoneLayout) {
+    setUndo(undefined);
+    setCropTarget(undefined);
+    setStylePanel(false);
+    editConfig({ ...config, phone_layout: layout });
+  }
   const ids = useMemo(() => {
+    if (separate && config.phone_layout) return config.phone_layout.block_ids;
     const order = config.blocks.map((item) => item.id);
     if (sectionMode) for (const { id, index } of placements) order.splice(index, 0, id);
     return order;
-  }, [config.blocks, placements]);
+  }, [config.blocks, placements, separate, config.phone_layout]);
   const rows = ids.map((id) => {
     const block = config.blocks.find((item) => item.id === id);
     if (block) {
@@ -357,6 +371,36 @@ function BrandPageForm({
       detail: custom ? undefined : ((outfit ? look : collection)?.ids.length ?? 0) + '/3',
     };
   });
+  const phoneLayout = config.phone_layout;
+  const independent = phoneLayout?.mode === 'separate';
+  const [starting, setStarting] = useState(false);
+  const layoutControl = useRef<HTMLInputElement>(null);
+  const phoneButton = useRef<HTMLButtonElement>(null);
+  const [tip, setTip] = useState<'new' | 'visible' | 'done'>('new');
+  function previewPhone() {
+    setDevice('mobile');
+    if (!sectionMode && tip === 'new') setTip(independent ? 'done' : 'visible');
+  }
+  function chooseLayout(enabled: boolean) {
+    if (!phoneLayout) {
+      if (enabled) setStarting(true);
+      return;
+    }
+    setTip('done');
+    changePhone({ ...phoneLayout, mode: enabled ? 'separate' : 'shared' });
+  }
+  function finishStart(start?: 'copy' | 'blank') {
+    if (start && !phoneLayout && idle) {
+      setTip('done');
+      changePhone({
+        mode: 'separate',
+        block_ids: start === 'blank' ? [] : config.blocks.map((b) => b.id),
+      });
+      setDevice('mobile');
+    }
+    setStarting(false);
+    requestAnimationFrame(() => layoutControl.current?.focus());
+  }
   const slots = sectionMode
     ? placements.map(({ id, index }) => ({
         index,
@@ -630,6 +674,10 @@ function BrandPageForm({
       editConfig({
         ...config,
         blocks,
+        phone_layout: config.phone_layout && {
+          ...config.phone_layout,
+          block_ids: config.phone_layout.block_ids.filter((item) => item !== id),
+        },
         schema_version:
           block.type === 'story' && config.schema_version < 3
             ? 3
@@ -683,7 +731,9 @@ function BrandPageForm({
     order.splice(destination, 0, moved);
     const blocks = order.flatMap((row) => (row.block ? [row.block] : []));
     if (sectionMode) setPlacements(placementsFor(order.map((row) => row.id)));
-    if (blocks.some((item, i) => item !== config.blocks[i])) {
+    if (separate) {
+      changePhone({ mode: 'separate', block_ids: order.map((row) => row.id) });
+    } else if (blocks.some((item, i) => item !== config.blocks[i])) {
       setUndo({ before: config, after: blocks });
       editConfig({ ...config, blocks });
     }
@@ -704,6 +754,7 @@ function BrandPageForm({
     canPublish &&
     !incomplete &&
     !missingVideo &&
+    !phoneMissing.length &&
     !dirty &&
     !!saved.revision &&
     !isPublished;
@@ -786,7 +837,10 @@ function BrandPageForm({
     });
   }
 
-  const selectedBlock = config.blocks.find((block) => block.id === highlight) || config.blocks[0];
+  const selectedBlock =
+    config.blocks.find(
+      (block) => block.id === (separate && !ids.includes(highlight) ? ids[0] : highlight),
+    ) || config.blocks[0];
   const selectedID = editingLocal ? highlight : selectedBlock.id;
   const block = selectedBlock;
   const definition = brandPageBlocks[block.type];
@@ -865,8 +919,90 @@ function BrandPageForm({
       });
     });
   }
+  const layoutTip = !sectionMode && tip === 'visible' && !independent && device === 'mobile' && (
+    <div className="layout-tip">
+      <p role="status">
+        Сейчас мобильный предпросмотр. Чтобы настроить телефон отдельно, выберите режим “Отдельно
+        для телефона” в настройках макета.
+      </p>
+      {phone && (
+        <button
+          type="button"
+          onClick={() => {
+            setTip('done');
+            openProperties();
+            requestAnimationFrame(() => layoutControl.current?.focus());
+          }}
+        >
+          К настройкам макета
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="Закрыть подсказку"
+        onClick={() => {
+          setTip('done');
+          phoneButton.current?.focus();
+        }}
+      >
+        ×
+      </button>
+    </div>
+  );
+  const layoutChoice = (
+    <div className="layout-choice">
+      <div role="radiogroup" aria-label="Макет">
+        <span>Макет:</span>
+        <div className="layout-modes">
+          <label>
+            <input
+              type="radio"
+              disabled={!idle}
+              name={previewID + '-layout'}
+              checked={!independent}
+              onChange={() => chooseLayout(false)}
+            />
+            Общий
+          </label>
+          <label>
+            <input
+              ref={layoutControl}
+              type="radio"
+              disabled={!idle}
+              name={previewID + '-layout'}
+              checked={independent}
+              onChange={() => chooseLayout(true)}
+            />
+            Отдельно для телефона
+          </label>
+        </div>
+      </div>
+      {phoneLayout && !independent && <small role="status">Отдельный макет можно вернуть</small>}
+      {!phone && layoutTip}
+    </div>
+  );
   return (
-    <section className="brand-builder studio-workspace">
+    <section
+      className="brand-builder studio-workspace"
+      data-phone-layout={!sectionMode || undefined}
+    >
+      {starting && (
+        <StudioDialog title="Отдельный макет для телефона" close={() => finishStart()}>
+          <div className="layout-start">
+            <p>
+              Пустой макет затронет только черновик телефона. Версия компьютера останется прежней.
+            </p>
+            <p>Тексты и фото останутся общими. Витрина изменится после публикации.</p>
+            <Button onClick={() => finishStart('copy')}>Начать с версии компьютера</Button>
+            <Button variant="outline" onClick={() => finishStart('blank')}>
+              Начать с пустого макета
+            </Button>
+            <Button variant="ghost" onClick={() => finishStart()}>
+              Отмена
+            </Button>
+          </div>
+        </StudioDialog>
+      )}
       <header className="studio-workspace__toolbar">
         <div className="studio-workspace__identity">
           <HeaderWordmark />
@@ -922,6 +1058,11 @@ function BrandPageForm({
       </header>
       <div className="studio-workspace__messages">
         <Notice error>{action.error}</Notice>
+        {phoneMissing.length > 0 && (
+          <Notice>
+            Для публикации добавьте на телефон: {phoneMissing.join(', ')}. Можно сохранить черновик.
+          </Notice>
+        )}
         {missingVideo && (
           <Notice>
             Видео кампании · Для публикации нужны видео и обложка. Можно сохранить черновик.
@@ -986,7 +1127,7 @@ function BrandPageForm({
             <span>
               {sectionMode
                 ? 'Всего ' + rows.length
-                : config.blocks.length + ' / ' + (config.schema_version === 1 ? 4 : 20)}
+                : rows.length + ' / ' + (config.schema_version === 1 ? 4 : 20)}
             </span>
             <Button
               variant="ghost"
@@ -1001,7 +1142,10 @@ function BrandPageForm({
               −
             </Button>
           </div>
-          {canUpgrade && (
+          {separate && (
+            <PhoneLayoutControls config={config} disabled={!idle} change={changePhone} />
+          )}
+          {!separate && canUpgrade && (
             <>
               <p className="field__hint">
                 Новое оформление обновляет только черновик. Для прежнего Hero выберите редакционное
@@ -1016,7 +1160,7 @@ function BrandPageForm({
               </Button>
             </>
           )}
-          {canUpgradeStyle && (
+          {!separate && canUpgradeStyle && (
             <Button
               variant="outline"
               disabled={uploads > 0 || action.busy || conflict}
@@ -1031,21 +1175,23 @@ function BrandPageForm({
             </Notice>
           )}
 
-          <Button
-            variant="outline"
-            ref={libraryButton}
-            disabled={config.blocks.length >= 20 || uploads > 0}
-            onClick={() =>
-              setInsertAt(
-                sectionMode && !section && !collection && !look && localVideo === undefined
-                  ? 'start'
-                  : selectedID,
-              )
-            }
-          >
-            Добавить блок
-          </Button>
-          {undo?.after === config.blocks && (
+          {!separate && (
+            <Button
+              variant="outline"
+              ref={libraryButton}
+              disabled={config.blocks.length >= 20 || uploads > 0}
+              onClick={() =>
+                setInsertAt(
+                  sectionMode && !section && !collection && !look && localVideo === undefined
+                    ? 'start'
+                    : selectedID,
+                )
+              }
+            >
+              Добавить блок
+            </Button>
+          )}
+          {!separate && undo?.after === config.blocks && (
             <Button
               variant="ghost"
               onClick={() => {
@@ -1053,6 +1199,7 @@ function BrandPageForm({
                   ...config,
                   schema_version: undo.before.schema_version,
                   blocks: undo.before.blocks,
+                  phone_layout: undo.before.phone_layout,
                 });
                 // Keep the original slot within the current gap between ordinary neighbors.
                 const gap = undo.deletion;
@@ -1162,15 +1309,31 @@ function BrandPageForm({
                         >
                           На холсте
                         </Button>
-                        {(!item.block || removable(item.block)) && (
+                        {separate ? (
                           <Button
                             variant="ghost"
-                            disabled={uploads > 0}
-                            aria-label={`Удалить ${label}`}
-                            onClick={() => removeBlock(item.id)}
+                            disabled={!idle}
+                            aria-label={`Убрать с телефона: ${label}`}
+                            onClick={() =>
+                              changePhone({
+                                mode: 'separate',
+                                block_ids: ids.filter((id) => id !== item.id),
+                              })
+                            }
                           >
-                            Удалить
+                            Убрать с телефона
                           </Button>
+                        ) : (
+                          (!item.block || removable(item.block)) && (
+                            <Button
+                              variant="ghost"
+                              disabled={uploads > 0}
+                              aria-label={`Удалить ${label}`}
+                              onClick={() => removeBlock(item.id)}
+                            >
+                              Удалить
+                            </Button>
+                          )
                         )}
                       </div>
                     </details>
@@ -1193,26 +1356,34 @@ function BrandPageForm({
           }}
         >
           <div className="studio-pane__heading">
-            <h3 id={previewID + '-title'} tabIndex={-1}>
+            {!sectionMode && !fullscreen && !phone && layoutChoice}
+            <h3 hidden={!sectionMode && !fullscreen} id={previewID + '-title'} tabIndex={-1}>
               {fullscreen ? 'Предпросмотр витрины' : 'Холст'}
             </h3>
             {!fullscreen && (
               <div className="studio-workspace__tools">
-                <div role="group" aria-label="Размер предпросмотра" className="studio-segments">
-                  <Button
-                    variant="ghost"
-                    aria-pressed={device === 'desktop'}
-                    onClick={() => setDevice('desktop')}
-                  >
-                    Компьютер
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    aria-pressed={device === 'mobile'}
-                    onClick={() => setDevice('mobile')}
-                  >
-                    Телефон
-                  </Button>
+                <div
+                  className={!sectionMode ? 'layout-size' : undefined}
+                  style={!sectionMode ? undefined : { display: 'contents' }}
+                >
+                  {!sectionMode && <span className="layout-preview-label">Предпросмотр</span>}
+                  <div role="group" aria-label="Размер предпросмотра" className="studio-segments">
+                    <Button
+                      variant="ghost"
+                      aria-pressed={device === 'desktop'}
+                      onClick={() => setDevice('desktop')}
+                    >
+                      Компьютер
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      aria-pressed={device === 'mobile'}
+                      ref={phoneButton}
+                      onClick={previewPhone}
+                    >
+                      Телефон
+                    </Button>
+                  </div>
                 </div>
                 <Button
                   variant="ghost"
@@ -1290,6 +1461,7 @@ function BrandPageForm({
               </>
             )}
           </div>
+          {phone && !fullscreen && layoutTip}
           {activeCrop && (
             <div className="studio-crop-bar">
               <span>Перетащите фото в рамке. Для точной настройки используйте ползунки.</span>
@@ -1314,6 +1486,7 @@ function BrandPageForm({
                 ? (doc, scale) => (
                     <>
                       {!fullscreen &&
+                        !separate &&
                         config.blocks.some(
                           (item) =>
                             (item.content.images?.length ?? 0) > 1 || photoSlots(item).length > 1,
@@ -1325,7 +1498,7 @@ function BrandPageForm({
                             move={movePhoto}
                           />
                         )}
-                      {outfitBlock && outfit?.photo && (
+                      {outfitBlock && ids.includes(outfitBlock.id) && outfit?.photo && (
                         <LookLayer
                           doc={doc}
                           scale={scale}
@@ -1334,7 +1507,7 @@ function BrandPageForm({
                           select={selectPin}
                           products={outfitProducts.data ?? []}
                           change={
-                            fullscreen || !lookAllowed
+                            fullscreen || separate || !lookAllowed
                               ? undefined
                               : (next) => changeBlock({ ...outfitBlock, look: next })
                           }
@@ -1369,7 +1542,7 @@ function BrandPageForm({
             focus={jump}
             selectedID={selectedID}
             crop={
-              activeCrop
+              activeCrop && !separate
                 ? {
                     target: activeCrop,
                     point: cropPoint,
@@ -1391,6 +1564,11 @@ function BrandPageForm({
           >
             <SiteHeader brand={brand} config={config} preview />
             <main>
+              {separate && !ids.length && (
+                <p style={{ padding: 32 }}>
+                  Макет телефона пуст. В «Структуре» добавьте блоки из версии компьютера.
+                </p>
+              )}
               <BrandPageRenderer
                 brand={brand}
                 config={config}
@@ -1408,44 +1586,49 @@ function BrandPageForm({
         </dialog>
         <aside
           className="studio-pane studio-properties"
-          aria-label={stylePanel ? 'Стиль страницы' : 'Свойства блока'}
+          aria-label={!separate && stylePanel ? 'Стиль страницы' : 'Свойства блока'}
         >
-          <div
-            className="studio-inspector__views studio-segments"
-            role="group"
-            aria-label="Режим настроек"
-          >
-            <Button
-              id={previewID + '-properties-inspector'}
+          {!sectionMode && phone && layoutChoice}
+          {!separate && (
+            <div
+              className="studio-inspector__views studio-segments"
+              role="group"
+              aria-label="Режим настроек"
+            >
+              <Button
+                id={previewID + '-properties-inspector'}
 
-              variant="ghost"
-              aria-pressed={!stylePanel}
-              onClick={openProperties}
-            >
-              Свойства блока
-            </Button>
-            <Button
-              id={previewID + '-style-inspector'}
-              variant="ghost"
-              aria-pressed={stylePanel}
-              onClick={openStyle}
-            >
-              Стиль страницы
-            </Button>
-          </div>
+                variant="ghost"
+                aria-pressed={!stylePanel}
+                onClick={openProperties}
+              >
+                Свойства блока
+              </Button>
+              <Button
+                id={previewID + '-style-inspector'}
+                variant="ghost"
+                aria-pressed={stylePanel}
+                onClick={openStyle}
+              >
+                Стиль страницы
+              </Button>
+            </div>
+          )}
           <div className="studio-pane__heading">
             <h3 ref={inspectorTitle} tabIndex={-1}>
-              {stylePanel
-                ? 'Стиль страницы'
-                : editingVideo
-                  ? 'Видео кампании'
-                  : editingLook
-                    ? 'Образ с фото'
-                    : editingCollection
-                      ? 'Подборка товаров'
-                      : editingSection
-                        ? 'Своя секция'
-                        : definition.label}
+              {separate && !ids.length
+                ? 'Телефон'
+                : stylePanel && !separate
+                  ? 'Стиль страницы'
+                  : editingVideo
+                    ? 'Видео кампании'
+                    : editingLook
+                      ? 'Образ с фото'
+                      : editingCollection
+                        ? 'Подборка товаров'
+                        : editingSection
+                          ? 'Своя секция'
+                          : definition.label}
             </h3>
             <Button
               variant="ghost"
@@ -1460,7 +1643,20 @@ function BrandPageForm({
               −
             </Button>
           </div>
-          {stylePanel ? (
+          {separate ? (
+            <div className="studio-inspector">
+              {!ids.length ? (
+                <p>Добавьте блоки в разделе «Структура».</p>
+              ) : (
+                <>
+                  {block.type === 'photo-text' && (
+                    <PhoneOrder block={block} change={(next) => changeBlock(next, 3)} />
+                  )}
+                  <p>Общий контент редактируется в режиме «Компьютер».</p>
+                </>
+              )}
+            </div>
+          ) : stylePanel ? (
             <div className="studio-inspector">
               {globalStyle && (
                 <LogoIdentitySettings

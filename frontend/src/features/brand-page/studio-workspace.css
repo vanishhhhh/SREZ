@@ -748,3 +748,200 @@
   box-shadow: 0 0 0 2px #202520;
   transform: translate(-2px, -2px);
 }
+
+[data-phone-layout] .studio-workspace__tools {
+  margin-inline-start: auto;
+  flex: none;
+  gap: 12px;
+}
+.layout-preview-label,
+.layout-choice span,
+.layout-choice small {
+  color: #655f52;
+  font-weight: 500;
+  font-size: 12px;
+}
+.layout-choice [role='radiogroup'],
+.layout-size {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.layout-start {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+.studio-dialog:has(> .layout-start) {
+  width: min(474px, calc(100% - 32px));
+  padding: 18px clamp(20px, 4vw, 28px) 12px;
+  border: 1px solid #ffffffc9;
+  border-radius: 24px;
+  background: #faf9f5;
+  box-shadow: 0 16px 56px #18191124;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .studio-dialog:has(> .layout-start) {
+    background: linear-gradient(140deg, #fffef9ee, #f3f2e8cc 65%, #e5e9d9cc);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+  }
+}
+.studio-dialog:has(> .layout-start)::backdrop {
+  background: rgb(26 29 22 / 36%);
+}
+.studio-dialog:has(> .layout-start) .studio-dialog__bar {
+  margin-bottom: 14px;
+}
+.studio-dialog:has(> .layout-start) .studio-dialog__bar h3 {
+  font-size: 20px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.studio-dialog:has(> .layout-start) .button {
+  border-radius: 14px;
+  min-height: 44px;
+}
+.studio-dialog:has(> .layout-start) .studio-dialog__bar .button {
+  padding-inline: 8px;
+  margin-right: -8px;
+  font-size: 12px;
+}
+.layout-start p {
+  margin: 0;
+  line-height: 1.5;
+}
+.layout-start p + p {
+  font-size: 13px;
+  color: #53554c;
+  margin-bottom: 12px;
+}
+.layout-start .button:nth-of-type(2) {
+  background: #ffffff65;
+  border-color: #272a2352;
+  color: #242421;
+}
+.layout-start .button:nth-of-type(2):hover {
+  background: #ffffffae;
+}
+@media (max-width: 1100px) {
+  .layout-choice,
+  .layout-size {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  [data-phone-layout] .studio-workspace__tools {
+    gap: 3px;
+  }
+  [data-phone-layout] .studio-canvas .studio-pane__heading {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .layout-choice small {
+    font-size: 10px;
+  }
+}
+.layout-modes {
+  display: flex;
+  background: #ddd9cf;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+.layout-modes label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 6px;
+  color: #49473e;
+}
+.layout-modes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.layout-modes label:has(:checked) {
+  background: #32382d;
+  color: white;
+}
+.layout-modes label:has(:focus-visible) {
+  outline: 2px solid #63512d;
+  outline-offset: 2px;
+}
+.layout-choice small {
+  display: block;
+  margin-top: 4px;
+}
+.layout-tip {
+  position: relative;
+  max-width: 430px;
+  margin-top: 8px;
+  padding: 10px 38px 10px 12px;
+  background: #f9f8f3;
+  border-left: 3px solid #777c61;
+  color: #383a31;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.layout-tip p {
+  margin: 0;
+}
+.layout-tip button {
+  font: inherit;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  min-height: 36px;
+  text-decoration: underline;
+}
+.layout-tip button:last-child {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  font-size: 21px;
+  text-decoration: none;
+}
+[data-phone-layout] .studio-pane__heading:has(.layout-tip) {
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .studio-properties .layout-choice {
+    margin-bottom: 14px;
+  }
+  .layout-choice [role='radiogroup'] {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .layout-modes label {
+    min-height: 44px;
+  }
+  .studio-canvas[open]:has(> .layout-tip) {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .studio-canvas > .layout-tip ~ .studio-canvas__surface {
+    grid-row: 4;
+  }
+  .studio-canvas > .layout-tip {
+    margin: 0 0 8px;
+  }
+  .layout-tip button {
+    min-height: 44px;
+  }
+}

@@ -351,3 +351,58 @@ func TestBrandPageLookRollout(t *testing.T) {
 	look.Pins = []entities.LookPin{pin}
 	invalid()
 }
+
+func TestPostgresBrandPagePhoneLayout(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	ctx := context.Background()
+	owner := managedUser(t, usecase.NewUsers(postgresql.NewUsers(db)), "phone_owner")
+	service := usecase.NewManagement(postgresql.NewManagement(db))
+	brand, err := service.CreateBrand(ctx, owner, "Phone layout", "phone-layout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := brand.ID()
+	state, err := service.EditBrandPage(ctx, owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := state.Draft
+	save := func(draft entities.BrandPageConfig) {
+		t.Helper()
+		state, err = service.SaveBrandPage(ctx, owner, id, state.Revision, draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(legacy)
+	state, err = service.PublishBrandPage(ctx, owner, id, state.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := legacy
+	draft.PhoneLayout = &entities.BrandPhoneLayout{Mode: "separate", BlockIDs: []string{}}
+	save(draft)
+	if _, err = service.PublishBrandPage(ctx, owner, id, state.Revision); !errors.Is(err, entities.ErrInvalidValue) {
+		t.Fatal("empty phone publication", err)
+	}
+	state, err = service.EditBrandPage(ctx, owner, id)
+	if err != nil || state.Published == nil || state.Published.PhoneLayout != nil || state.Draft.PhoneLayout == nil || state.Draft.PhoneLayout.BlockIDs == nil {
+		t.Fatal("snapshot isolation", err)
+	}
+	draft.PhoneLayout = &entities.BrandPhoneLayout{Mode: "shared", BlockIDs: []string{"products", "hero", "story"}}
+	save(draft)
+	if _, err = service.SaveBrandPage(ctx, owner, id, state.Revision, legacy); !errors.Is(err, usecase.ErrConflict) {
+		t.Fatal("legacy client erased phone draft", err)
+	}
+	state, err = service.EditBrandPage(ctx, owner, id)
+	if err != nil || state.Draft.PhoneLayout == nil || len(state.Draft.PhoneLayout.BlockIDs) != 3 {
+		t.Fatal("missing retained phone", err)
+	}
+	state.Draft.PhoneLayout.Mode = "separate"
+	save(state.Draft)
+	live, err := service.PublishBrandPage(ctx, owner, id, state.Revision)
+	if err != nil || live.Published == nil || live.Published.PhoneLayout == nil || live.Published.PhoneLayout.BlockIDs[0] != "products" || live.Published.Blocks[0].ID != "hero" {
+		t.Fatal("phone and desktop order", err)
+	}
+}

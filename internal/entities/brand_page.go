@@ -64,6 +64,7 @@ type BrandPageBlock struct {
 }
 
 type BrandPageConfig struct {
+	PhoneLayout   *BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *BrandLogoIdentity `json:"logo,omitempty"`
 	Style         *BrandGlobalStyle  `json:"style,omitempty"`
 	Typography    *BrandTypography   `json:"typography,omitempty"`
@@ -128,6 +129,9 @@ func (p BrandPageConfig) Validate() error {
 			return invalid("page.block.composition")
 		}
 		ids[block.ID], types[block.Type] = true, true
+	}
+	if !p.PhoneLayout.valid(ids) {
+		return invalid("page.phone_layout")
 	}
 	if (!identity && !types[BrandPageHero]) || !types[BrandPageProducts] || (p.SchemaVersion < BrandPageCompositionVersion && !types[BrandPageStory]) {
 		return invalid("page.required_blocks")
