@@ -367,10 +367,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .catalog-page .product-tile__waiting {
+  .product-tile__waiting {
     animation: none;
   }
-  .catalog-page .product-tile__angle {
+  .product-tile__angle {
     transform: none;
   }
 }

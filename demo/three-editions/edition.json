@@ -1,0 +1,709 @@
+[
+  {
+    "key": "perekroy",
+    "slug": "perekroy-demo",
+    "description": "ПЕРЕКРОЙ переносит линии спортивной разметки на одежду. Мы разбираем форму на детали, смещаем швы и собираем их заново. В этой серии тонкий кант соединяет оливковую олимпийку и графитовую юбку. Демонстрационный бренд SREZ.",
+    "page": {
+      "schema_version": 5,
+      "appearance": {
+        "background_color": "#E9E1CE",
+        "text_color": "#211B1A",
+        "accent_color": "#762C42"
+      },
+      "logo": {
+        "mode": "image"
+      },
+      "style": {
+        "spacing": "compact",
+        "button": "outline"
+      },
+      "typography": {
+        "preset": "architectural",
+        "heading_font": "sans",
+        "body_font": "srez",
+        "size": "medium",
+        "weight": "bold",
+        "tracking": "tight",
+        "align": "start"
+      },
+      "header": {
+        "mode": "custom",
+        "background": "#E9E1CE",
+        "text": "#211B1A",
+        "border": "none"
+      },
+      "blocks": [
+        {
+          "id": "hero",
+          "type": "hero",
+          "layout": "full-width",
+          "content": {
+            "source": "campaign",
+            "size": "large"
+          },
+          "campaign": {
+            "desktop_media_id": 99901,
+            "mobile_media_id": 99902,
+            "desktop_crop": {
+              "x": 0.74,
+              "y": 0.27
+            },
+            "mobile_crop": {
+              "x": 0.5,
+              "y": 0.26
+            },
+            "heading": "custom",
+            "title": "После игры",
+            "horizontal": "start",
+            "vertical": "center",
+            "overlay": 3,
+            "direction": {
+              "desktop": {
+                "font": "sans",
+                "align": "start",
+                "size": "medium",
+                "weight": "bold",
+                "tracking": "tight",
+                "button": "outline"
+              },
+              "mobile": {
+                "horizontal": "start",
+                "vertical": "bottom",
+                "align": "start",
+                "size": "medium",
+                "overlay": 12
+              },
+              "cta": "Смотреть коллекцию"
+            }
+          }
+        },
+        {
+          "id": "catalog",
+          "type": "products",
+          "layout": "grid",
+          "content": {
+            "source": "brand_catalog"
+          },
+          "catalog": {
+            "mode": "custom",
+            "background": "#E9E1CE",
+            "text": "#211B1A",
+            "card": "transparent",
+            "border": "none",
+            "heading": "custom",
+            "title": "Форма на каждый день"
+          }
+        },
+        {
+          "id": "detail",
+          "type": "photo-text",
+          "layout": "photo-right",
+          "content": {
+            "source": "editorial",
+            "images": [
+              {
+                "media_id": 185,
+                "ratio": "landscape",
+                "alt": "Молочная лента и ручная строчка на бордовом трикотаже"
+              }
+            ],
+            "columns": "photo-55",
+            "title": "Линия движения",
+            "text": "На бордовом топе широкая лента уходит с плеча к бедру. На олимпийке от неё остаётся тонкий кант. Его подхватывает край юбки, а в шаге под графитовой тканью мелькает бордовая складка."
+          },
+          "section_style": {
+            "mode": "custom",
+            "background": "#482330",
+            "text": "#F4ECDB",
+            "width": "full",
+            "gutter": "standard"
+          },
+          "composition": {
+            "vertical": "center",
+            "spacing": "compact",
+            "text_width": "regular"
+          }
+        },
+        {
+          "id": "pair",
+          "type": "shop-look",
+          "layout": "look",
+          "content": {
+            "source": "look"
+          },
+          "look": {
+            "photo": 99903,
+            "ratio": "4:5",
+            "align": "center",
+            "pins": [
+              {
+                "product_id": 99001,
+                "x": 0.51,
+                "y": 0.255
+              },
+              {
+                "product_id": 99002,
+                "x": 0.425,
+                "y": 0.586
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "editorial_images": {
+      "99901": "images/perekroy-campaign.webp",
+      "99902": "images/perekroy-p6-worn.webp",
+      "99903": "images/perekroy-p7-worn.webp"
+    },
+    "additional_images": [
+      {
+        "key": "razmetka",
+        "name": "Куртка «Разметка»",
+        "image": "images/perekroy-p1-worn.webp"
+      },
+      {
+        "key": "kosoy-hod",
+        "name": "Брюки «Косой ход»",
+        "image": "images/perekroy-p2-worn.webp"
+      },
+      {
+        "key": "setka",
+        "name": "Жилет «Сетка»",
+        "image": "images/perekroy-p3-worn.webp"
+      },
+      {
+        "key": "trenirovochnyy-02",
+        "name": "Топ «Тренировочный 02»",
+        "image": "images/perekroy-p4-worn.webp"
+      },
+      {
+        "key": "rukav",
+        "name": "Сумка «Рукав»",
+        "image": "images/perekroy-p5-worn.webp"
+      }
+    ],
+    "products": [
+      {
+        "name": "Олимпийка «Дуга»",
+        "category": "outerwear",
+        "color": "Тёмная олива",
+        "materials": [
+          "Хлопковая саржа"
+        ],
+        "description": "Короткая олимпийка из плотной саржи. Светлый кант огибает плечо, пересекает молнию и уходит к поясу. Рукав реглан собран у манжеты, воротник можно застегнуть до самого верха. Концепт для демонстрации SREZ.",
+        "price_kopecks": 1399000,
+        "ref": 99001,
+        "images": [
+          "images/perekroy-p6.webp",
+          "images/perekroy-p6-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      },
+      {
+        "name": "Юбка «Вираж»",
+        "category": "other",
+        "color": "Графит / бордо",
+        "materials": [
+          "Хлопок",
+          "Полиамид"
+        ],
+        "description": "Юбка миди с запахом и широким поясом. Молочный кант очерчивает край переднего полотна. В шаге из-под него открывается узкая бордовая вставка. Концепт для демонстрации SREZ.",
+        "price_kopecks": 979000,
+        "ref": 99002,
+        "images": [
+          "images/perekroy-p7.webp",
+          "images/perekroy-p7-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      }
+    ]
+  },
+  {
+    "key": "fantom",
+    "slug": "fantom-pechati-demo",
+    "description": "ФАНТОМ ПЕЧАТИ работает со следами трафарета. В одной серии краска ложится на весь рукав, в другой от принта остаётся только тень кармана и точка оранжевой нити. Демонстрационный бренд SREZ.",
+    "page": {
+      "schema_version": 5,
+      "appearance": {
+        "background_color": "#17161A",
+        "text_color": "#F2EDE6",
+        "accent_color": "#FF804A"
+      },
+      "logo": {
+        "mode": "image"
+      },
+      "style": {
+        "spacing": "compact",
+        "button": "outline"
+      },
+      "typography": {
+        "preset": "mono",
+        "heading_font": "mono",
+        "body_font": "srez",
+        "size": "medium",
+        "weight": "bold",
+        "tracking": "tight",
+        "align": "start"
+      },
+      "header": {
+        "mode": "custom",
+        "background": "#17161A",
+        "text": "#F2EDE6",
+        "border": "none"
+      },
+      "blocks": [
+        {
+          "id": "hero",
+          "type": "hero",
+          "layout": "full-width",
+          "content": {
+            "source": "campaign",
+            "size": "large"
+          },
+          "campaign": {
+            "desktop_media_id": 99901,
+            "mobile_media_id": 99902,
+            "desktop_crop": {
+              "x": 0.74,
+              "y": 0.27
+            },
+            "mobile_crop": {
+              "x": 0.5,
+              "y": 0.26
+            },
+            "heading": "custom",
+            "title": "Дубль 02",
+            "horizontal": "start",
+            "vertical": "center",
+            "overlay": 3,
+            "direction": {
+              "desktop": {
+                "font": "mono",
+                "align": "start",
+                "size": "medium",
+                "weight": "bold",
+                "tracking": "tight",
+                "button": "outline"
+              },
+              "mobile": {
+                "horizontal": "start",
+                "vertical": "bottom",
+                "align": "start",
+                "size": "medium",
+                "overlay": 12
+              },
+              "cta": "Смотреть коллекцию"
+            }
+          }
+        },
+        {
+          "id": "catalog",
+          "type": "products",
+          "layout": "grid",
+          "content": {
+            "source": "brand_catalog"
+          },
+          "catalog": {
+            "mode": "custom",
+            "background": "#17161A",
+            "text": "#F2EDE6",
+            "card": "transparent",
+            "border": "none",
+            "heading": "custom",
+            "title": "Тираж в наличии"
+          }
+        },
+        {
+          "id": "detail",
+          "type": "photo-text",
+          "layout": "photo-right",
+          "content": {
+            "source": "editorial",
+            "images": [
+              {
+                "media_id": 198,
+                "ratio": "landscape",
+                "alt": "Сетка и оранжевый оттиск на тёмной ткани"
+              }
+            ],
+            "columns": "photo-55",
+            "title": "Сдвиг краски",
+            "text": "У лонгслива оранжевая краска ложится сразу в несколько слоёв. На рубашке тот же приём заметен только вблизи. Из-под кармана выглядывает его бледный отпечаток."
+          },
+          "section_style": {
+            "mode": "custom",
+            "background": "#282629",
+            "text": "#F5F1E9",
+            "width": "full",
+            "gutter": "standard"
+          },
+          "composition": {
+            "vertical": "center",
+            "spacing": "compact",
+            "text_width": "regular"
+          }
+        },
+        {
+          "id": "pair",
+          "type": "shop-look",
+          "layout": "look",
+          "content": {
+            "source": "look"
+          },
+          "look": {
+            "photo": 99903,
+            "ratio": "4:5",
+            "align": "center",
+            "pins": [
+              {
+                "product_id": 99001,
+                "x": 0.55,
+                "y": 0.29
+              },
+              {
+                "product_id": 99002,
+                "x": 0.43,
+                "y": 0.68
+              }
+            ]
+          }
+        },
+        {
+          "id": "film",
+          "type": "campaign-video",
+          "layout": "video",
+          "content": {
+            "source": "video"
+          },
+          "video": {
+            "clip": 200,
+            "cover": 199
+          }
+        }
+      ]
+    },
+    "editorial_images": {
+      "99901": "images/fantom-campaign.webp",
+      "99902": "images/fantom-p6-worn.webp",
+      "99903": "images/fantom-p7-worn.webp"
+    },
+    "additional_images": [
+      {
+        "key": "probnyy-ottisk",
+        "name": "Бомбер «Пробный оттиск»",
+        "image": "images/fantom-p1-worn.webp"
+      },
+      {
+        "key": "sdvig",
+        "name": "Деним «Сдвиг»",
+        "image": "images/fantom-p2-worn.webp"
+      },
+      {
+        "key": "prozhog",
+        "name": "Туника «Прожог»",
+        "image": "images/fantom-p3-worn.webp"
+      },
+      {
+        "key": "perenos",
+        "name": "Лонгслив «Перенос»",
+        "image": "images/fantom-p4-worn.webp"
+      },
+      {
+        "key": "plyonka",
+        "name": "Сумка «Плёнка»",
+        "image": "images/fantom-p5-worn.webp"
+      }
+    ],
+    "products": [
+      {
+        "name": "Рубашка «Дубль»",
+        "category": "other",
+        "color": "Дымчатый графит",
+        "materials": [
+          "Хлопковый поплин"
+        ],
+        "description": "Свободная рубашка со спущенным плечом и скрытой застёжкой. Из-под нагрудного кармана выступает его отпечаток. В верхнем углу — короткая закрепка оранжевой нитью. Концепт для демонстрации SREZ.",
+        "price_kopecks": 1149000,
+        "ref": 99001,
+        "images": [
+          "images/fantom-p6.webp",
+          "images/fantom-p6-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      },
+      {
+        "name": "Джинсы «Растр»",
+        "category": "pants",
+        "color": "Выстиранный чёрный",
+        "materials": [
+          "Хлопковый деним"
+        ],
+        "description": "Широкие джинсы из плотного чёрного денима. По краям ткань высветлена, на маленьком кармане видна оранжевая закрепка. Удлинённые прямые штанины ложатся складками на обувь. Концепт для демонстрации SREZ.",
+        "price_kopecks": 1299000,
+        "ref": 99002,
+        "images": [
+          "images/fantom-p7.webp",
+          "images/fantom-p7-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      }
+    ]
+  },
+  {
+    "key": "forma",
+    "slug": "obratnaya-forma-demo",
+    "description": "ОБРАТНАЯ ФОРМА исследует, как ткань держит объём. Складку у плеча мы оставляем свободной, а на юбке закладываем её внутрь. Оттенки тёплого мела и тёмного какао подчёркивают рельеф. Демонстрационный бренд SREZ.",
+    "page": {
+      "schema_version": 5,
+      "appearance": {
+        "background_color": "#EEEAE2",
+        "text_color": "#27241F",
+        "accent_color": "#764735"
+      },
+      "logo": {
+        "mode": "image"
+      },
+      "style": {
+        "spacing": "compact",
+        "button": "outline"
+      },
+      "typography": {
+        "preset": "editorial",
+        "heading_font": "serif",
+        "body_font": "srez",
+        "size": "medium",
+        "weight": "regular",
+        "tracking": "normal",
+        "align": "start"
+      },
+      "header": {
+        "mode": "custom",
+        "background": "#EEEAE2",
+        "text": "#27241F",
+        "border": "none"
+      },
+      "blocks": [
+        {
+          "id": "hero",
+          "type": "hero",
+          "layout": "full-width",
+          "content": {
+            "source": "campaign",
+            "size": "large"
+          },
+          "campaign": {
+            "desktop_media_id": 99901,
+            "mobile_media_id": 99902,
+            "desktop_crop": {
+              "x": 0.24,
+              "y": 0.27
+            },
+            "mobile_crop": {
+              "x": 0.5,
+              "y": 0.26
+            },
+            "heading": "custom",
+            "title": "По косой",
+            "horizontal": "end",
+            "vertical": "center",
+            "overlay": 3,
+            "direction": {
+              "desktop": {
+                "font": "serif",
+                "align": "end",
+                "size": "medium",
+                "weight": "regular",
+                "tracking": "tight",
+                "button": "outline"
+              },
+              "mobile": {
+                "horizontal": "start",
+                "vertical": "bottom",
+                "align": "start",
+                "size": "medium",
+                "overlay": 12
+              },
+              "cta": "Смотреть коллекцию"
+            }
+          }
+        },
+        {
+          "id": "catalog",
+          "type": "products",
+          "layout": "grid",
+          "content": {
+            "source": "brand_catalog"
+          },
+          "catalog": {
+            "mode": "custom",
+            "background": "#EEEAE2",
+            "text": "#27241F",
+            "card": "transparent",
+            "border": "none",
+            "heading": "custom",
+            "title": "Коллекция"
+          }
+        },
+        {
+          "id": "detail",
+          "type": "photo-text",
+          "layout": "photo-left",
+          "content": {
+            "source": "editorial",
+            "images": [
+              {
+                "media_id": 211,
+                "ratio": "landscape",
+                "alt": "Диагональная складка светлой ткани поверх полупрозрачного коричневого слоя"
+              }
+            ],
+            "columns": "photo-55",
+            "title": "Одна складка",
+            "text": "На блузе складка начинается у плеча и мягко ложится на талию. На юбке мы прячем её внутрь. Плотный креп держит форму, и складка раскрывается только при шаге."
+          },
+          "section_style": {
+            "mode": "custom",
+            "background": "#DFD5C7",
+            "text": "#28221F",
+            "width": "full",
+            "gutter": "standard"
+          },
+          "composition": {
+            "vertical": "center",
+            "spacing": "compact",
+            "text_width": "regular"
+          }
+        },
+        {
+          "id": "pair",
+          "type": "shop-look",
+          "layout": "look",
+          "content": {
+            "source": "look"
+          },
+          "look": {
+            "photo": 99903,
+            "ratio": "4:5",
+            "align": "center",
+            "pins": [
+              {
+                "product_id": 99001,
+                "x": 0.46,
+                "y": 0.235
+              },
+              {
+                "product_id": 99002,
+                "x": 0.55,
+                "y": 0.585
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "editorial_images": {
+      "99901": "images/forma-campaign.webp",
+      "99902": "images/forma-p6-worn.webp",
+      "99903": "images/forma-p7-worn.webp"
+    },
+    "additional_images": [
+      {
+        "key": "polost",
+        "name": "Куртка «Полость»",
+        "image": "images/forma-p1-worn.webp"
+      },
+      {
+        "key": "obratnaya-skladka",
+        "name": "Брюки «Обратная складка»",
+        "image": "images/forma-p2-worn.webp"
+      },
+      {
+        "key": "okis",
+        "name": "Оболочка «Окись»",
+        "image": "images/forma-p3-worn.webp"
+      },
+      {
+        "key": "torets",
+        "name": "Топ «Торец»",
+        "image": "images/forma-p4-worn.webp"
+      },
+      {
+        "key": "sgib",
+        "name": "Сумка «Сгиб»",
+        "image": "images/forma-p5-worn.webp"
+      }
+    ],
+    "products": [
+      {
+        "name": "Блуза «Уступ»",
+        "category": "other",
+        "color": "Тёплый мел",
+        "materials": [
+          "Хлопок",
+          "Шёлк"
+        ],
+        "description": "Блуза с вырезом лодочкой и длинным прямым рукавом. Одна глубокая складка от плеча до бокового шва даёт мягкую драпировку на талии. Концепт для демонстрации SREZ.",
+        "price_kopecks": 1279000,
+        "ref": 99001,
+        "images": [
+          "images/forma-p6.webp",
+          "images/forma-p6-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      },
+      {
+        "name": "Юбка «Отвес»",
+        "category": "other",
+        "color": "Горький шоколад",
+        "materials": [
+          "Шерстяной креп"
+        ],
+        "description": "Юбка до середины икры из матового шерстяного крепа. Смещённая встречная складка раскрывается от бедра и даёт свободу шага. Узкий пояс и потайная застёжка сохраняют чистую линию талии. Концепт для демонстрации SREZ.",
+        "price_kopecks": 1489000,
+        "ref": 99002,
+        "images": [
+          "images/forma-p7.webp",
+          "images/forma-p7-worn.webp"
+        ],
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "stock_per_size": 3
+      }
+    ]
+  }
+]

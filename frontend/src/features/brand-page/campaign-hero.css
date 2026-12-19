@@ -248,7 +248,27 @@
   }
 }
 
-.campaign-hero--full-width > .campaign-hero__photo + .campaign-hero__copy h1[data-hero-readable] {
+.campaign-hero--full-width
+  > .campaign-hero__photo
+  + .campaign-hero__copy:not([data-shade])
+  h1[data-hero-readable] {
   padding: 0.18em 0.32em;
   background: rgb(0 0 0 / 72%);
+}
+
+/* Keep the model visible opposite the title, or above it on the portrait cover. */
+.campaign-hero__copy[data-shade] {
+  --shade-direction: to right;
+  background: linear-gradient(var(--shade-direction), rgb(0 0 0 / 62%), transparent 72%);
+}
+
+.campaign-hero__copy[data-shade='end'] {
+  --shade-direction: to left;
+}
+
+@container (width <= 550px) {
+  .campaign-hero__copy[data-shade] {
+    --shade-direction: to top;
+    min-height: clamp(360px, 112cqi, 540px);
+  }
 }

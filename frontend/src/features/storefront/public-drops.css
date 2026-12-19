@@ -131,6 +131,12 @@
   position: absolute;
   inset: 0;
 }
+.brand-releases .release-photo {
+  aspect-ratio: 16 / 9;
+}
+.brand-releases .release-photo img {
+  object-fit: contain;
+}
 .campaigns .release-copy {
   padding-top: 18px;
   display: flex;
@@ -254,7 +260,7 @@
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .campaigns .release-grid a:hover img {
+  .campaigns:not(.brand-releases) .release-grid a:hover img {
     transform: scale(1.025);
   }
 }

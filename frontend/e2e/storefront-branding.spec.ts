@@ -129,7 +129,7 @@ async function fixtures(page: Page, authenticated = false) {
             is_available: true,
             available_colors: ['Графит'],
             available_sizes: ['S'],
-            colors: [],
+            colors: [{ id: 1, color: 'Графит', preview_image_url: '/media/assets/92/content' }],
           },
         ],
         headers: {
@@ -177,6 +177,33 @@ async function logoFits(page: Page, name: string) {
   expect(bounds.width / bounds.height).toBeCloseTo(bounds.ratio, 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
+
+test('brand catalog changes photos without changing the brand grid', async ({ page }) => {
+  await fixtures(page);
+  await page.route('**/api/products/42', (route) =>
+    route.fulfill({
+      json: {
+        ...product,
+        colors: [
+          {
+            ...product.colors[0],
+            images: ['/media/assets/92/content', '/media/assets/94/content'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/brands/brand-1');
+  const grid = page.locator('.brand-page-products .product-grid');
+  await expect(grid).not.toHaveClass(/product-grid--catalog/);
+  const gallery = grid.locator('.product-tile__visual--gallery');
+  await gallery.scrollIntoViewIfNeeded();
+  const box = (await gallery.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+  await expect(gallery.locator('.product-tile__angle')).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await expect(gallery.locator('.media')).toHaveCSS('opacity', '1');
+});
 
 test('branded navigation keeps its hover outline without underlining tabs', async ({ page }) => {
   await fixtures(page);
