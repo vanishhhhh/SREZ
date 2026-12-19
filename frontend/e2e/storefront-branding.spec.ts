@@ -230,6 +230,9 @@ for (const width of [1440, 390]) {
       if (current.id <= 3) {
         await logoFits(page, current.name);
         if (current.id === 1) {
+          const dropTab = page.getByRole('button', { name: 'Предстоящие', exact: true });
+          await expect(dropTab).toHaveCSS('border-radius', '99px');
+          await expect(dropTab).toHaveCSS('height', '44px');
           const tile = page.locator('.product-tile').first();
           for (const selector of ['.product-tile__favorite', '.wishlist-save--compact']) {
             const icon = tile.locator(selector);
@@ -319,8 +322,11 @@ test('photo actions fit Russian labels and keep replacement available at 320px',
   await page.goto('/studio/brands/1/products/42');
   const replace = page.getByRole('button', { name: 'Заменить фото 2', exact: true });
   await expect(replace).toBeVisible();
+  await expect(page.locator('.color-tabs button').first()).toHaveCSS('border-radius', '99px');
+  await expect(page.locator('.image-cover-button').first()).toHaveCSS('border-radius', '99px');
   await page.evaluate(() => document.fonts.ready);
   for (const button of await page.locator('.editor-image__actions button').all()) {
+    await expect(button).toHaveCSS('border-radius', '99px');
     const fits = await button.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -490,6 +496,10 @@ test('Studio keeps SREZ while preview has one managed brand logo and no logo pla
   ).toBeVisible();
   await logoRequest;
   await expect(page.locator('.studio-workspace__toolbar .wordmark')).toBeVisible();
+  await expect(page.locator('.studio-inspector__views button').first()).toHaveCSS(
+    'border-radius',
+    '99px',
+  );
   await expect(page.locator('.site-layout > .header')).toBeHidden();
   await expect(page.locator('.header .brand-wordmark')).toHaveCount(0);
   await expect(frame.locator('main').getByRole('img', { name: /КОНТУР/ })).toHaveCount(0);

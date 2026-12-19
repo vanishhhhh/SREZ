@@ -107,7 +107,7 @@
   background: #e6ebdf;
   color: #38482e;
   border: 1px solid #cbd4c1;
-  border-radius: 5px;
+  border-radius: var(--button-radius);
   font-size: 13px;
   font-weight: 600;
 }
@@ -157,6 +157,7 @@
 }
 .studio-segments {
   gap: 0;
+  border-radius: var(--button-radius);
   border: 1px solid var(--studio-edge);
   background: var(--studio-base);
 }
@@ -177,8 +178,8 @@
   justify-content: center;
 }
 .studio-workspace__panels [aria-pressed='true'] {
-  box-shadow: inset 0 -1px #171716;
-  background: transparent;
+  background: var(--ink);
+  color: var(--paper);
 }
 .studio-workspace__panels .brand-builder__switch {
   display: none;
@@ -235,7 +236,6 @@
   inset-block-start: -18px;
   z-index: 1;
   margin-block-end: 12px;
-  border-radius: 6px;
   gap: 3px;
   padding: 3px;
   background: var(--studio-paper);
@@ -249,7 +249,6 @@
   flex: 1;
   min-block-size: 34px;
   padding: 6px 3px;
-  border-radius: 3px;
   font-size: 12px;
   line-height: 1.3;
   box-shadow: none;
@@ -294,6 +293,7 @@
   border-top: 2px solid #625637;
 }
 .studio-outline__row {
+  border-radius: 12px;
   min-height: 48px;
   position: relative;
   display: grid;
@@ -314,6 +314,7 @@
 }
 .studio-outline__select {
   text-align: start;
+  border-radius: 12px;
   width: 100%;
   background: transparent;
   border: 0;
@@ -334,6 +335,7 @@
   grid-column: 1 / -1;
 }
 .studio-outline__menu > summary {
+  border-radius: 50%;
   position: absolute;
   inset-inline-end: 2px;
   inset-block-start: 2px;
@@ -478,6 +480,7 @@
   gap: 8px;
 }
 .studio-block-card {
+  border-radius: 16px;
   min-inline-size: 0;
   text-align: start;
   border: 1px solid #dedbd2;
@@ -612,9 +615,6 @@
     padding: 0 4px;
     min-height: 54px;
   }
-  .studio-workspace__panels [aria-pressed='true'] {
-    box-shadow: inset 0 1px #171716;
-  }
   .studio-canvas[open] {
     padding: 8px;
   }
@@ -636,6 +636,8 @@
   gap: 7px;
 }
 .studio-media-tile {
+  border-radius: 14px;
+  overflow: hidden;
   position: relative;
   min-inline-size: 0;
   border: 2px solid transparent;
@@ -656,6 +658,7 @@
   width: 20px;
 }
 .studio-media-tile__selected {
+  border-radius: var(--button-radius);
   position: absolute;
   top: 3px;
   right: 3px;
