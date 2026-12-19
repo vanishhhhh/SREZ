@@ -2,7 +2,6 @@ package handler
 
 import (
 	"errors"
-	"log"
 	"mime"
 	"net/http"
 	"strings"
@@ -95,9 +94,10 @@ func authError(c *gin.Context, err error) {
 		c.Header("Retry-After", "60")
 	case errors.Is(err, usecase.ErrRecoveryUnavailable):
 		status, message = 503, "password recovery unavailable"
-	case errors.Is(err, usecase.ErrEmailUnverified):
-		status = 403
-		message = "email verification required"
+	case errors.Is(err, usecase.ErrVerificationPassword):
+		status, message = 400, "verification password required"
+	case errors.Is(err, usecase.ErrVerificationUsername):
+		status, message = 409, "verification username unavailable"
 	case errors.Is(err, usecase.ErrVerificationToken):
 		status = 400
 		message = "invalid or expired verification link"
@@ -108,15 +108,12 @@ func authError(c *gin.Context, err error) {
 	case errors.Is(err, usecase.ErrVerificationUnavailable):
 		status = 503
 		message = "email verification unavailable"
-	case errors.Is(err, usecase.ErrAuth), errors.Is(err, security.ErrInvalid):
+	case errors.Is(err, usecase.ErrAuth), errors.Is(err, usecase.ErrEmailUnverified), errors.Is(err, security.ErrInvalid):
 		status = 401
 		message = "invalid credentials"
 	case errors.Is(err, entities.ErrInvalidValue):
 		status = 400
 		message = "invalid account data"
-	case errors.Is(err, usecase.ErrAccountExists):
-		status = 409
-		message = "account unavailable"
 	case errors.Is(err, usecase.ErrCSRF):
 		status = 403
 		message = "invalid csrf"
@@ -129,6 +126,22 @@ func authError(c *gin.Context, err error) {
 	}
 	c.JSON(status, errorResponse{message})
 }
+
+// Hide the normal SQL cost of issuing a challenge versus suppressing it.
+// SMTP never runs inline. No transaction or hashing slot is held while waiting.
+const challengeResponseFloor = 100 * time.Millisecond
+
+func acceptChallenge(c *gin.Context, started time.Time, message string) {
+	if remaining := challengeResponseFloor - time.Since(started); remaining > 0 {
+		select {
+		case <-time.After(remaining):
+		case <-c.Request.Context().Done():
+			return
+		}
+	}
+	c.JSON(http.StatusAccepted, gin.H{"message": message, "resend_after_seconds": 60})
+}
+
 func (x *authHTTP) register(c *gin.Context) {
 	var r struct {
 		Email             string `json:"email"`
@@ -145,32 +158,25 @@ func (x *authHTTP) register(c *gin.Context) {
 		c.JSON(400, errorResponse{"password must contain at least 8 characters and at most 1024 bytes"})
 		return
 	}
-	u, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP(), r.AgreementAccepted, r.AgreementVersion)
-	if e != nil && !(u != nil && errors.Is(e, usecase.ErrMailDelivery)) {
+	started := time.Now()
+	_, e := x.auth.RegisterFrom(c.Request.Context(), r.Email, r.Username, r.DisplayName, r.Password, c.ClientIP(), r.AgreementAccepted, r.AgreementVersion)
+	if e != nil && !errors.Is(e, usecase.ErrAccountExists) {
 		authError(c, e)
 		return
 	}
-	delivery := "sent"
-	if e != nil {
-		delivery = "unavailable"
-		log.Print("verification_delivery_failed")
-	}
-	c.JSON(201, struct {
-		publicUserResponse
-		Required bool   `json:"email_verification_required"`
-		Delivery string `json:"email_delivery_status"`
-		Retry    int    `json:"resend_after_seconds"`
-	}{publicUserDTO(*u), true, delivery, 60})
+	acceptChallenge(c, started, "Registration request accepted.")
 }
 func (x *authHTTP) verifyEmail(c *gin.Context) {
 	c.Header("Referrer-Policy", "no-referrer")
 	var r struct {
-		Token string `json:"token"`
+		Token    string `json:"token"`
+		Password string `json:"password"`
+		Username string `json:"username"`
 	}
 	if !decodeUserRequest(c, &r) {
 		return
 	}
-	if e := x.auth.VerifyEmail(c.Request.Context(), r.Token); e != nil {
+	if e := x.auth.VerifyEmail(c.Request.Context(), r.Token, r.Password, r.Username); e != nil {
 		authError(c, e)
 		return
 	}
@@ -184,12 +190,13 @@ func (x *authHTTP) resendVerification(c *gin.Context) {
 	if !decodeUserRequest(c, &r) {
 		return
 	}
+	started := time.Now()
 	if e := x.auth.ResendVerification(c.Request.Context(), r.Identifier, c.ClientIP()); e != nil {
 		authError(c, e)
 		return
 	}
 	// Request accepted is deliberately NOT a claim that SMTP delivered a message.
-	c.JSON(202, gin.H{"message": "If this account needs verification, a message will be attempted. Check your inbox or retry later.", "resend_after_seconds": 60})
+	acceptChallenge(c, started, "If this account needs verification, a message will be attempted. Check your inbox or retry later.")
 }
 func (x *authHTTP) login(c *gin.Context) {
 	var r struct {

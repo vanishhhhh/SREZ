@@ -10,9 +10,8 @@ export interface Profile extends PublicUser {
   email_verified_at: string | null;
   email_verification_required: boolean;
 }
-export interface RegistrationResult extends PublicUser {
-  email_verification_required: true;
-  email_delivery_status: 'sent' | 'unavailable';
+export interface RegistrationResult {
+  message: string;
   resend_after_seconds: number;
 }
 

@@ -11,6 +11,7 @@ import (
 	"srez/internal/storage/postgresql"
 	"srez/internal/usecase"
 	"sync"
+	"time"
 )
 
 type Inbox struct {
@@ -51,7 +52,19 @@ func (i *Inbox) SendVerification(_ context.Context, to, link string) error {
 	i.links[to] = link
 	return nil
 }
+
+// Wait for the asynchronous, post-commit sender used by registration.
 func (i *Inbox) Token(email string) string {
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		raw := i.token(email)
+		if raw != "" || time.Now().After(deadline) {
+			return raw
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+func (i *Inbox) token(email string) string {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	u, e := url.Parse(i.links[email])
@@ -64,12 +77,12 @@ func (i *Inbox) Token(email string) string {
 	}
 	return q.Get("token")
 }
-func (i *Inbox) Verify(ctx context.Context, v *usecase.EmailVerification, email string) error {
+func (i *Inbox) Verify(ctx context.Context, auth *usecase.Auth, email, password string) error {
 	raw := i.Token(email)
 	if raw == "" {
 		return errors.New("test mailbox has no message")
 	}
-	return v.Verify(ctx, raw)
+	return auth.VerifyEmail(ctx, raw, password, "")
 }
 func NewAuth(db *sqlx.DB, p *security.Passwords, t *security.Tokens) (*usecase.Auth, *usecase.EmailVerification, *Inbox) {
 	repo := postgresql.NewAuth(db)

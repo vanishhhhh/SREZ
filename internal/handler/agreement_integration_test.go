@@ -20,17 +20,17 @@ func TestPostgresRegistrationAgreementHTTP(t *testing.T) {
 	} {
 		client.call("POST", "/auth/register", prefix+fields+`}`, 400)
 		var n int
-		if err := db.Get(&n, `SELECT count(*) FROM users WHERE username='agreement_test'`); err != nil || n != 0 {
+		if err := db.Get(&n, `SELECT count(*) FROM users WHERE email='agreement@example.com'`); err != nil || n != 0 {
 			t.Fatalf("rejected registration created user: %d %v", n, err)
 		}
 	}
 	before := time.Now().Add(-time.Minute)
-	client.call("POST", "/auth/register", prefix+`,"agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
+	client.call("POST", "/auth/register", prefix+`,"agreement_accepted":true,"agreement_version":"2026-12-07"}`, 202)
 	var saved struct {
 		Version  string    `db:"agreement_version"`
 		Accepted time.Time `db:"agreement_accepted_at"`
 	}
-	if err := db.Get(&saved, `SELECT agreement_version,agreement_accepted_at FROM users WHERE username='agreement_test'`); err != nil {
+	if err := db.Get(&saved, `SELECT agreement_version,agreement_accepted_at FROM users WHERE email='agreement@example.com'`); err != nil {
 		t.Fatal(err)
 	}
 	if saved.Version != usecase.CurrentAgreementVersion || saved.Accepted.Before(before) || saved.Accepted.After(time.Now().Add(time.Minute)) {

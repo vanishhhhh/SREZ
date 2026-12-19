@@ -63,7 +63,7 @@ async function request(method, path, body, bearer = token) {
   const bytes = Buffer.isBuffer(body);
   if (body !== undefined) headers['Content-Type'] = bytes ? 'image/png' : 'application/json';
   const response = await fetch(origin + '/api' + path, { method, headers, body: body === undefined ? undefined : bytes ? body : JSON.stringify(body), signal: AbortSignal.timeout(60000) });
-  if(path==='/auth/login'&&response.status===403)throw Error('Demo account needs email verification. Open the latest Mailpit message, confirm the address in SREZ, then rerun the same script. Existing account and state retained.');
+  if (path === '/auth/login' && response.status === 401) throw Error('Demo login failed. For a new registration, open the latest Mailpit link and confirm with the password saved by this script. Then rerun the same command. Existing credentials and state retained.');
   if (!response.ok) throw Error(`Local API rejected ${method} ${path}: HTTP ${response.status}. State retained; no automatic retry.`);
   return response.status === 204 ? null : response.json();
 }

@@ -18,12 +18,12 @@ func TestPostgresHTTPPasswordRecovery(t *testing.T) {
 	_, db := newPVMHTTP(t)
 	ctx := context.Background()
 	tokens, _ := security.NewTokens(security.Digest("recovery HTTP jwt"), security.Digest("recovery HTTP csrf"), "srez", "api")
-	auth, v, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	u, e := auth.Register(ctx, "http-reset@example.test", "http_reset", "Reset", "old password for HTTP reset", true, usecase.CurrentAgreementVersion)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = inbox.Verify(ctx, v, u.Email()); e != nil {
+	if e = inbox.Verify(ctx, auth, u.Email(), "old password for HTTP reset"); e != nil {
 		t.Fatal(e)
 	}
 	h := NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
@@ -34,8 +34,16 @@ func TestPostgresHTTPPasswordRecovery(t *testing.T) {
 	login := pvmDecode[usecase.AuthResult](t, c.call("POST", "/auth/login", `{"identifier":"http_reset","password":"old password for HTTP reset"}`, 200))
 	owner := pvmHTTPClient{t: t, h: h, token: login.AccessToken}
 	owner.call("GET", "/profile", "", 200)
+	before := time.Now()
 	first := c.call("POST", "/auth/forgot-password", `{"email":"http-reset@example.test"}`, 202)
+	if time.Since(before) < challengeResponseFloor {
+		t.Fatal("missing recovery response floor")
+	}
+	before = time.Now()
 	unknown := c.call("POST", "/auth/forgot-password", `{"email":"absent@example.test"}`, 202)
+	if time.Since(before) < challengeResponseFloor {
+		t.Fatal("missing unknown recovery response floor")
+	}
 	if !bytes.Equal(first.Body.Bytes(), unknown.Body.Bytes()) || len(first.Result().Cookies()) != 0 {
 		t.Fatal("forgot account disclosure/session")
 	}

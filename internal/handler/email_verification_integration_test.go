@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"srez/internal/config"
 	"srez/internal/security"
@@ -26,8 +27,7 @@ func (failingVerificationMail) SendVerification(context.Context, string, string)
 	return errors.New("fixture smtp offline")
 }
 func TestPostgresHTTPEmailVerification(t *testing.T) {
-	old, db := newPVMHTTP(t)
-	_ = old
+	_, db := newPVMHTTP(t)
 	inbox := &testsupport.Inbox{}
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("verify http jwt"), security.Digest("verify http csrf"), "srez", "api")
@@ -37,12 +37,12 @@ func TestPostgresHTTPEmailVerification(t *testing.T) {
 		t.Fatal(e)
 	}
 	call := pvmHTTPClient{t: t, h: h}
-	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
-	if bytes.Contains(reg.Body.Bytes(), []byte("access_token")) || len(reg.Result().Cookies()) != 0 || !bytes.Contains(reg.Body.Bytes(), []byte(`"email_delivery_status":"sent"`)) {
+	reg := call.call("POST", "/auth/register", `{"email":"http_verify@example.com","username":"http_verify","display_name":"Verify","password":"long HTTP verification password","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 202)
+	if bytes.Contains(reg.Body.Bytes(), []byte("access_token")) || len(reg.Result().Cookies()) != 0 || strings.Contains(reg.Body.String(), "email_delivery_status") {
 		t.Fatal("unexpected registration credentials/status")
 	}
 	call.call("POST", "/auth/login", `{"identifier":"http_verify","password":"wrong password"}`, 401)
-	pending := call.call("POST", "/auth/login", `{"identifier":"http_verify","password":"long HTTP verification password"}`, 403)
+	pending := call.call("POST", "/auth/login", `{"identifier":"http_verify","password":"long HTTP verification password"}`, 401)
 	if len(pending.Result().Cookies()) != 0 {
 		t.Fatal("pending refresh cookie")
 	}
@@ -69,7 +69,8 @@ func TestPostgresHTTPEmailVerification(t *testing.T) {
 	if !bytes.Equal(first.Body.Bytes(), unknown.Body.Bytes()) {
 		t.Fatal("account enumeration")
 	}
-	call.call("POST", "/auth/verify-email", `{"token":"`+raw+`"}`, 200)
+	call.call("POST", "/auth/verify-email", `{"token":"`+raw+`"}`, 400)
+	call.call("POST", "/auth/verify-email", `{"token":"`+raw+`","password":"long HTTP verification password"}`, 200)
 	call.call("POST", "/auth/verify-email", `{"token":"`+raw+`"}`, 400)
 	verified := call.call("POST", "/auth/resend-verification", `{"identifier":"http_verify@example.com"}`, 202)
 	if !bytes.Equal(first.Body.Bytes(), verified.Body.Bytes()) {
@@ -94,17 +95,24 @@ func TestPostgresHTTPEmailSMTPFailureKeepsAccount(t *testing.T) {
 	repo := postgresql.NewAuth(db)
 	tokens, _ := security.NewTokens(security.Digest("mail fail jwt"), security.Digest("mail fail csrf"), "srez", "api")
 	v := usecase.NewEmailVerification(repo, failingVerificationMail{}, "http://127.0.0.1:8080", security.Digest("mail fail ip"), usecase.VerificationPolicy{IPMinute: 1, IPHour: 2, AccountHour: 5})
+	failed := make(chan struct{}, 1)
+	v.OnDeliveryError = func() { failed <- struct{}{} }
 	h := NewWithUsers(usecase.NewUsers(postgresql.NewUsers(db)))
 	if e := h.EnableAuth(usecase.NewAuth(repo, security.NewPasswords(1), tokens, v), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 100}); e != nil {
 		t.Fatal(e)
 	}
 	c := pvmHTTPClient{t: t, h: h}
-	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 201)
-	if !strings.Contains(r.Body.String(), `"email_delivery_status":"unavailable"`) {
-		t.Fatal("SMTP failure presented as sent")
+	r := c.call("POST", "/auth/register", `{"email":"offline@example.com","username":"offline","display_name":"Offline","password":"long offline password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, 202)
+	if strings.Contains(r.Body.String(), "email_delivery_status") {
+		t.Fatal("SMTP state disclosed")
 	}
-	u, e := repo.FindLogin(context.Background(), "offline")
-	if e != nil || u == nil || u.CanAuthenticate() {
+	select {
+	case <-failed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing delivery error event")
+	}
+	var pending bool
+	if e := db.Get(&pending, `SELECT email_verification_required AND email_verified_at IS NULL FROM users WHERE email='offline@example.com'`); e != nil || !pending {
 		t.Fatal("account lost or bypassed")
 	}
 	c.call("POST", "/auth/resend-verification", `{"identifier":"unknown@example.com"}`, 429)

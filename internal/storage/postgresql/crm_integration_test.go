@@ -92,7 +92,7 @@ func crmFixtureWithDB(t *testing.T, db *sqlx.DB, providers ...integration.Provid
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, verification, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
+	auth, _, inbox := testsupport.NewAuth(db, security.NewPasswords(2), tokens)
 	management := usecase.NewManagement(postgresql.NewManagement(db))
 	f := crmFixture{ctx: ctx, db: db, auth: auth, tokens: tokens}
 	for i, name := range []string{"crm_alpha", "crm_bravo"} {
@@ -102,7 +102,7 @@ func crmFixtureWithDB(t *testing.T, db *sqlx.DB, providers ...integration.Provid
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = inbox.Verify(ctx, verification, email); err != nil {
+		if err = inbox.Verify(ctx, auth, email, password); err != nil {
 			t.Fatal(err)
 		}
 		session, err := auth.Login(ctx, email, password)
