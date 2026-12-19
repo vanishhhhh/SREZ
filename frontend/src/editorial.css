@@ -29,6 +29,7 @@
   .dashboard-shell--admin,
   .personal,
   .brand-discovery,
+  .product-tile,
   .product-page,
   .drop-detail,
   .campaigns {
@@ -40,8 +41,8 @@
 .header.header--site,
 .header--site .main-nav--open,
 .welcome .glass-action,
-.editorial-products :is(.product-tile__favorite, .wishlist-save--compact) {
-  background: var(--glass-fill);
+.product-tile :is(.product-tile__favorite, .wishlist-save--compact) {
+  background: var(--glass-fill, #faf9f5);
   border: 1px solid #ffffff99;
   box-shadow: var(--glass-shadow);
   border-radius: 999px;
@@ -145,7 +146,7 @@
   background: linear-gradient(160deg, #ffffff1c, transparent 65%), var(--glass-dark);
   color: white;
 }
-.editorial-products :is(.product-tile__favorite, .wishlist-save--compact) {
+.product-tile :is(.product-tile__favorite, .wishlist-save--compact) {
   --control: clamp(40px, 3vw, 44px);
   width: var(--control);
   min-width: var(--control);
@@ -156,19 +157,19 @@
     inset 0 1px #ffffff91,
     0 2px 9px #241f151a;
 }
-.editorial-products :is(.product-tile__favorite, .wishlist-save--compact) svg {
+.product-tile :is(.product-tile__favorite, .wishlist-save--compact) svg {
   width: 18px;
   height: 18px;
 }
 @media (pointer: coarse) {
-  .editorial-products :is(.product-tile__favorite, .wishlist-save--compact) {
+  .product-tile :is(.product-tile__favorite, .wishlist-save--compact) {
     --control: 44px;
   }
 }
-.editorial-products .product-tile__favorite {
+.product-tile .product-tile__favorite {
   right: 10px;
 }
-.editorial-products .wishlist-save--compact {
+.product-tile .wishlist-save--compact {
   left: 10px;
 }
 :is(.welcome, .catalog-page, .favorites-page)

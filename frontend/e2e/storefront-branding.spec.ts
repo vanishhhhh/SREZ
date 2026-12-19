@@ -181,9 +181,16 @@ async function logoFits(page: Page, name: string) {
 test('branded navigation keeps its hover outline without underlining tabs', async ({ page }) => {
   await fixtures(page);
   const config = defaultBrandPage();
-  config.schema_version = 4;
+  config.schema_version = 5;
   config.header = { mode: 'custom', background: '#510c22', text: '#fff2d6', border: 'none' };
   config.blocks = config.blocks.filter((block) => block.type === 'products');
+  config.blocks.unshift({
+    id: 'hero',
+    type: 'hero',
+    layout: 'typographic',
+    content: { source: 'campaign' },
+    campaign: { heading: 'brand', direction: { cta: 'К объектам' } },
+  });
   await page.route('**/api/brands/brand-1', (route) =>
     route.fulfill({ json: { ...brands[0], page: config } }),
   );
@@ -192,6 +199,10 @@ test('branded navigation keeps its hover outline without underlining tabs', asyn
   await tab.hover();
   await expect(tab).toHaveCSS('text-decoration-line', 'none');
   await expect(tab).not.toHaveCSS('box-shadow', 'none');
+  const cta = page.getByRole('link', { name: 'К объектам' });
+  await expect(cta).toHaveCSS('border-radius', '99px');
+  await expect(cta).toHaveCSS('height', '44px');
+  await expect(cta).toHaveAttribute('href', '#brand-products');
 });
 
 for (const width of [1440, 390]) {
@@ -219,6 +230,13 @@ for (const width of [1440, 390]) {
       if (current.id <= 3) {
         await logoFits(page, current.name);
         if (current.id === 1) {
+          const tile = page.locator('.product-tile').first();
+          for (const selector of ['.product-tile__favorite', '.wishlist-save--compact']) {
+            const icon = tile.locator(selector);
+            await expect(icon).toHaveCSS('border-radius', '999px');
+            const box = await icon.boundingBox();
+            expect(box?.width).toBe(box?.height);
+          }
           const actions = page.locator('.storefront-actions');
           for (const name of ['Подписаться', 'QR-код бренда']) {
             const button = actions.getByRole('button', { name, exact: true });
@@ -253,12 +271,22 @@ for (const width of [1440, 390]) {
     await page.goto('/products/42');
     await expect(page.locator('.header .wordmark')).toHaveText('SREZ®');
     const wishlist = page.getByRole('button', { name: /Добавить .* в вишлист/ });
-    await expect(wishlist).toHaveCSS('border-radius', '99px');
-    await expect(wishlist).toHaveCSS('height', '44px');
+    const addToCart = page.getByRole('button', { name: 'Добавить в корзину' });
+    await expect(addToCart).toBeDisabled();
+    for (const button of [
+      wishlist,
+      addToCart,
+      page.locator('.color-options button'),
+      page.locator('.size-options button').first(),
+    ]) {
+      await expect(button).toHaveCSS('border-radius', '99px');
+      await expect(button).toHaveCSS('height', '44px');
+    }
     await wishlist.hover();
     await expect(wishlist.locator('svg')).toHaveCSS('fill', 'rgb(0, 0, 0)');
     await expect(page.getByRole('button', { name: 'M', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'S', exact: true }).click();
+    await expect(addToCart).toBeEnabled();
     await expect(page.getByRole('button', { name: 'S', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
