@@ -30,6 +30,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 940 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await addStudioBlock(page, 'shop-look');
     await chooseStudioPhoto(
       page,
