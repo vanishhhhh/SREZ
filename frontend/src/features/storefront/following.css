@@ -38,11 +38,9 @@
   padding: 4px;
 }
 .follow-tabs .button,
-.brand-directory .button {
-  border-radius: 99px;
-  min-height: 44px;
-  font-size: 13px;
-  padding: 10px clamp(10px, 1.3vw, 20px);
+.brand-directory .button,
+.storefront-actions .button {
+  padding-inline: clamp(10px, 1.3vw, 20px);
 }
 .brand-directory,
 .brand-discovery .brand-tiles {
@@ -211,7 +209,6 @@
   .storefront-actions .button {
     padding-inline: 4px;
     gap: 6px;
-    font-size: 13px;
   }
   .storefront-actions > .button {
     grid-column: 2;

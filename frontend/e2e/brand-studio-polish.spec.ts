@@ -205,8 +205,10 @@ test('demo fashion media uses matching derivatives and stable layout in fullscre
       const photo = guest.locator('[data-block-id=editorial] .editorial-photo');
       await photo.scrollIntoViewIfNeeded();
       await loaded(photo);
-      await guest.locator('[data-block-id=products]').scrollIntoViewIfNeeded();
-      await loaded(guest.locator('.product-tile').first());
+      const productsBlock = guest.locator('[data-block-id=products]');
+      await productsBlock.scrollIntoViewIfNeeded();
+      const tile = productsBlock.locator('.product-tile').first();
+      await loaded(tile.locator('.product-tile__visual .media'));
       const publicEditorial = (await publicTraffic()).find(
         (transfer) => transfer.asset === editorial,
       );
