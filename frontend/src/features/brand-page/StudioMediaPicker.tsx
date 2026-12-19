@@ -32,6 +32,7 @@ export function StudioMediaPicker({
       onUpload: (id: number) => void;
     }
 )) {
+  const action = current ? 'Заменить' : 'Выбрать';
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [page, setPage] = useState(0);
@@ -43,19 +44,25 @@ export function StudioMediaPicker({
   }
   return (
     <>
-      <Button
-        variant="outline"
-        data-current-media-id={current}
-        disabled={disabled}
-        onClick={(event) => {
-          event.currentTarget.focus();
-          setSelected(current);
-          setPage(Math.max(0, Math.floor(library.indexOf(current ?? 0) / pageSize)));
-          setOpen(true);
-        }}
-      >
-        {label}
-      </Button>
+      <div className="inspector-media">
+        {current && (
+          <Media src={`/media/assets/${current}/content?width=480`} alt="" authenticated />
+        )}
+        <Button
+          variant="outline"
+          aria-label={label.includes(action) ? label : label + ' — ' + action}
+          data-current-media-id={current}
+          disabled={disabled}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setSelected(current);
+            setPage(Math.max(0, Math.floor(library.indexOf(current ?? 0) / pageSize)));
+            setOpen(true);
+          }}
+        >
+          {action}
+        </Button>
+      </div>
       {open && (
         <StudioDialog title="Медиабиблиотека" close={close}>
           {library.length ? (

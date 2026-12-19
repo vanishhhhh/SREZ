@@ -1,5 +1,5 @@
 import { HeroDirectionSettings } from './HeroDirectionSettings';
-import { Field, Media } from '../../components/ui';
+import { Field } from '../../components/ui';
 import type { BrandPageBlock } from '../../lib/brand-page';
 import { campaignLayouts } from '../../lib/brand-visual-identity';
 import type {
@@ -187,36 +187,6 @@ export function CatalogSettings({
   return (
     <fieldset className="editorial-image-settings">
       <legend>Каталог</legend>
-      <ModeFields
-        section="каталога"
-        value={value}
-        changeMode={(mode) => change({ ...value, ...modeColors(mode) })}
-        change={(fields) => change({ ...value, ...fields })}
-      />
-      <Select
-        label="Фон карточек"
-        value={cardMode}
-        options={{ standard: 'По умолчанию', transparent: 'Прозрачный', custom: 'Свой цвет' }}
-        change={(mode) =>
-          change({
-            ...value,
-            card: mode === 'custom' ? defaultBackground : mode === 'transparent' ? mode : undefined,
-          })
-        }
-      />
-      {cardMode === 'custom' && (
-        <Color
-          label="Цвет фона карточек"
-          value={value.card || defaultBackground}
-          change={(card) => change({ ...value, card })}
-        />
-      )}
-      <Select
-        label="Границы карточек"
-        value={value.border || 'none'}
-        options={{ show: 'Показывать', none: 'Скрыть' }}
-        change={(border) => change({ ...value, border })}
-      />
       <Select
         label="Заголовок каталога"
         value={value.heading || 'standard'}
@@ -234,6 +204,40 @@ export function CatalogSettings({
           />
         </Field>
       )}
+      <details className="inspector-options">
+        <summary>Цвета и границы карточек</summary>
+        <ModeFields
+          section="каталога"
+          value={value}
+          changeMode={(mode) => change({ ...value, ...modeColors(mode) })}
+          change={(fields) => change({ ...value, ...fields })}
+        />
+        <Select
+          label="Фон карточек"
+          value={cardMode}
+          options={{ standard: 'По умолчанию', transparent: 'Прозрачный', custom: 'Свой цвет' }}
+          change={(mode) =>
+            change({
+              ...value,
+              card:
+                mode === 'custom' ? defaultBackground : mode === 'transparent' ? mode : undefined,
+            })
+          }
+        />
+        {cardMode === 'custom' && (
+          <Color
+            label="Цвет фона карточек"
+            value={value.card || defaultBackground}
+            change={(card) => change({ ...value, card })}
+          />
+        )}
+        <Select
+          label="Границы карточек"
+          value={value.border || 'none'}
+          options={{ show: 'Показывать', none: 'Скрыть' }}
+          change={(border) => change({ ...value, border })}
+        />
+      </details>
     </fieldset>
   );
 }
@@ -266,8 +270,8 @@ export function CampaignSettings({
 
   return (
     <fieldset className="editorial-image-settings">
-      <legend>Обложка</legend>
-      {advanced && <h4 className="studio-setting-title">Композиция</h4>}
+      <legend>Содержимое обложки</legend>
+
       <Select
         label="Композиция обложки"
         value={block.layout as (typeof campaignLayouts)[number]}
@@ -336,22 +340,6 @@ export function CampaignSettings({
           change={(logo) => patch({ logo })}
         />
       )}
-      {(campaign.heading !== 'hidden' || (advanced && campaign.direction?.cta)) && (
-        <>
-          <Select
-            label="Положение заголовка по горизонтали"
-            value={campaign.horizontal || 'center'}
-            options={{ start: 'Слева', center: 'По центру', end: 'Справа' }}
-            change={(horizontal) => patch({ horizontal })}
-          />
-          <Select
-            label="Положение заголовка по вертикали"
-            value={campaign.vertical || 'center'}
-            options={{ top: 'Сверху', center: 'По центру', bottom: 'Снизу' }}
-            change={(vertical) => patch({ vertical })}
-          />
-        </>
-      )}
       {block.layout !== 'typographic' && (
         <>
           {advanced && <h4 className="studio-setting-title">Фоновое фото и затемнение</h4>}
@@ -367,12 +355,11 @@ export function CampaignSettings({
             return (
               <fieldset key={field} className="editorial-image-settings">
                 <legend>Фото для {device}</legend>
-                {id && <Media src={`/media/assets/${id}/content?width=480`} alt="" authenticated />}
                 <StudioMediaPicker
                   brandID={brandID}
                   library={library}
                   current={id}
-                  label={`Выбрать фото для ${device}`}
+                  label={`${id ? 'Заменить' : 'Выбрать'} фото для ${device}`}
                   uploadLabel={`Загрузить фото для ${device}`}
                   disabled={saving}
                   onStart={onUploadStart}
@@ -427,6 +414,23 @@ export function CampaignSettings({
             />
           </Field>
         </>
+      )}
+      {(campaign.heading !== 'hidden' || (advanced && campaign.direction?.cta)) && (
+        <details className="inspector-options">
+          <summary>Положение заголовка</summary>
+          <Select
+            label="Положение заголовка по горизонтали"
+            value={campaign.horizontal || 'center'}
+            options={{ start: 'Слева', center: 'По центру', end: 'Справа' }}
+            change={(horizontal) => patch({ horizontal })}
+          />
+          <Select
+            label="Положение заголовка по вертикали"
+            value={campaign.vertical || 'center'}
+            options={{ top: 'Сверху', center: 'По центру', bottom: 'Снизу' }}
+            change={(vertical) => patch({ vertical })}
+          />
+        </details>
       )}
       {advanced && (
         <HeroDirectionSettings

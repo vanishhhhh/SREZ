@@ -121,6 +121,7 @@ for (const mixed of [false, true]) {
       await page.locator('[data-editor-id="products"] .studio-outline__select').click();
     }
     if (!mixed) await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByText('Отступы и расположение', { exact: true }).click();
     await page.getByLabel('Отступы секции').selectOption('compact');
     await page.getByRole('button', { name: 'Сохранить черновик' }).click();
     await page.getByRole('button', { name: 'Опубликовать оформление' }).click();

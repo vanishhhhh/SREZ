@@ -88,7 +88,7 @@ export function BlockStyleSettings({
   if (block.type === 'hero') return null;
   return (
     <fieldset className="editorial-image-settings">
-      <legend>Оформление блока</legend>
+      <legend>Стиль блока</legend>
       {buttons && (
         <StyleToken
           label="Вид кнопок блока"

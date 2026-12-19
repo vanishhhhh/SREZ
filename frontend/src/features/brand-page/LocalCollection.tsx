@@ -177,9 +177,11 @@ export function CollectionControls({
         );
       })}
       {ids.length < 3 && picker(ids.length)}
-      <Button variant="outline" onClick={remove}>
-        {photoPicker ? 'Удалить образ' : 'Удалить подборку'}
-      </Button>
+      <div className="inspector-remove">
+        <Button variant="outline" onClick={remove}>
+          {photoPicker ? 'Удалить образ' : 'Удалить подборку'}
+        </Button>
+      </div>
     </div>
   );
 }
