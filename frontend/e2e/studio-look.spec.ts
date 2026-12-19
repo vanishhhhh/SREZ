@@ -34,7 +34,7 @@ test('photo-first look, canvas pins and explicit publication', async ({
     await addStudioBlock(page, 'shop-look');
     await chooseStudioPhoto(
       page,
-      page.getByRole('button', { name: /^(Добавить|Заменить) фото$/ }),
+      page.getByRole('button', { name: /^(Выбрать|Заменить) фото$/ }),
       media_id,
     );
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');

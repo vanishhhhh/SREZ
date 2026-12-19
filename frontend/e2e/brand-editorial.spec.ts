@@ -70,6 +70,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await add('image');
     const cover = await upload(1, 42);
     await settings.getByLabel('Композиция').selectOption('portrait');
+    await settings.getByText('Описание и кадрирование', { exact: true }).click();
     const desktopCrop = settings.getByLabel('По горизонтали');
     await desktopCrop.press('Home');
     await expect(desktopCrop).toHaveValue('0');
@@ -95,12 +96,14 @@ test('owner assembles repeated editorial blocks with managed images and publishe
       await chooseStudioPhoto(page, photoButton(1), id);
       await settings.getByLabel('Заголовок').fill(heading);
       await settings.getByLabel('Текст', { exact: true }).fill('Материал и детали коллекции.');
+      await settings.getByText('Размеры и отступы', { exact: true }).click();
       await settings.getByLabel('Выравнивание').selectOption('center');
     }
     await add('editorial-grid');
     await settings.getByRole('radio', { name: 'Асимметрия' }).check();
     for (const [index, id] of [cover, photoA, photoB].entries()) {
       await chooseStudioPhoto(page, photoButton(index + 1), id);
+      await settings.getByText('Описание и кадрирование', { exact: true }).nth(index).click();
       await settings
         .getByRole('group', { name: `Фото ${index + 1}`, exact: true })
         .getByLabel('Пропорции')
@@ -118,6 +121,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await story.getByRole('button', { name: /Настроить/ }).click();
     const props = propertyPanel(page);
     await props.getByRole('radio', { name: 'Узкое изображение справа' }).check();
+    await props.getByText('Размеры и отступы', { exact: true }).click();
     await props.getByLabel('По высоте').selectOption('bottom');
     await props.getByLabel('Ширина текста').selectOption('narrow');
     await props.getByLabel('Отступы секции').selectOption('compact');

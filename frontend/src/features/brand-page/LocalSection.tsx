@@ -99,21 +99,31 @@ export function SectionControls({
       {sectionMode && (
         <p>Локальный прототип · Только в предпросмотре. При обновлении страницы секция исчезнет.</p>
       )}
-      <div role="group" aria-label="Позиция секции" className="studio-segments">
-        <Button variant="outline" disabled={index === 0} onClick={() => moveSection(index - 1)}>
-          Выше
-        </Button>
-        <Button variant="outline" disabled={index === count} onClick={() => moveSection(index + 1)}>
-          Ниже
-        </Button>
-      </div>
       {setting('layout', 'Макет', settings.layout)}
     </>
   );
   const removeButton = (
-    <Button variant="outline" onClick={remove}>
-      Удалить секцию
-    </Button>
+    <>
+      <div className="inspector-position">
+        <div role="group" aria-label="Позиция секции" className="studio-segments">
+          <Button variant="outline" disabled={index === 0} onClick={() => moveSection(index - 1)}>
+            Выше
+          </Button>
+          <Button
+            variant="outline"
+            disabled={index === count}
+            onClick={() => moveSection(index + 1)}
+          >
+            Ниже
+          </Button>
+        </div>
+      </div>
+      <div className="inspector-remove">
+        <Button variant="outline" onClick={remove}>
+          Удалить секцию
+        </Button>
+      </div>
+    </>
   );
   if (value.layout === 'Три колонки')
     return (
@@ -200,30 +210,14 @@ export function SectionControls({
   return (
     <div className="studio-inspector local-controls">
       {common}
-      {value.layout === 'Во всю ширину' && photo && (
-        <label>
-          <input
-            type="checkbox"
-            checked={value.overlay}
-            onChange={(e) => patch({ overlay: e.target.checked })}
-          />{' '}
-          Текст поверх фото
-        </label>
-      )}
-      {setting('mobile', 'На телефоне', settings.mobile)}
-      <details>
-        <summary>Оформление</summary>
-        {setting('align', 'Выравнивание', settings.align)}
-        {setting('space', 'Отступы', settings.space)}
-        {setting('surface', 'Фон', settings.surface)}
-      </details>
+      <h4 className="studio-setting-title">Фото секции</h4>
       <div className="local-photo-picker">
         <StudioMediaPicker
           {...picker}
           brandID={brandID}
           library={library}
           current={photo}
-          label={photo ? 'Заменить фото' : 'Добавить фото'}
+          label={photo ? 'Заменить фото' : 'Выбрать фото'}
           disabled={false}
           choose={(id) => patch({ photo: id })}
         />
@@ -240,6 +234,17 @@ export function SectionControls({
           </>
         )}
       </div>
+      {value.layout === 'Во всю ширину' && photo && (
+        <label>
+          <input
+            type="checkbox"
+            checked={value.overlay}
+            onChange={(e) => patch({ overlay: e.target.checked })}
+          />{' '}
+          Текст поверх фото
+        </label>
+      )}
+      {setting('mobile', 'На телефоне', settings.mobile)}
       {parts.map((part, index) => {
         const name = labels[part.kind];
         const update = (changes: Partial<Part>) =>
@@ -344,6 +349,12 @@ export function SectionControls({
           ))}
         </select>
       </Field>
+      <details>
+        <summary>Оформление</summary>
+        {setting('align', 'Выравнивание', settings.align)}
+        {setting('space', 'Отступы', settings.space)}
+        {setting('surface', 'Фон', settings.surface)}
+      </details>
       {removeButton}
     </div>
   );

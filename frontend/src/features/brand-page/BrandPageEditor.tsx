@@ -1642,6 +1642,7 @@ function BrandPageForm({
         </dialog>
         <aside
           className="studio-pane studio-properties"
+          data-block-properties={(!separate && !stylePanel) || undefined}
           aria-label={!separate && stylePanel ? 'Стиль страницы' : 'Свойства блока'}
         >
           {!sectionMode && phone && layoutChoice}
@@ -1799,7 +1800,7 @@ function BrandPageForm({
                     brandID={brand.id}
                     library={library}
                     current={look.photo}
-                    label={look.photo ? 'Заменить фото' : 'Добавить фото'}
+                    label={look.photo ? 'Заменить фото' : 'Выбрать фото'}
                     disabled={false}
                     choose={(photo) => {
                       if (photo !== look.photo)
@@ -1896,26 +1897,7 @@ function BrandPageForm({
             />
           ) : (
             <StudioCropContext.Provider value={startCrop}>
-              <div className="studio-inspector" key={block.id}>
-                <Field label="Позиция блока">
-                  <select
-                    value={ids.indexOf(block.id)}
-                    disabled={uploads > 0}
-                    onChange={(event) =>
-                      move(
-                        ids.indexOf(block.id),
-                        Number(event.currentTarget.value),
-                        event.currentTarget,
-                      )
-                    }
-                  >
-                    {rows.map((entry, index) => (
-                      <option key={entry.id} value={index}>
-                        {index + 1}. {entry.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+              <div className="studio-inspector block-properties" key={block.id}>
                 {block.type === 'collection' && (
                   <SelectionControls
                     brandID={brand.id}
@@ -1935,15 +1917,6 @@ function BrandPageForm({
                     }
                     remove={() => removeBlock(block.id)}
                   />
-                )}
-                {block.content.source === 'editorial' && (
-                  <Button
-                    variant="outline"
-                    disabled={config.blocks.length >= 20 || uploads > 0}
-                    onClick={() => duplicate(block)}
-                  >
-                    Дублировать блок
-                  </Button>
                 )}
                 {block.type === 'hero' && !identity && (
                   <Field label={`Композиция блока «${definition.label}»`}>
@@ -1968,22 +1941,6 @@ function BrandPageForm({
                         size ? 2 : undefined,
                       )
                     }
-                  />
-                )}
-                {block.type !== 'story' &&
-                  block.content.source !== 'editorial' &&
-                  block.content.source !== 'campaign' && (
-                    <CompositionControls
-                      block={block}
-                      change={(next) => changeBlock(next, 3)}
-                      spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
-                    />
-                  )}
-                {globalStyle && (
-                  <BlockStyleSettings
-                    block={block}
-                    global={config.style}
-                    change={(style) => changeBlock({ ...block, style })}
                   />
                 )}
                 {identity && block.campaign && (
@@ -2026,6 +1983,55 @@ function BrandPageForm({
                 {block.type === 'contacts' && (
                   <p className="field__hint">Ссылки и почта берутся из настроек бренда.</p>
                 )}
+                {block.type !== 'story' &&
+                  block.content.source !== 'editorial' &&
+                  block.content.source !== 'campaign' && (
+                    <details className="inspector-options">
+                      <summary>Отступы и расположение</summary>
+                      <CompositionControls
+                        block={block}
+                        change={(next) => changeBlock(next, 3)}
+                        spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
+                      />
+                    </details>
+                  )}
+                {globalStyle && (
+                  <BlockStyleSettings
+                    block={block}
+                    global={config.style}
+                    change={(style) => changeBlock({ ...block, style })}
+                  />
+                )}
+                <div className="inspector-position">
+                  <Field label="Позиция блока">
+                    <select
+                      value={ids.indexOf(block.id)}
+                      disabled={uploads > 0}
+                      onChange={(event) =>
+                        move(
+                          ids.indexOf(block.id),
+                          Number(event.currentTarget.value),
+                          event.currentTarget,
+                        )
+                      }
+                    >
+                      {rows.map((entry, index) => (
+                        <option key={entry.id} value={index}>
+                          {index + 1}. {entry.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {block.content.source === 'editorial' && (
+                    <Button
+                      variant="outline"
+                      disabled={config.blocks.length >= 20 || uploads > 0}
+                      onClick={() => duplicate(block)}
+                    >
+                      Дублировать блок
+                    </Button>
+                  )}
+                </div>
               </div>
             </StudioCropContext.Provider>
           )}
@@ -2083,7 +2089,6 @@ function BrandPageForm({
             id: item.id,
             label: item.block?.content.title || item.name,
           }))}
-          selected={selectedID}
           position={insertAt}
           setPosition={setInsertAt}
           add={addBlock}

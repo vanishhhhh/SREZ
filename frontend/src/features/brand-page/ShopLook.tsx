@@ -70,11 +70,12 @@ export function LookControls({
         }
         photoPicker={
           <>
+            <h4 className="studio-setting-title">Фото образа</h4>
             <StudioMediaPicker
               brandID={brandID}
               library={library}
               current={value.photo}
-              label={value.photo ? 'Заменить фото' : 'Добавить фото'}
+              label={value.photo ? 'Заменить фото' : 'Выбрать фото'}
               disabled={false}
               uploadLabel="Загрузить фото образа"
               onStart={onStart}
@@ -83,35 +84,34 @@ export function LookControls({
                 if (photo !== value.photo) change({ ...value, photo, pins: [] });
               }}
             />
-            <Field label="Кадр на телефоне">
-              <select
-                value={value.ratio}
-                onChange={(e) => change({ ...value, ratio: e.target.value })}
-              >
-                <option>4:5</option>
-                <option>1:1</option>
-                <option>3:2</option>
-              </select>
-            </Field>
-            <Field label="Выравнивание на телефоне">
-              <select
-                value={value.align}
-                onChange={(e) => change({ ...value, align: e.target.value })}
-              >
-                <option value="top">Сверху</option>
-                <option value="center">По центру</option>
-                <option value="bottom">Снизу</option>
-              </select>
-            </Field>
             {!!value.pins.length && (
-              <>
-                <p>
-                  Перетащите метку на холсте или выберите её и используйте стрелки. Метки за
-                  границами кадра скрыты.
-                </p>
-                <p>При замене фото метки нужно поставить заново.</p>
-              </>
+              <p className="field__hint">
+                Перетаскивайте метки или двигайте их стрелками. За краем кадра метки скрыты. При
+                замене фото их нужно расставить заново.
+              </p>
             )}
+            <div className="look-phone">
+              <Field label="Кадр на телефоне">
+                <select
+                  value={value.ratio}
+                  onChange={(e) => change({ ...value, ratio: e.target.value })}
+                >
+                  <option>4:5</option>
+                  <option>1:1</option>
+                  <option>3:2</option>
+                </select>
+              </Field>
+              <Field label="Выравнивание на телефоне">
+                <select
+                  value={value.align}
+                  onChange={(e) => change({ ...value, align: e.target.value })}
+                >
+                  <option value="top">Сверху</option>
+                  <option value="center">По центру</option>
+                  <option value="bottom">Снизу</option>
+                </select>
+              </Field>
+            </div>
           </>
         }
       />

@@ -181,9 +181,16 @@ test('demo fashion media uses matching derivatives and stable layout in fullscre
       expect(await dimensions(publicPhoto.locator('img'))).toEqual(finalSize);
       expect(await dimensions(preview.locator(heroPhoto).locator('img'))).toEqual(finalSize);
       const publicHero = (await publicTraffic()).find((transfer) => transfer.asset === asset);
-      const studioHero = (await previewTraffic())
-        .filter((transfer) => transfer.asset === asset)
-        .at(-1);
+      // The inspector can load a thumbnail of the same asset after the preview.
+      const studioSource = await preview
+        .locator(heroPhoto)
+        .locator('img')
+        .evaluate((img) => img.closest('[data-media-src]')?.getAttribute('data-media-src'));
+      expect(studioSource).toBeTruthy();
+      const studioWidth = Number(new URL(studioSource!, page.url()).searchParams.get('width'));
+      const studioHero = (await previewTraffic()).find(
+        (transfer) => transfer.asset === asset && transfer.width === studioWidth,
+      );
       expect(publicHero).toBeDefined();
       expect(studioHero).toBeDefined();
       expect((await publicTraffic()).some((transfer) => transfer.asset === editorial)).toBe(false);
