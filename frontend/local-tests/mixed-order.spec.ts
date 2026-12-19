@@ -405,11 +405,11 @@ for (const width of [1440, 390])
       await panel(page, 'Структура');
       await button(page, 'Добавить блок').click();
       await page.locator('.studio-dialog select').selectOption(products);
-      return button(page, 'Добавить шаблон: Дроп: вступление + образ');
+      return button(page, 'С образом — добавить шаблон “Дроп”');
     }
     async function blocked(reason: string) {
       await expect(await open()).toBeDisabled();
-      await expect(button(page, 'Добавить шаблон: Дроп: вступление + подборка')).toBeDisabled();
+      await expect(button(page, 'С подборкой — добавить шаблон “Дроп”')).toBeDisabled();
       await expect(page.locator('.studio-dialog')).toContainText(reason);
       await button(page, 'Закрыть').click();
     }
@@ -462,7 +462,7 @@ test('undo deletion survives drop insertion', async ({ page }) => {
   await panel(page, 'Структура');
   await button(page, 'Добавить блок').click();
   await page.locator('.studio-dialog select').selectOption('start');
-  await button(page, 'Добавить шаблон: Дроп: вступление + подборка').click();
+  await button(page, 'С подборкой — добавить шаблон “Дроп”').press('Enter');
   await check(page, [section, collection, products]);
   await panel(page, 'Структура');
   await button(page, 'Отменить последнее действие').click();
@@ -474,15 +474,15 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/studio/brands/1?tab=page');
     await panel(page, 'Структура');
-    const list = button(page, 'Добавить шаблон: Дроп: вступление + подборка');
-    const outfit = button(page, 'Добавить шаблон: Дроп: вступление + образ');
+    const list = button(page, 'С подборкой — добавить шаблон “Дроп”');
+    const outfit = button(page, 'С образом — добавить шаблон “Дроп”');
     const library = page.getByRole('dialog', { name: 'Библиотека блоков' });
     await button(page, 'Добавить блок').click();
     const grid = library.locator('.studio-block-library');
     await expect(grid.getByRole('button', { name: 'Добавить: Обложка' })).toBeVisible();
-    await expect(
-      grid.getByRole('button', { name: 'Добавить шаблон: Дроп: вступление + образ' }),
-    ).toHaveClass('studio-block-card');
+    const drop = grid.getByRole('group', { name: 'Дроп', exact: true });
+    await expect(drop).toHaveClass(/studio-block-card/);
+    await expect(drop.getByRole('button')).toHaveText(['С подборкой', 'С образом']);
     await expect(library.getByRole('radio')).toHaveCount(0);
     await expect(list).toBeEnabled();
     if (width === 1440) {
@@ -988,4 +988,52 @@ for (const width of [390, 1440])
     await expect(video).toHaveCount(0);
     expect(await urls()).toEqual([]);
     expect(media.filter((url) => !url.startsWith('blob:'))).toEqual([]);
+  });
+
+for (const width of [1440, 390])
+  test('gallery library choices ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto('/studio/brands/1?tab=page');
+    const library = page.getByRole('dialog', { name: 'Библиотека блоков' });
+    const choices = library
+      .getByRole('group', { name: 'Галерея', exact: true })
+      .getByRole('button');
+    const types = ['horizontal-gallery', 'vertical-gallery', 'editorial-grid'];
+    for (const [index, type] of types.entries()) {
+      await panel(page, 'Структура');
+      await button(page, 'Добавить блок').click();
+      await expect(choices).toHaveText(['Горизонтальная', 'Вертикальная', 'Редакционная сетка']);
+      if (!index) {
+        await expect(button(page, 'Добавить: Своя секция')).toBeVisible();
+        await expect(button(page, 'Добавить: Фото и текст')).toBeVisible();
+        const offsets = await library
+          .locator('.studio-block-card')
+          .evaluateAll((cards) =>
+            cards.map((card) =>
+              Math.round(
+                card.querySelector('.studio-block-diagram')!.getBoundingClientRect().top -
+                  card.getBoundingClientRect().top,
+              ),
+            ),
+          );
+        expect(new Set(offsets).size).toBe(1);
+        await library.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await expect(button(page, 'Закрыть')).toBeInViewport();
+        await page.keyboard.press('Escape');
+        await expect(library).toBeHidden();
+        await button(page, 'Добавить блок').click();
+      }
+      await library.locator('select').selectOption(products);
+      if (width === 390) await choices.nth(index).tap();
+      else {
+        await choices.first().focus();
+        for (let i = 0; i < index; i++) await page.keyboard.press('Tab');
+        await expect(choices.nth(index)).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      await expect(page.locator('[data-editor-block]').nth(1)).toHaveAttribute(
+        'data-editor-block',
+        type,
+      );
+    }
   });

@@ -472,28 +472,84 @@
   font-size: 18px;
   margin: 0;
 }
+.studio-dialog:has(.studio-block-library) {
+  padding-block-start: 0;
+  scroll-padding-block-start: 76px;
+  overscroll-behavior: contain;
+}
+.studio-dialog:has(.studio-block-library) .studio-dialog__bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--studio-edge);
+}
 .studio-block-library {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
 }
 .studio-block-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   min-inline-size: 0;
   text-align: start;
   border: 1px solid #dedbd2;
   background: #f7f5ef;
   padding: 10px;
+  overflow-wrap: anywhere;
 }
-.studio-block-card:hover {
+.studio-block-card .studio-block-diagram {
+  block-size: auto;
+  aspect-ratio: 3 / 1;
+  margin-bottom: 4px;
+}
+button.studio-block-card:hover,
+.studio-block-variants button:enabled:hover {
   border-color: #7c725d;
 }
-.studio-block-card strong,
-.studio-block-card small {
-  display: block;
+.studio-block-card strong {
+  font-size: 15px;
+  line-height: 1.25;
 }
 .studio-block-card small {
-  font-size: 11px;
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
   color: #655f52;
+}
+.studio-block-variants {
+  grid-column: span 2;
+}
+.studio-block-variants button {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px;
+  background: var(--studio-paper);
+  border: 1px solid var(--studio-edge);
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-block-variants > small {
+  min-height: 40px;
+  display: grid;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .studio-block-library {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-block-variants {
+    grid-column: auto;
+  }
+  .studio-block-variants button {
+    min-height: 44px;
+    padding-inline: 2px;
+  }
 }
 .studio-block-diagram {
   display: grid;
