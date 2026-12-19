@@ -34,7 +34,9 @@ for (const type of ['collection', 'shop-look']) {
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const add = button('Добавить блок');
         const starter = button(
-          'Добавить шаблон: Дроп: вступление + ' + (type === 'collection' ? 'подборка' : 'образ'),
+          type === 'collection'
+            ? 'С подборкой — добавить шаблон “Дроп”'
+            : 'С образом — добавить шаблон “Дроп”',
         );
         const rows = page.locator('[data-editor-block]');
         const original = before.draft.blocks.map((block: { type: string }) => block.type);

@@ -23,13 +23,17 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Verify release configuration without publishing images
+        run: |
+          node scripts/qa-volta-actions.mjs
+          node scripts/qa-release.mjs
       - name: Check indexing switch
         run: node scripts/test-indexing.mjs
       - name: Build and exercise an isolated production Compose project
         run: node scripts/qa-volta.mjs
   backend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:

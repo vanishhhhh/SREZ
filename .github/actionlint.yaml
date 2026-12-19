@@ -1,0 +1,2 @@
+self-hosted-runner:
+  labels: [srez-build, srez-test, srez-promote]

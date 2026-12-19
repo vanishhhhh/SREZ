@@ -10,3 +10,7 @@ docs
 !.env.example
 *.log
 *.tsbuildinfo
+
+# Runtime configuration
+**/*.env
+**/*.env.*

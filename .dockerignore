@@ -46,3 +46,8 @@ docs
 scripts
 frontend/docs/previews
 *.results.json
+
+# Runtime configuration
+**/*.env
+**/*.env.*
+!config/knobs.env.example
