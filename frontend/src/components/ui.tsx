@@ -455,7 +455,6 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
   useEffect(() => {
     setLastReady(shown);
   }, [shown]);
-  const displayed = shown && angles ? angles.indexOf(shown) + 1 : 0;
   const pending = (touching && !angles) || (target && target !== shown);
   function point(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse') return;
@@ -511,13 +510,6 @@ function CatalogPhoto({ product }: { product: ProductCard }) {
           ),
       )}
       {pending && <span className="product-tile__waiting" aria-hidden="true" />}
-      {(engaged || warm) && count > 1 && (
-        <span className="product-tile__photo-indicator" aria-hidden="true">
-          {Array.from({ length: count }, (_, i) => (
-            <i key={i} className={displayed === i ? 'is-active' : ''} />
-          ))}
-        </span>
-      )}
       {!product.is_available && <span className="product-tile__sold">Нет в наличии</span>}
     </div>
   );

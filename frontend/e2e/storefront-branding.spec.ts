@@ -178,6 +178,22 @@ async function logoFits(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test('branded navigation keeps its hover outline without underlining tabs', async ({ page }) => {
+  await fixtures(page);
+  const config = defaultBrandPage();
+  config.schema_version = 4;
+  config.header = { mode: 'custom', background: '#510c22', text: '#fff2d6', border: 'none' };
+  config.blocks = config.blocks.filter((block) => block.type === 'products');
+  await page.route('**/api/brands/brand-1', (route) =>
+    route.fulfill({ json: { ...brands[0], page: config } }),
+  );
+  await page.goto('/brands/brand-1');
+  const tab = page.locator('.header--brand-identity .main-nav a[href="/catalog"]');
+  await tab.hover();
+  await expect(tab).toHaveCSS('text-decoration-line', 'none');
+  await expect(tab).not.toHaveCSS('box-shadow', 'none');
+});
+
 for (const width of [1440, 390]) {
   test(`brand logos, fallbacks and button layouts at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 960 });
@@ -202,11 +218,18 @@ for (const width of [1440, 390]) {
       await expect(link).toHaveAttribute('href', '/');
       if (current.id <= 3) {
         await logoFits(page, current.name);
-        if (current.id === 1)
+        if (current.id === 1) {
+          const actions = page.locator('.storefront-actions');
+          for (const name of ['Подписаться', 'QR-код бренда']) {
+            const button = actions.getByRole('button', { name, exact: true });
+            await expect(button).toHaveCSS('border-radius', '99px');
+            await expect(button).toHaveCSS('height', '44px');
+          }
           await page.screenshot({
             path: testInfo.outputPath(`brand-${width}.png`),
             fullPage: true,
           });
+        }
       } else {
         if (current.id === 4)
           await expect(page.locator('html')).toHaveAttribute('data-brand-logo-failed', 'true');

@@ -572,27 +572,6 @@ select:disabled {
     left: 8px;
   }
 }
-.product-tile__photo-indicator {
-  position: absolute;
-  z-index: 1;
-  right: 12px;
-  bottom: 6px;
-  left: 12px;
-  display: flex;
-  pointer-events: none;
-  gap: 4px;
-}
-.product-tile__photo-indicator i {
-  flex: 1;
-  height: 2px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 45%);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
-  transition: background 0.2s;
-}
-.product-tile__photo-indicator i.is-active {
-  background: white;
-}
 .product-tile__sold {
   position: absolute;
   z-index: 2;
@@ -3411,9 +3390,11 @@ fieldset.selection-block {
   color: #171715;
   cursor: pointer;
 }
-.wishlist-save--compact:hover {
-  background: #171715;
-  color: #f7f6f1;
+@media (hover: hover) {
+  .wishlist-save--compact:enabled:hover svg {
+    color: #000;
+    fill: currentColor;
+  }
 }
 .wishlist-settings-grid {
   display: grid;

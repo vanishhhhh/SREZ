@@ -38,7 +38,8 @@
   padding: 4px;
 }
 .follow-tabs .button,
-.brand-directory .button {
+.brand-directory .button,
+.storefront-actions .button {
   border-radius: 99px;
   min-height: 44px;
   font-size: 13px;
