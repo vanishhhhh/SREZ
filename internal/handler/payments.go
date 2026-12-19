@@ -108,7 +108,7 @@ func (h *Handler) paymentMutation(c *gin.Context, cancel bool) {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	action := h.payments.Begin
+	action := h.payments.ForOrigin(c.GetHeader("Origin")).Begin
 	if cancel {
 		action = h.payments.Cancel
 	}
