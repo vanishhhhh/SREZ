@@ -1,0 +1,124 @@
+name: SREZ Volta release
+run-name: Volta · ${{ github.event.workflow_run.head_sha }}
+on:
+  workflow_run:
+    workflows: ["SREZ checks"]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  build:
+    if: >-
+      github.run_attempt == 1 &&
+      vars.SREZ_TEST_ENABLED == 'true' &&
+      github.repository == 'vanishhhhh/SREZ' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: [self-hosted, linux, srez-build]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      checksum: ${{ steps.images.outputs.checksum }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build once and publish the pair
+        id: images
+        env:
+          REGISTRY: ${{ vars.SREZ_REGISTRY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/srez-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          node scripts/release.mjs build "$REGISTRY" "$GITHUB_SHA" "$manifest"
+          checksum=$(sha256sum "$manifest" | cut -d' ' -f1)
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/srez-${{ github.run_id }}-${{ github.run_attempt }}.json
+          if-no-files-found: error
+          retention-days: 30
+
+  test:
+    needs: build
+    runs-on: [self-hosted, linux, srez-test]
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    concurrency:
+      group: srez-volta-test
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/test-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: true
+      - name: Check main, deploy TEST and run smoke
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRY: ${{ vars.SREZ_REGISTRY }}
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          node scripts/check-volta.mjs main
+          unset GH_TOKEN
+          files=("$RUNNER_TEMP/test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"/srez-*.json)
+          test "${#files[@]}" -eq 1
+          node scripts/deploy-test.mjs "$REGISTRY" "$GITHUB_SHA" "${files[0]}" "$CHECKSUM" /home/sreztest/release-test.env apply
+          printf 'TEST passed\n\nCommit %s\n\nManifest SHA-256 %s\n\nArtifact ID %s\n' "$GITHUB_SHA" "$CHECKSUM" "$ARTIFACT" >> "$GITHUB_STEP_SUMMARY"
+
+  approval:
+    needs: [build, test]
+    if: vars.SREZ_PROD_ENABLED == 'true' && github.run_attempt == 1
+    name: Approve PROD · ${{ needs.build.outputs.checksum }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify Roman's review and current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SREZ_REVIEWER_ID: ${{ vars.SREZ_REVIEWER_ID }}
+        run: node scripts/check-volta.mjs approval
+
+  promote:
+    needs: [build, test, approval]
+    if: vars.SREZ_PROD_ENABLED == 'true' && github.run_attempt == 1
+    runs-on: [self-hosted, linux, srez-promote]
+    timeout-minutes: 15
+    permissions: {}
+    concurrency:
+      group: srez-volta-prod
+      cancel-in-progress: false
+    steps:
+      - name: Request approved SHA from the fixed server command
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          sudo -n -- /usr/local/sbin/srez-promote "$GITHUB_SHA"

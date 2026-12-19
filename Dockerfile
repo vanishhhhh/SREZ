@@ -8,6 +8,8 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
+# Non-secret fixture for internal/knobs tests, build stage only.
+COPY config/knobs.env.example ./config/knobs.env.example
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/server ./cmd/app
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/seed ./cmd/seed
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/healthcheck ./cmd/healthcheck

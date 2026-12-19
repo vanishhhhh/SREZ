@@ -64,3 +64,9 @@ playwright-report/
 /frontend/docs/MVP_BUNDLE_CHECK.json
 /frontend/docs/MVP_RUNTIME_CHECK.json
 /frontend/docs/MVP_GIT_STATUS.txt
+
+# Runtime configuration
+**/*.env
+**/*.env.*
+!**/*.env.example
+!.env.example

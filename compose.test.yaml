@@ -1,0 +1,158 @@
+# Pair with compose.release.yaml. No production env files or data directories.
+name: srez-test
+services:
+  frontend:
+    environment:
+      SREZ_INDEXING_ENABLED: "false"
+    ports: ["127.0.0.1:5175:8080"]
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    environment:
+      DATABASE_URL: postgres://srez@db:5432/srez_payments_sandbox?sslmode=disable
+      PGPASSWORD: ${POSTGRES_PASSWORD:?test database password}
+      SREZ_PUBLIC_ORIGIN: http://127.0.0.1:5175
+      SREZ_FRONTEND_BASE_URL: http://127.0.0.1:5175
+      SREZ_AUTH_LOCAL_HTTP: "true"
+      SREZ_AUTH_LOCAL_COOKIE_SCOPE: srez-test
+      SREZ_JWT_ISSUER: srez-test
+      SREZ_JWT_AUDIENCE: srez-test-api
+      SREZ_JWT_KEY: ${SREZ_JWT_KEY:?test JWT key}
+      SREZ_CSRF_KEY: ${SREZ_CSRF_KEY:?test CSRF key}
+      SREZ_WISHLIST_KEY: ${SREZ_WISHLIST_KEY:?test wishlist key}
+      SREZ_SMTP_HOST: mailpit
+      SREZ_SMTP_PORT: "1025"
+      SREZ_SMTP_TLS: none
+      SREZ_MAIL_FROM: no-reply@example.test
+      SREZ_S3_ENDPOINT: http://seaweedfs:8333
+      SREZ_S3_PUBLIC_ENDPOINT: http://seaweedfs:8333
+      SREZ_S3_REGION: us-east-1
+      SREZ_S3_BUCKET: srez-media
+      SREZ_S3_ACCESS_KEY: ${SREZ_S3_ACCESS_KEY:?test object access}
+      SREZ_S3_SECRET_KEY: ${SREZ_S3_SECRET_KEY:?test object secret}
+      SREZ_ELASTICSEARCH_URL: http://elasticsearch:9200
+      SREZ_ELASTICSEARCH_USERNAME: elastic
+      SREZ_ELASTICSEARCH_PASSWORD: ${ELASTIC_PASSWORD:?test search password}
+      SREZ_CHECKOUT_DELIVERY_MODE: strict
+      SREZ_CRM_ENABLED: "false"
+      SREZ_CRM_WORKER_ENABLED: "false"
+      SREZ_ADDRESS_SUGGESTIONS_ENABLED: "false"
+      SREZ_PAYMENTS_MODE: test
+      SREZ_PAYMENTS_ENABLED: "${SREZ_PAYMENTS_ENABLED:-false}"
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "${SREZ_PAYMENTS_RECONCILIATION_ENABLED:-}"
+      SREZ_PAYMENT_PROVIDER: yookassa
+      SREZ_YOOKASSA_SHOP_ID: "${SREZ_YOOKASSA_SHOP_ID:-}"
+      SREZ_YOOKASSA_SECRET_KEY: "${SREZ_YOOKASSA_SECRET_KEY:-}"
+      SREZ_YOOKASSA_RETURN_ORIGIN: http://127.0.0.1:5175
+      SREZ_PRODUCT_FILE_IMPORT_ENABLED: "${SREZ_PRODUCT_FILE_IMPORT_ENABLED:-false}"
+      SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "${SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE:-3}"
+      SREZ_BRAND_PAGE_COLLECTION_WRITES: "${SREZ_BRAND_PAGE_COLLECTION_WRITES:-false}"
+      SREZ_BRAND_PAGE_CUSTOM_SECTION_WRITES: "${SREZ_BRAND_PAGE_CUSTOM_SECTION_WRITES:-false}"
+      SREZ_BRAND_CAMPAIGN_VIDEO_WRITES: "${SREZ_BRAND_CAMPAIGN_VIDEO_WRITES:-false}"
+      SREZ_BRAND_PAGE_VIDEO_WRITES: "${SREZ_BRAND_PAGE_VIDEO_WRITES:-false}"
+      SREZ_PROMOCODE_SANDBOX_CHECKOUT: "${SREZ_PROMOCODE_SANDBOX_CHECKOUT:-false}"
+      SREZ_BRAND_PAGE_LOOK_WRITES: "${SREZ_BRAND_PAGE_LOOK_WRITES:-false}"
+    depends_on:
+      db: {condition: service_healthy}
+      elasticsearch: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 70s
+    networks: [default, data]
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
+    entrypoint: ["/bin/sh", "/etc/srez/seaweedfs-entrypoint.sh"]
+    command: ["mini", "-dir=/data", "-ip=seaweedfs", "-ip.bind=0.0.0.0", "-s3.port=8333", "-s3.allowedOrigins=http://127.0.0.1:5175,http://localhost:5175", "-bucket=srez-media"]
+    environment:
+      AWS_ACCESS_KEY_ID: "${SREZ_S3_ACCESS_KEY:?generate S3 access key in .env}"
+      AWS_SECRET_ACCESS_KEY: "${SREZ_S3_SECRET_KEY:?generate S3 secret key in .env}"
+    networks: [data]
+    volumes:
+      - seaweedfs_data:/data
+      - ./deploy/seaweedfs-entrypoint.sh:/etc/srez/seaweedfs-entrypoint.sh:ro
+    healthcheck:
+      # The filer must be serving before S3 can access objects. App additionally
+      # performs an authenticated HeadBucket before accepting media operations.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8888/ && wget -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q '403'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    stop_grace_period: 30s
+
+  db:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    environment:
+      POSTGRES_USER: srez
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?test database password}"
+      POSTGRES_DB: srez_payments_sandbox
+    networks: [data]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U srez -d srez_payments_sandbox"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26@sha256:d71769f4e1145dca3794a04ddcd67e12f1299048b3232025e55feda799904a5d
+    cpus: 2
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'true'
+      xpack.security.autoconfiguration.enabled: 'false'
+      xpack.security.http.ssl.enabled: 'false'
+      xpack.ml.enabled: 'false'
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set the existing Elasticsearch elastic user password}
+      ES_JAVA_OPTS: "-Xms${SREZ_ES_HEAP:-384m} -Xmx${SREZ_ES_HEAP:-384m}"
+    volumes:
+      - search_data:/usr/share/elasticsearch/data
+    networks: [data]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS -u "elastic:$$ELASTIC_PASSWORD"
+          'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s'
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: '0'
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_BLOCK_REMOTE_CSS_AND_FONTS: 'true'
+      MP_ALLOWED_HOSTS: '127.0.0.1,localhost,mailpit'
+      MP_QUIET: 'true'
+    ports:
+      - '127.0.0.1:18025:8025'
+    volumes:
+      - mailpit_data:/data
+    restart: unless-stopped
+
+volumes:
+  mailpit_data:
+  postgres_data:
+  seaweedfs_data:
+  search_data:
+
+networks:
+  data:
+    internal: true
