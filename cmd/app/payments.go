@@ -59,6 +59,10 @@ func reconciliationEnabled(creation bool) (bool, error) {
 	return false, fmt.Errorf("invalid payments reconciliation configuration")
 }
 
+func allowedDemoOrigin(public, paymentReturn string) bool {
+	return public == paymentReturn && (public == config.StoreOrigin || public == "https://srez.remz.biz")
+}
+
 func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, error) {
 	enabled, err := paymentsEnabled()
 	if err != nil {
@@ -82,7 +86,7 @@ func buildPayments(db *sqlx.DB, auth config.Auth) (*payments.Service, string, er
 		origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || origin.Opaque != "" ||
 		(origin.Scheme != "https" && !(origin.Scheme == "http" && (origin.Hostname() == "localhost" || origin.Hostname() == "127.0.0.1"))) ||
 		(!demo && (strings.EqualFold(strings.TrimSuffix(origin.Hostname(), "."), "srez.remz.biz") || strings.Contains(strings.ToLower(auth.Origin), "srez.remz.biz"))) ||
-		(demo && (origin.String() != "https://srez.remz.biz" || auth.Origin != "https://srez.remz.biz")) {
+		(demo && !allowedDemoOrigin(auth.Origin, origin.String())) {
 		return nil, "", fmt.Errorf("payments require a sandbox frontend origin")
 	}
 	operator := os.Getenv("SREZ_PAYMENT_OPERATOR_TOKEN")

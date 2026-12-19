@@ -10,6 +10,15 @@ import (
 	"strings"
 )
 
+const StoreOrigin = "https://srez.store"
+const StoreWWWOrigin = "https://www.srez.store"
+
+// Only the store deployment trusts both names. Other environments stay isolated.
+func (a Auth) AllowsOrigin(origin string) bool {
+	return origin != "" && (origin == a.Origin ||
+		(a.Origin == StoreOrigin && origin == StoreWWWOrigin))
+}
+
 type Auth struct {
 	JWTKey, CSRFKey          []byte
 	Issuer, Audience, Origin string

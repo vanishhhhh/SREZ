@@ -41,7 +41,7 @@ func (x *authHTTP) csrfSource(c *gin.Context) {
 func (x *authHTTP) checkSource(c *gin.Context, allowMissingOrigin bool) {
 	c.Header("Cache-Control", "no-store")
 	origin := c.GetHeader("Origin")
-	if origin != x.cfg.Origin && !(allowMissingOrigin && origin == "") {
+	if !x.cfg.AllowsOrigin(origin) && !(allowMissingOrigin && origin == "") {
 		c.AbortWithStatusJSON(403, errorResponse{"request origin denied"})
 		return
 	}
