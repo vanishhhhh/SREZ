@@ -20,6 +20,13 @@ func NewCRM(db *sqlx.DB) *CRM {
 	return &CRM{management: NewManagement(db)}
 }
 
+// ConnectedBrandIDs bounds worker scans to brands with CRM connections.
+func (s *CRM) ConnectedBrandIDs(ctx context.Context) ([]int64, error) {
+	var ids []int64
+	err := s.management.db.SelectContext(ctx, &ids, "SELECT DISTINCT brand_id FROM crm_connections")
+	return ids, err
+}
+
 func (s *CRM) WithinCRMBrand(ctx context.Context, brand, actor int64, fn func(usecase.CRMTx) error) error {
 	return s.management.WithinBrand(ctx, brand, func(tx usecase.ManagementTx, _ *entities.Brand) error {
 		if err := requireCRMOwner(ctx, tx, actor); err != nil {

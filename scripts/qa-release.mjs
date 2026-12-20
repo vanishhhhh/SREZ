@@ -73,8 +73,20 @@ try {
       assert.equal(changed.services.app.environment[other], key === other ? 'true' : 'false');
     }
   }
-  for (const key of video) assert.equal(prod.services.app.environment[key], undefined);
-  assert.equal(prod.services.app.environment[promo], 'false');
+  const features = [...video, promo, 'SREZ_ADDRESS_SUGGESTIONS_ENABLED',
+    'SREZ_BRAND_PAGE_LOOK_WRITES', 'SREZ_BRAND_PAGE_COLLECTION_WRITES',
+    'SREZ_BRAND_PAGE_CUSTOM_SECTION_WRITES'];
+  const disabled = compose('prod', prodEnv + '\n' + features.map(k => k + '=false').join('\n') +
+    '\nSREZ_CRM_PILOT_BRANDS=14,25\n', refs).services.app.environment;
+  for (const key of features) {
+    assert.equal(prod.services.app.environment[key], 'true', key);
+    assert.equal(disabled[key], 'false', key);
+  }
+  assert.equal(prod.services.app.environment.SREZ_CRM_PILOT_BRANDS, 'all');
+  assert.equal(disabled.SREZ_CRM_PILOT_BRANDS, '14,25');
+  assert.equal(prod.services.app.environment.SREZ_BITRIX24_ENABLED, 'false');
+  assert.equal(prod.services.app.environment.SREZ_PAYMENTS_ENABLED, 'false');
+  assert.equal(prod.services.app.environment.SREZ_DADATA_API_KEY, '');
   const demo = prodEnv + '\nSREZ_DEMO_MODE=true\n';
   assert.equal(compose('prod', demo, refs).services.app.environment[promo], 'true');
   assert.equal(compose('prod', demo + promo + '=false', refs).services.app.environment[promo], 'false');

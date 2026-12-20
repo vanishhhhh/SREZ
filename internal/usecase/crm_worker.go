@@ -19,16 +19,15 @@ func (s *CRM) RunWorker(ctx context.Context, report func()) {
 		return
 	}
 	worker := rand.Text()
-	brands := make([]int64, 0, len(s.brands))
-	for id := range s.brands {
-		brands = append(brands, id)
-	}
 	for ctx.Err() == nil {
 		dbCtx, cancel := context.WithTimeout(ctx, crmDBTimeout)
-		_, err := s.jobs.RecoverForBrands(dbCtx, brands)
+		brands, err := s.workerBrands(dbCtx)
+		if err == nil && len(brands) > 0 {
+			_, err = s.jobs.RecoverForBrands(dbCtx, brands)
+		}
 		var job CRMJob
 		var found bool
-		if err == nil {
+		if err == nil && len(brands) > 0 {
 			job, found, err = s.jobs.ClaimForBrands(dbCtx, worker, brands)
 		}
 		cancel()
