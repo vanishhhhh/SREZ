@@ -21,7 +21,7 @@ type CRMCapabilities struct {
 func (s *CRM) ConfigureBitrix24(brands []int64) {
 	s.bitrixBrands = make(map[int64]bool)
 	for _, id := range brands {
-		if _, ok := s.brands[id]; ok {
+		if s.allowsBrand(id) {
 			s.bitrixBrands[id] = true
 		}
 	}
@@ -29,7 +29,7 @@ func (s *CRM) ConfigureBitrix24(brands []int64) {
 
 func (s *CRM) capabilities(brand int64, id integration.ProviderID) CRMCapabilities {
 	var caps CRMCapabilities
-	if _, ok := s.brands[brand]; !ok {
+	if !s.allowsBrand(brand) {
 		return caps
 	}
 	switch id {

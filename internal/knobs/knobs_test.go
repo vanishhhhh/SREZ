@@ -45,6 +45,12 @@ func TestExport(t *testing.T) {
 	if err := Normalize(strings.NewReader(enabled), &out); err != nil {
 		t.Fatal(err)
 	}
+	if err := Normalize(strings.NewReader(strings.Replace(enabled, "=1,2", "=all", 1)), &out); err != nil {
+		t.Fatal(err)
+	}
+	if Normalize(strings.NewReader(strings.Replace(enabled, "=2,3", "=all", 1)), &out) == nil {
+		t.Fatal("Bitrix24 still requires an explicit allowlist")
+	}
 	if Normalize(strings.NewReader(strings.Replace(enabled, "=2,3", "=3", 1)), &out) == nil {
 		t.Fatal("disjoint lists accepted")
 	}

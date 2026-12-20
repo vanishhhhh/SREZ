@@ -26,6 +26,10 @@ func TestCRMWiringFailsClosed(t *testing.T) {
 		t.Fatal("CRM must require a configured active key")
 	}
 	t.Setenv("SREZ_CRM_ACTIVE_KEY_ID", "test")
+	t.Setenv("SREZ_CRM_PILOT_BRANDS", "all")
+	if buildCRM(nil, config.Auth{}) == nil {
+		t.Fatal("all should enable CRM with independent keys")
+	}
 	t.Setenv("SREZ_CRM_PILOT_BRANDS", "")
 	if buildCRM(nil, config.Auth{}) != nil {
 		t.Fatal("CRM must require an explicit pilot brand")

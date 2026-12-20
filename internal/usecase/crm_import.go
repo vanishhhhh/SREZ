@@ -25,7 +25,7 @@ type CRMImportStore interface {
 func (s *CRM) ConfigureImport(store CRMImportStore) { s.imports = store }
 
 func (s *CRM) importAccess(scope ImportScope) error {
-	if _, ok := s.brands[scope.Brand]; !ok || s.imports == nil {
+	if !s.allowsBrand(scope.Brand) || s.imports == nil {
 		return ErrResourceHidden
 	}
 	return nil
@@ -83,11 +83,11 @@ func (s *CRM) RunImportWorker(ctx context.Context, report func()) {
 	if !s.WorkerEnabled() || s.imports == nil {
 		return
 	}
-	brands := make([]int64, 0, len(s.brands))
-	for id := range s.brands {
-		brands = append(brands, id)
-	}
 	RunProductImportWorker(ctx, func(ctx context.Context) (bool, error) {
+		brands, err := s.workerBrands(ctx)
+		if err != nil || len(brands) == 0 {
+			return false, err
+		}
 		return s.imports.Process(ctx, brands)
 	}, report)
 }

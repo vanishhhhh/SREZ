@@ -69,6 +69,7 @@ type CRM struct {
 	registry              integration.Registry
 	keys                  *integration.CredentialKeys
 	brands                map[int64]struct{}
+	allBrandJobs          func(context.Context) ([]int64, error)
 	checks                chan struct{}
 	jobs                  CRMJobStore
 	imports               CRMImportStore
@@ -86,8 +87,41 @@ func NewCRM(repo CRMRepository, registry integration.Registry, keys *integration
 	return &CRM{repo: repo, registry: registry, keys: keys, brands: allowed, checks: make(chan struct{}, 4)}
 }
 
+// NewCRMForAllBrands removes the rollout list only. Repository ownership checks
+// still apply to every operation. Workers discover newly connected brands.
+func NewCRMForAllBrands(repo CRMRepository, registry integration.Registry, keys *integration.CredentialKeys, connected func(context.Context) ([]int64, error)) *CRM {
+	if keys == nil || connected == nil {
+		return nil
+	}
+	return &CRM{repo: repo, registry: registry, keys: keys, allBrandJobs: connected, checks: make(chan struct{}, 4)}
+}
+
+func (s *CRM) allowsBrand(id int64) bool {
+	_, listed := s.brands[id]
+	return id > 0 && (s.allBrandJobs != nil || listed)
+}
+
+func (s *CRM) workerBrands(ctx context.Context) ([]int64, error) {
+	if s.allBrandJobs != nil {
+		ids, err := s.allBrandJobs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// The sync queue interprets nil as unrestricted.
+		if ids == nil {
+			ids = []int64{}
+		}
+		return ids, nil
+	}
+	ids := make([]int64, 0, len(s.brands))
+	for id := range s.brands {
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
 func (s *CRM) within(ctx context.Context, brand, actor int64, fn func(CRMTx) error) error {
-	if _, ok := s.brands[brand]; !ok {
+	if !s.allowsBrand(brand) {
 		return ErrResourceHidden
 	}
 	return s.repo.WithinCRMBrand(ctx, brand, actor, fn)

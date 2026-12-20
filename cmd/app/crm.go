@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"slices"
 
 	"github.com/jmoiron/sqlx"
 
@@ -26,8 +27,9 @@ func buildCRM(db *sqlx.DB, auth config.Auth) *usecase.CRM {
 		return nil
 	}
 	keys, err := crmKeys(auth)
-	brands := knobs.BrandIDs(os.Getenv("SREZ_CRM_PILOT_BRANDS"))
-	if err != nil || len(brands) == 0 {
+	scope := os.Getenv("SREZ_CRM_PILOT_BRANDS")
+	brands := knobs.BrandIDs(scope)
+	if err != nil || (scope != "all" && len(brands) == 0) {
 		log.Print("CRM integration disabled: invalid key or pilot configuration")
 		return nil
 	}
@@ -40,7 +42,13 @@ func buildCRM(db *sqlx.DB, auth config.Auth) *usecase.CRM {
 		log.Print("CRM integration disabled: provider unavailable")
 		return nil
 	}
-	service := usecase.NewCRM(postgresql.NewCRM(db), registry, keys, brands)
+	repo := postgresql.NewCRM(db)
+	var service *usecase.CRM
+	if scope == "all" {
+		service = usecase.NewCRMForAllBrands(repo, registry, keys, repo.ConnectedBrandIDs)
+	} else {
+		service = usecase.NewCRM(repo, registry, keys, brands)
+	}
 	if os.Getenv("SREZ_BITRIX24_ENABLED") == "true" && os.Getenv("SREZ_BITRIX24_CONNECTIONS_ENABLED") == "true" {
 		service.ConfigureBitrix24(knobs.BrandIDs(os.Getenv("SREZ_BITRIX24_PILOT_BRANDS")))
 	}
@@ -57,11 +65,11 @@ func buildExportQueue(db *sqlx.DB, crm *usecase.CRM) *postgresql.CRMExportQueue 
 		return nil
 	}
 	q := &postgresql.CRMExportQueue{DB: db, Environment: env}
+	scope := os.Getenv("SREZ_CRM_PILOT_BRANDS")
+	pilots := knobs.BrandIDs(scope)
 	for _, b := range knobs.BrandIDs(os.Getenv("SREZ_BITRIX24_PILOT_BRANDS")) {
-		for _, pilot := range knobs.BrandIDs(os.Getenv("SREZ_CRM_PILOT_BRANDS")) {
-			if b == pilot {
-				q.Brands = append(q.Brands, b)
-			}
+		if scope == "all" || slices.Contains(pilots, b) {
+			q.Brands = append(q.Brands, b)
 		}
 	}
 	if len(q.Brands) == 0 {

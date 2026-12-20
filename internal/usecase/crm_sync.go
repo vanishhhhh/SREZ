@@ -115,7 +115,7 @@ func (s *CRM) WorkerEnabled() bool {
 }
 
 func (s *CRM) syncAccess(brand int64) error {
-	if _, ok := s.brands[brand]; !ok || s.jobs == nil {
+	if !s.allowsBrand(brand) || s.jobs == nil {
 		return ErrResourceHidden
 	}
 	return nil

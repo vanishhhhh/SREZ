@@ -80,6 +80,8 @@ func Validate(lookup func(string) (string, bool)) error {
 			nums[name] = n
 		case name == "SREZ_PAYMENTS_MODE":
 			valid = val == "test"
+		case name == "SREZ_CRM_PILOT_BRANDS" && val == "all":
+			valid = true
 		case strings.HasSuffix(name, "_PILOT_BRANDS"):
 			valid = val == "" || BrandIDs(val) != nil
 		}
@@ -109,7 +111,7 @@ func Validate(lookup func(string) (string, bool)) error {
 		}
 		ids := BrandIDs(v["SREZ_CRM_PILOT_BRANDS"])
 		for _, id := range BrandIDs(v["SREZ_BITRIX24_PILOT_BRANDS"]) {
-			if slices.Contains(ids, id) {
+			if v["SREZ_CRM_PILOT_BRANDS"] == "all" || slices.Contains(ids, id) {
 				return nil
 			}
 		}

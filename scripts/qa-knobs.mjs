@@ -31,7 +31,7 @@ try {
   }
   const old = render(layers).app.environment;
   assert.equal(old.SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE,'5');
-  assert.equal(old.SREZ_CRM_PILOT_BRANDS,'2,3,4,5,6');
+  assert.equal(old.SREZ_CRM_PILOT_BRANDS,'all');
   assert.equal(old.SREZ_VALIDATE_KNOBS,'false');
   const sample = read('config/knobs.env.example');
   const custom = sample.replaceAll('=false','=true').replaceAll('BRANDS=','BRANDS=4,7')
