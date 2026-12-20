@@ -30,6 +30,10 @@ React + TypeScript + Vite сохранены и развиты. Реальные
 
 `npx playwright test e2e/storefront-branding.spec.ts` проверяет шапку на 1440/390 px, пропорции широких/квадратных/высоких логотипов, отсутствие файла, фактическую ошибку декодирования, клиентские переходы, незавершённую загрузку старого логотипа, reload, Studio и чтение V1–V3 с редакционными фото. Отдельная регрессия на 320 px проверяет границы русских подписей действий над фото и открытие замены файла. Сценарии используют управляемые ответы HTTP и не записывают данные в backend. Для запуска нужен локальный frontend на тестовом origin из `playwright.config.ts` и установленный Chrome. Проверки живых доменных операций запускаются отдельно в изолированном QA по инструкции ниже.
 
+## Стартовые композиции страницы
+
+`planStarterTemplate.ts` и `StarterTemplatePicker.tsx` в `features/brand-page` применяют композицию через обычный `editConfig` и сохранение/публикацию редактора; просмотр изолирован от черновика. [Состав, ограничения первой версии и Windows QA](../docs/brand-page-compositions.md#стартовые-шаблоны-страницы). Проверки: `npm test -- planStarterTemplate planDrop`; живой `e2e/studio-starter-templates.spec.ts` запускается только в изолированном MVP QA на 5175.
+
 ## macOS
 
 [Инструкция для Apple Silicon](../docs/macos-development.md#react-через-vite) описывает запуск локального Vite с Docker API на том же origin, что и Docker frontend.

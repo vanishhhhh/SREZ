@@ -43,7 +43,10 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 920 });
     await page.goto(studioPath);
-    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Студия бренда ' + brand.name, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Корзина', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('link', { name: 'Избранное', exact: true }).locator('span'),
@@ -67,6 +70,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await add('image');
     const cover = await upload(1, 42);
     await settings.getByLabel('Композиция').selectOption('portrait');
+    await settings.getByText('Описание и кадрирование', { exact: true }).click();
     const desktopCrop = settings.getByLabel('По горизонтали');
     await desktopCrop.press('Home');
     await expect(desktopCrop).toHaveValue('0');
@@ -92,12 +96,14 @@ test('owner assembles repeated editorial blocks with managed images and publishe
       await chooseStudioPhoto(page, photoButton(1), id);
       await settings.getByLabel('Заголовок').fill(heading);
       await settings.getByLabel('Текст', { exact: true }).fill('Материал и детали коллекции.');
+      await settings.getByText('Размеры и отступы', { exact: true }).click();
       await settings.getByLabel('Выравнивание').selectOption('center');
     }
     await add('editorial-grid');
     await settings.getByRole('radio', { name: 'Асимметрия' }).check();
     for (const [index, id] of [cover, photoA, photoB].entries()) {
       await chooseStudioPhoto(page, photoButton(index + 1), id);
+      await settings.getByText('Описание и кадрирование', { exact: true }).nth(index).click();
       await settings
         .getByRole('group', { name: `Фото ${index + 1}`, exact: true })
         .getByLabel('Пропорции')
@@ -115,6 +121,7 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await story.getByRole('button', { name: /Настроить/ }).click();
     const props = propertyPanel(page);
     await props.getByRole('radio', { name: 'Узкое изображение справа' }).check();
+    await props.getByText('Размеры и отступы', { exact: true }).click();
     await props.getByLabel('По высоте').selectOption('bottom');
     await props.getByLabel('Ширина текста').selectOption('narrow');
     await props.getByLabel('Отступы секции').selectOption('compact');
@@ -259,6 +266,7 @@ test('empty brand preview avoids empty columns and story can be omitted from V3'
     await login(page, owner);
     await page.setViewportSize({ width: 360, height: 900 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await page.getByRole('button', { name: 'Холст' }).click();
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');
     await expect(preview.getByText('Добавьте баннер в настройках бренда.')).toBeVisible();

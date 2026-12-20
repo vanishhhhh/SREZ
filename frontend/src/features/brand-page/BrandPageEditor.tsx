@@ -8,6 +8,12 @@ import { LookControls, LookLayer, lookIDs } from './ShopLook';
 import { useSelectionProducts } from './LocalCollection';
 import { PinEditor, PreviewPins, type Pins } from './LookPins';
 import { dropIntro, planDrop } from './planDrop';
+import { StarterTemplatePicker } from './StarterTemplatePicker';
+import {
+  planStarterTemplate,
+  starterTemplateReason,
+  type StarterTemplate,
+} from './planStarterTemplate';
 import type { DropVariant } from './BlockLibrary';
 import { LookPreview, lookID } from './LocalLook';
 import { StudioMediaPicker } from './StudioMediaPicker';
@@ -165,6 +171,8 @@ function BrandPageForm({
   const [stylePanel, setStylePanel] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [insertAt, setInsertAt] = useState<string>();
+  const [templatePicker, setTemplatePicker] = useState(false);
+  const [starterDismissed, setStarterDismissed] = useState(false);
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const [cropTarget, setCropTarget] = useState<CropTarget>();
@@ -743,6 +751,28 @@ function BrandPageForm({
       });
   }
   const idle = !uploads && !action.busy && !writeLimited && !conflict;
+  const starterOptions = {
+    config,
+    saved,
+    recovered: !!recovered,
+    blocked: !idle
+      ? 'Дождитесь завершения текущего действия.'
+      : section || collection || look || localVideo
+        ? 'Сначала завершите изменения страницы.'
+        : '',
+  };
+  const offerStarter = !sectionMode && !starterDismissed && !starterTemplateReason(starterOptions);
+  function applyStarter(template: StarterTemplate) {
+    if (uploadCounter.current || pendingWrite.current) return;
+    const next = planStarterTemplate(template, starterOptions).create?.();
+    if (!next) return;
+    setUndo({ before: config, after: next.blocks });
+    editConfig(next);
+    setTemplatePicker(false);
+    setInsertAt(undefined);
+    selectBlock(next.blocks[0].id);
+    focusBlockControl(next.blocks[0].id);
+  }
   const saveReady = idle && validConfig && (dirty || !saved.revision);
   const publishReady =
     idle &&
@@ -977,6 +1007,46 @@ function BrandPageForm({
       {!phone && layoutTip}
     </div>
   );
+  const studioTitle = 'Студия бренда ' + brand.name;
+  const identityAndExit = (
+    <>
+      <div className="studio-workspace__identity">
+        <HeaderWordmark />
+        <div>
+          <h1 title={studioTitle}>{studioTitle}</h1>
+          {brand.status !== 'active' && <span>Бренд скрыт</span>}
+        </div>
+      </div>
+      <Link to={`/studio/brands/${brand.id}`} className="studio-return">
+        <Icon name="back" size={16} />
+        Вернуться в кабинет
+      </Link>
+    </>
+  );
+  if (offerStarter)
+    return (
+      <section className="brand-builder studio-workspace studio-start">
+        <header className="studio-workspace__toolbar">{identityAndExit}</header>
+        <div className="studio-start-body">
+          <div className="studio-starter-prompt">
+            <h2>С чего начнём?</h2>
+            <Button onClick={() => setTemplatePicker(true)}>Выбрать шаблон</Button>
+            <Button variant="outline" onClick={() => setStarterDismissed(true)}>
+              Начать с пустой
+            </Button>
+          </div>
+        </div>
+        {templatePicker && (
+          <StarterTemplatePicker
+            brand={brand}
+            {...starterOptions}
+            products={products}
+            apply={applyStarter}
+            close={() => setTemplatePicker(false)}
+          />
+        )}
+      </section>
+    );
   return (
     <section
       className="brand-builder studio-workspace"
@@ -1000,17 +1070,7 @@ function BrandPageForm({
         </StudioDialog>
       )}
       <header className="studio-workspace__toolbar">
-        <div className="studio-workspace__identity">
-          <HeaderWordmark />
-          <div>
-            <h1 title={brand.name}>{brand.name}</h1>
-            {brand.status !== 'active' && <span>Бренд скрыт</span>}
-          </div>
-        </div>
-        <Link to={`/studio/brands/${brand.id}`} className="studio-return">
-          <Icon name="back" size={16} />
-          Вернуться в кабинет
-        </Link>
+        {identityAndExit}
         <div className="studio-workspace__status" aria-live="polite">
           {sectionMode && <strong>Локальный прототип</strong>}
           {action.busy ? (
@@ -1582,6 +1642,7 @@ function BrandPageForm({
         </dialog>
         <aside
           className="studio-pane studio-properties"
+          data-block-properties={(!separate && !stylePanel) || undefined}
           aria-label={!separate && stylePanel ? 'Стиль страницы' : 'Свойства блока'}
         >
           {!sectionMode && phone && layoutChoice}
@@ -1761,7 +1822,7 @@ function BrandPageForm({
                     brandID={brand.id}
                     library={library}
                     current={look.photo}
-                    label={look.photo ? 'Заменить фото' : 'Добавить фото'}
+                    label={look.photo ? 'Заменить фото' : 'Выбрать фото'}
                     disabled={false}
                     choose={(photo) => {
                       if (photo !== look.photo)
@@ -1858,26 +1919,7 @@ function BrandPageForm({
             />
           ) : (
             <StudioCropContext.Provider value={startCrop}>
-              <div className="studio-inspector" key={block.id}>
-                <Field label="Позиция блока">
-                  <select
-                    value={ids.indexOf(block.id)}
-                    disabled={uploads > 0}
-                    onChange={(event) =>
-                      move(
-                        ids.indexOf(block.id),
-                        Number(event.currentTarget.value),
-                        event.currentTarget,
-                      )
-                    }
-                  >
-                    {rows.map((entry, index) => (
-                      <option key={entry.id} value={index}>
-                        {index + 1}. {entry.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+              <div className="studio-inspector block-properties" key={block.id}>
                 {block.type === 'collection' && (
                   <SelectionControls
                     brandID={brand.id}
@@ -1897,15 +1939,6 @@ function BrandPageForm({
                     }
                     remove={() => removeBlock(block.id)}
                   />
-                )}
-                {block.content.source === 'editorial' && (
-                  <Button
-                    variant="outline"
-                    disabled={config.blocks.length >= 20 || uploads > 0}
-                    onClick={() => duplicate(block)}
-                  >
-                    Дублировать блок
-                  </Button>
                 )}
                 {block.type === 'hero' && !identity && (
                   <Field label={`Композиция блока «${definition.label}»`}>
@@ -1930,22 +1963,6 @@ function BrandPageForm({
                         size ? 2 : undefined,
                       )
                     }
-                  />
-                )}
-                {block.type !== 'story' &&
-                  block.content.source !== 'editorial' &&
-                  block.content.source !== 'campaign' && (
-                    <CompositionControls
-                      block={block}
-                      change={(next) => changeBlock(next, 3)}
-                      spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
-                    />
-                  )}
-                {globalStyle && (
-                  <BlockStyleSettings
-                    block={block}
-                    global={config.style}
-                    change={(style) => changeBlock({ ...block, style })}
                   />
                 )}
                 {identity && block.campaign && (
@@ -1988,6 +2005,55 @@ function BrandPageForm({
                 {block.type === 'contacts' && (
                   <p className="field__hint">Ссылки и почта берутся из настроек бренда.</p>
                 )}
+                {block.type !== 'story' &&
+                  block.content.source !== 'editorial' &&
+                  block.content.source !== 'campaign' && (
+                    <details className="inspector-options">
+                      <summary>Отступы и расположение</summary>
+                      <CompositionControls
+                        block={block}
+                        change={(next) => changeBlock(next, 3)}
+                        spacingFallback={block.type === 'hero' ? undefined : spacingFallback}
+                      />
+                    </details>
+                  )}
+                {globalStyle && (
+                  <BlockStyleSettings
+                    block={block}
+                    global={config.style}
+                    change={(style) => changeBlock({ ...block, style })}
+                  />
+                )}
+                <div className="inspector-position">
+                  <Field label="Позиция блока">
+                    <select
+                      value={ids.indexOf(block.id)}
+                      disabled={uploads > 0}
+                      onChange={(event) =>
+                        move(
+                          ids.indexOf(block.id),
+                          Number(event.currentTarget.value),
+                          event.currentTarget,
+                        )
+                      }
+                    >
+                      {rows.map((entry, index) => (
+                        <option key={entry.id} value={index}>
+                          {index + 1}. {entry.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {block.content.source === 'editorial' && (
+                    <Button
+                      variant="outline"
+                      disabled={config.blocks.length >= 20 || uploads > 0}
+                      onClick={() => duplicate(block)}
+                    >
+                      Дублировать блок
+                    </Button>
+                  )}
+                </div>
               </div>
             </StudioCropContext.Provider>
           )}
@@ -2045,7 +2111,6 @@ function BrandPageForm({
             id: item.id,
             label: item.block?.content.title || item.name,
           }))}
-          selected={selectedID}
           position={insertAt}
           setPosition={setInsertAt}
           add={addBlock}

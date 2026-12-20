@@ -38,7 +38,6 @@ export function BlockLibrary({
   addCollection,
   addSection,
   types,
-  selected,
   positions,
   position,
   setPosition,
@@ -51,7 +50,6 @@ export function BlockLibrary({
   addCollection?: () => void;
   addSection?: () => void;
   types: BlockType[];
-  selected?: string;
   positions: { id: string; label: string }[];
   position: string;
   setPosition: (position: string) => void;
@@ -62,13 +60,12 @@ export function BlockLibrary({
   return (
     <StudioDialog title="Библиотека блоков" close={close}>
       <label className="field">
-        <span className="field__label">Вставить</span>
+        <span className="field__label">Куда вставить</span>
         <select value={position} onChange={(event) => setPosition(event.currentTarget.value)}>
           <option value="start">В начало страницы</option>
           {positions.map(({ id, label }, index) => (
             <option key={id} value={id}>
               После {index + 1}. {label}
-              {id === selected ? ' · выбран' : ''}
             </option>
           ))}
         </select>

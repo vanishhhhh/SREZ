@@ -226,14 +226,14 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
       await layout.selectOption(composition);
       await chooseStudioPhoto(
         page,
-        page.getByRole('button', { name: 'Выбрать фото для компьютера', exact: true }),
+        page.getByRole('button', { name: /^(Выбрать|Заменить) фото для компьютера$/ }),
         desktop,
       );
       await expect(frame.locator(`.campaign-hero--${composition} img`).first()).toBeVisible();
     }
     await chooseStudioPhoto(
       page,
-      page.getByRole('button', { name: 'Выбрать фото для телефона', exact: true }),
+      page.getByRole('button', { name: /^(Выбрать|Заменить) фото для телефона$/ }),
       mobile,
     );
     const crop = page.getByRole('group', { name: 'Кадрирование для телефона', exact: true });
@@ -249,6 +249,7 @@ test('V4 upgrades explicitly, isolates drafts and renders responsive campaign, h
       .locator('[data-editor-block=products]')
       .getByRole('button', { name: /Настроить/ })
       .click();
+    await page.getByText('Цвета и границы карточек', { exact: true }).click();
     await choose('Оформление каталога').selectOption('custom');
     await page.getByLabel('Фон каталога', { exact: true }).fill('#182431');
     await page.getByLabel('Цвет текста каталога', { exact: true }).fill('#ffffff');

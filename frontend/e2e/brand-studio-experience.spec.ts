@@ -174,6 +174,7 @@ test('Studio designer workflow, bounded library and 20-block workspace', async (
       ).status(),
     ).toBe(404);
 
+    await props.getByText('Описание и кадрирование', { exact: true }).click();
     const cropGroup = props.getByRole('group', { name: 'Кадрирование', exact: true });
     await cropGroup.getByRole('button', { name: 'Кадрировать на холсте' }).click();
     const photo = feature.locator('[data-studio-cropping] img');

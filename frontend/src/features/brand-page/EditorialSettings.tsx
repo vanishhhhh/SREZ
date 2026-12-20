@@ -1,5 +1,5 @@
 import { CompositionControls, LayoutCards, PhoneOrder } from './CompositionSettings';
-import { Button, Field, Media } from '../../components/ui';
+import { Button, Field } from '../../components/ui';
 import { brandPageBlocks, imageLimits, photoTextColumns } from '../../lib/brand-page';
 import type { BrandPageBlock, BrandPageCrop, BrandPageImage } from '../../lib/brand-page';
 import { useContext } from 'react';
@@ -138,52 +138,8 @@ export function EditorialSettings({
   const layoutOptions = brandPageBlocks[block.type].layouts;
   return (
     <div className="brand-editorial-settings">
-      <h4 className="studio-setting-title">Композиция</h4>
-      {story && phonePreview ? (
-        <PhoneOrder block={block} change={(next) => change(next, 3)} />
-      ) : brandStory || story || block.type === 'editorial-grid' || (v5 && single) ? (
-        <LayoutCards
-          block={block}
-          v5={v5}
-          change={(layout) => {
-            const caps = gridCapabilities(layout);
-            const grid = block.photo_grid;
-            const sideBySide =
-              layout === 'photo-left' || layout === 'photo-right' || layout === 'alternating';
-            const newPhotoWidth = photoTextColumns.some((columns) => columns === c.columns);
-            change(
-              {
-                ...block,
-                layout,
-                photo_grid:
-                  grid && (caps.columns || caps.align)
-                    ? {
-                        columns: caps.columns ? grid.columns : undefined,
-                        mirror: caps.columns ? grid.mirror : undefined,
-                        align: caps.align ? grid.align : undefined,
-                        offset: caps.pair ? grid.offset : undefined,
-                      }
-                    : undefined,
-                content: story && !sideBySide && newPhotoWidth ? { ...c, columns: undefined } : c,
-              },
-              3,
-            );
-          }}
-        />
-      ) : (
-        layoutOptions.length > 1 && (
-          <EditorialSelect
-            label="Композиция"
-            value={block.layout}
-            choices={layoutOptions}
-            optional={false}
-            change={(layout) => change({ ...block, layout })}
-          />
-        )
-      )}
-      {!brandStory && (!single || c.text !== undefined) && (
-        <h4 className="studio-setting-title">Контент</h4>
-      )}
+      {story && phonePreview && <PhoneOrder block={block} change={(next) => change(next, 3)} />}
+      {brandStory && <p className="field__hint">Текст истории берётся из описания бренда.</p>}
       {!single && !brandStory && (
         <Field label="Заголовок">
           <input
@@ -203,60 +159,6 @@ export function EditorialSettings({
           />
         </Field>
       )}
-      {((single && block.layout !== 'fullscreen') || horizontal) && (
-        <EditorialSelect
-          label="Размер"
-          value={c.size || ''}
-          choices={horizontal ? sizes.slice(0, 3) : sizes}
-          change={(size) => patch({ size })}
-        />
-      )}
-      {(single || story || text || brandStory) && (
-        <EditorialSelect
-          label="Выравнивание"
-          value={c.align || ''}
-          choices={alignment}
-          change={(align) => patch({ align })}
-        />
-      )}
-      {story && (block.layout === 'photo-left' || block.layout === 'photo-right') && (
-        <EditorialSelect
-          label="Ширина колонок"
-          value={c.columns || ''}
-          choices={
-            visualComposition
-              ? ['equal', 'wide-photo', 'wide-text', ...photoTextColumns]
-              : ['equal', 'wide-photo', 'wide-text']
-          }
-          change={(columns) => patch({ columns })}
-        />
-      )}
-      {gallery && (
-        <EditorialSelect
-          label="Интервал"
-          value={c.gap || ''}
-          choices={['tight', 'normal', 'loose']}
-          change={(gap) => patch({ gap })}
-        />
-      )}
-      {visualComposition && block.type === 'editorial-grid' && (
-        <PhotoGridSettings
-          layout={block.layout}
-          value={block.photo_grid}
-          change={(photo_grid) => change({ ...block, photo_grid })}
-        />
-      )}
-      {visualComposition && (
-        <SectionStyleSettings
-          value={block.section_style}
-          change={(section_style) => change({ ...block, section_style })}
-        />
-      )}
-      <CompositionControls
-        block={block}
-        change={(next) => change(next, 3)}
-        spacingFallback={spacingFallback}
-      />
       {brandStory && max > 0 && (
         <p className="field__hint">Без выбранного фото отображается только текст истории.</p>
       )}
@@ -268,7 +170,7 @@ export function EditorialSettings({
           Добавьте {min === 1 ? 'фотографию' : `минимум ${min} фотографии`}.
         </p>
       )}
-      {max > 0 && <h4 className="studio-setting-title">Изображения</h4>}
+
       {Array.from(
         { length: Math.max(images.length, Math.min(images.length + 1, max)) },
         (_, index) => {
@@ -277,15 +179,8 @@ export function EditorialSettings({
             if (id > 0) setImage(index, { ...image, media_id: id });
           };
           return (
-            <fieldset key={index} className="editorial-image-settings">
+            <fieldset key={index} className="editorial-image-settings photo-slot">
               <legend>Фото {index + 1}</legend>
-              {image && (
-                <Media
-                  src={'/media/assets/' + image.media_id + '/content?width=480'}
-                  alt={image.alt || ''}
-                  authenticated
-                />
-              )}
               <StudioMediaPicker
                 brandID={brandID}
                 library={library}
@@ -299,29 +194,61 @@ export function EditorialSettings({
               />
               {image && (
                 <>
-                  <Field
-                    label="Альтернативное описание"
-                    hint="Для скринридера. Оставьте пустым, если фото декоративное."
-                  >
-                    <input
-                      value={image.alt || ''}
-                      maxLength={160}
-                      onChange={(e) => setImage(index, { ...image, alt: e.target.value })}
+                  <div className="photo-actions">
+                    {gallery && (
+                      <>
+                        <Button
+                          variant="outline"
+                          aria-label={`Переместить фото ${index + 1} назад`}
+                          disabled={index === 0}
+                          onClick={() => movePhoto(index, index - 1)}
+                        >
+                          ↑
+                        </Button>
+                        <Button
+                          variant="outline"
+                          aria-label={`Переместить фото ${index + 1} вперёд`}
+                          disabled={index === images.length - 1}
+                          onClick={() => movePhoto(index, index + 1)}
+                        >
+                          ↓
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      variant="ghost"
+                      aria-label={`Убрать фото ${index + 1}`}
+                      onClick={() => patch({ images: images.filter((_, at) => at !== index) })}
+                    >
+                      Убрать
+                    </Button>
+                  </div>
+                  <details className="inspector-options">
+                    <summary>Описание и кадрирование</summary>
+                    <Field
+                      label="Альтернативное описание"
+                      hint="Для скринридера. Оставьте пустым, если фото декоративное."
+                    >
+                      <input
+                        value={image.alt || ''}
+                        maxLength={160}
+                        onChange={(e) => setImage(index, { ...image, alt: e.target.value })}
+                      />
+                    </Field>
+                    <EditorialSelect
+                      label="Пропорции"
+                      value={image.ratio || ''}
+                      choices={['portrait', 'landscape', 'square', 'wide']}
+                      change={(ratio) => setImage(index, { ...image, ratio })}
                     />
-                  </Field>
-                  <EditorialSelect
-                    label="Пропорции"
-                    value={image.ratio || ''}
-                    choices={['portrait', 'landscape', 'square', 'wide']}
-                    change={(ratio) => setImage(index, { ...image, ratio })}
-                  />
-                  <CropFields
-                    label="Кадрирование"
-                    target={{ blockID: block.id, index, device: 'desktop' }}
-                    crop={image.crop}
-                    change={(crop) => setImage(index, { ...image, crop })}
-                  />
-                  <label>
+                    <CropFields
+                      label="Кадрирование"
+                      target={{ blockID: block.id, index, device: 'desktop' }}
+                      crop={image.crop}
+                      change={(crop) => setImage(index, { ...image, crop })}
+                    />
+                  </details>
+                  <label className="crop-mobile-toggle">
                     <input
                       type="checkbox"
                       checked={!!image.mobile_crop}
@@ -344,40 +271,110 @@ export function EditorialSettings({
                       change={(mobile_crop) => setImage(index, { ...image, mobile_crop })}
                     />
                   )}
-                  <div className="button-row">
-                    {gallery && (
-                      <>
-                        <Button
-                          variant="outline"
-                          aria-label={`Переместить фото ${index + 1} назад`}
-                          disabled={index === 0}
-                          onClick={() => movePhoto(index, index - 1)}
-                        >
-                          Назад
-                        </Button>
-                        <Button
-                          variant="outline"
-                          aria-label={`Переместить фото ${index + 1} вперёд`}
-                          disabled={index === images.length - 1}
-                          onClick={() => movePhoto(index, index + 1)}
-                        >
-                          Вперёд
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="ghost"
-                      onClick={() => patch({ images: images.filter((_, at) => at !== index) })}
-                    >
-                      {`Убрать фото ${index + 1}`}
-                    </Button>
-                  </div>
                 </>
               )}
             </fieldset>
           );
         },
       )}
+      {!(story && phonePreview) &&
+        (brandStory || story || block.type === 'editorial-grid' || (v5 && single) ? (
+          <LayoutCards
+            block={block}
+            v5={v5}
+            change={(layout) => {
+              const caps = gridCapabilities(layout);
+              const grid = block.photo_grid;
+              const sideBySide =
+                layout === 'photo-left' || layout === 'photo-right' || layout === 'alternating';
+              const newPhotoWidth = photoTextColumns.some((columns) => columns === c.columns);
+              change(
+                {
+                  ...block,
+                  layout,
+                  photo_grid:
+                    grid && (caps.columns || caps.align)
+                      ? {
+                          columns: caps.columns ? grid.columns : undefined,
+                          mirror: caps.columns ? grid.mirror : undefined,
+                          align: caps.align ? grid.align : undefined,
+                          offset: caps.pair ? grid.offset : undefined,
+                        }
+                      : undefined,
+                  content: story && !sideBySide && newPhotoWidth ? { ...c, columns: undefined } : c,
+                },
+                3,
+              );
+            }}
+          />
+        ) : (
+          layoutOptions.length > 1 && (
+            <EditorialSelect
+              label="Композиция"
+              value={block.layout}
+              choices={layoutOptions}
+              optional={false}
+              change={(layout) => change({ ...block, layout })}
+            />
+          )
+        ))}
+      {visualComposition && block.type === 'editorial-grid' && (
+        <PhotoGridSettings
+          layout={block.layout}
+          value={block.photo_grid}
+          change={(photo_grid) => change({ ...block, photo_grid })}
+        />
+      )}
+      {visualComposition && (
+        <SectionStyleSettings
+          value={block.section_style}
+          change={(section_style) => change({ ...block, section_style })}
+        />
+      )}
+      <details className="inspector-options">
+        <summary>Размеры и отступы</summary>
+        {((single && block.layout !== 'fullscreen') || horizontal) && (
+          <EditorialSelect
+            label="Размер"
+            value={c.size || ''}
+            choices={horizontal ? sizes.slice(0, 3) : sizes}
+            change={(size) => patch({ size })}
+          />
+        )}
+        {(single || story || text || brandStory) && (
+          <EditorialSelect
+            label="Выравнивание"
+            value={c.align || ''}
+            choices={alignment}
+            change={(align) => patch({ align })}
+          />
+        )}
+        {story && (block.layout === 'photo-left' || block.layout === 'photo-right') && (
+          <EditorialSelect
+            label="Ширина колонок"
+            value={c.columns || ''}
+            choices={
+              visualComposition
+                ? ['equal', 'wide-photo', 'wide-text', ...photoTextColumns]
+                : ['equal', 'wide-photo', 'wide-text']
+            }
+            change={(columns) => patch({ columns })}
+          />
+        )}
+        {gallery && (
+          <EditorialSelect
+            label="Интервал"
+            value={c.gap || ''}
+            choices={['tight', 'normal', 'loose']}
+            change={(gap) => patch({ gap })}
+          />
+        )}
+        <CompositionControls
+          block={block}
+          change={(next) => change(next, 3)}
+          spacingFallback={spacingFallback}
+        />
+      </details>
     </div>
   );
 }

@@ -89,6 +89,19 @@ func TestDemoRejectsLiveKeyBeforeDatabaseAccess(t *testing.T) {
 	}
 }
 
+func TestAllowedDemoOrigin(t *testing.T) {
+	for _, public := range []string{"https://srez.store", "https://srez.remz.biz"} {
+		if !allowedDemoOrigin(public, public) {
+			t.Errorf("rejected %s", public)
+		}
+	}
+	if allowedDemoOrigin("https://srez.store", "https://srez.remz.biz") ||
+		allowedDemoOrigin("https://example.org", "https://example.org") ||
+		allowedDemoOrigin("https://srez.store", "https://srez.store/other") {
+		t.Fatal("unexpected demo return origin accepted")
+	}
+}
+
 func TestAllowedPaymentDatabase(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

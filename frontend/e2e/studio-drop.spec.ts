@@ -31,6 +31,7 @@ for (const type of ['collection', 'shop-look']) {
         await login(page, owner);
         await page.setViewportSize({ width: 1440, height: 940 });
         await page.goto('/studio/brands/' + brand.id + '?tab=page');
+        await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const add = button('Добавить блок');
         const starter = button(
@@ -46,7 +47,7 @@ for (const type of ['collection', 'shop-look']) {
           await button('Структура').click();
           await add.click();
           await page
-            .getByRole('combobox', { name: 'Вставить', exact: true })
+            .getByRole('combobox', { name: 'Куда вставить', exact: true })
             .selectOption(before.draft.blocks[0].id);
           await starter.click();
           await expect
@@ -79,7 +80,7 @@ for (const type of ['collection', 'shop-look']) {
         await button('Настройки').click();
         await chooseStudioPhoto(
           page,
-          page.getByRole('button', { name: /^(Добавить|Заменить) фото$/ }),
+          page.getByRole('button', { name: /^(Выбрать|Заменить) фото$/ }),
           photos[1],
         );
         await page.getByRole('button', { name: 'Структура', exact: true }).click();
@@ -90,7 +91,7 @@ for (const type of ['collection', 'shop-look']) {
         if (type === 'shop-look') {
           await chooseStudioPhoto(
             page,
-            page.getByRole('button', { name: /^(Добавить|Заменить) фото$/ }),
+            page.getByRole('button', { name: /^(Выбрать|Заменить) фото$/ }),
             photos[2],
           );
           const frame = page.frameLocator('iframe[title="Предпросмотр витрины"]');

@@ -17,6 +17,7 @@ test('shared layout opens on phone with a hint that focuses layout settings', as
   await login(page, owner);
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/studio/brands/' + brand.id + '?tab=page');
+  await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const hint = button('К настройкам макета');
