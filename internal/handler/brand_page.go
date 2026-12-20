@@ -30,6 +30,10 @@ func decodeBrandPage(c *gin.Context, target any) bool {
 
 func brandPageResult(c *gin.Context, state entities.BrandPageEditorState, err error) {
 	if err != nil {
+		if errors.Is(err, usecase.ErrBrandPageSurfaceRequired) {
+			c.JSON(http.StatusConflict, errorResponse{"brand page surface required"})
+			return
+		}
 		if errors.Is(err, usecase.ErrBrandPageWritesLimited) {
 			c.JSON(http.StatusServiceUnavailable, errorResponse{"brand page version is read-only during rollout"})
 			return
@@ -48,7 +52,20 @@ func (h *Handler) getBrandPage(c *gin.Context) {
 	}
 }
 
+// Omission is valid for legacy snapshots. An explicit null or empty string is not a reset.
+type pageSurface string
+
+func (s *pageSurface) UnmarshalJSON(data []byte) error {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil || value == "" {
+		return errCanonicalJSON
+	}
+	*s = pageSurface(value)
+	return nil
+}
+
 type brandPageSaveConfig struct {
+	Surface       pageSurface                 `json:"surface,omitempty"`
 	PhoneLayout   *entities.BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *entities.BrandLogoIdentity `json:"logo,omitempty"`
 	Style         *entities.BrandGlobalStyle  `json:"style,omitempty"`
@@ -81,6 +98,7 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 		return
 	}
 	config := entities.BrandPageConfig{
+		Surface:       string(request.Config.Surface),
 		PhoneLayout:   request.Config.PhoneLayout,
 		SchemaVersion: request.Config.SchemaVersion,
 		Logo:          request.Config.Logo,

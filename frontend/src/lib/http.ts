@@ -12,6 +12,8 @@ export class ApiError extends Error {
 
 function friendlyError(status: number, code: string): string {
   const messages: Record<string, string> = {
+    'brand page surface required':
+      'Включён Liquid Glass. Правки не сохранены. Скопируйте их и обновите Studio перед повторным сохранением.',
     cart_pricing_version_required: 'Обновите страницу для нового расчёта стоимости.',
     'promocode checkout unavailable': 'Оформление с промокодами недоступно.',
     'promocode rate limit': 'Слишком много попыток. Повторите через минуту.',
