@@ -71,6 +71,7 @@ export function SiteHeader({
   return (
     <header
       ref={header}
+      data-surface={config?.surface}
       className={[
         'header header--site',
         style && 'header--brand-identity',

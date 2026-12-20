@@ -301,7 +301,10 @@ test('canvas decodes private photos and scrolls inside one stable iframe across 
       await expect(title).toHaveValue('Портрет после смены размера');
       expect(await assertFrameIntact()).toBe(true);
       if (width === 834) {
-        const heading = page.getByRole('heading', { name: brand.name, exact: true });
+        const heading = page.getByRole('heading', {
+          name: 'Студия бренда ' + brand.name,
+          exact: true,
+        });
         const line = await heading.boundingBox();
         expect(line?.width).toBeGreaterThan(80);
         expect(line?.height).toBeLessThan(48);

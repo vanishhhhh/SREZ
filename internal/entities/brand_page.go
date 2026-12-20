@@ -64,6 +64,7 @@ type BrandPageBlock struct {
 }
 
 type BrandPageConfig struct {
+	Surface       string             `json:"surface,omitempty"`
 	PhoneLayout   *BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *BrandLogoIdentity `json:"logo,omitempty"`
 	Style         *BrandGlobalStyle  `json:"style,omitempty"`
@@ -89,6 +90,9 @@ var brandPageBlockID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 func (p BrandPageConfig) Validate() error {
 	if p.SchemaVersion < BrandPageVersion || p.SchemaVersion > BrandPageGlobalStyleVersion {
 		return invalid("page.schema_version")
+	}
+	if !pagePreset(p.Surface, "", "standard", "liquid-glass") {
+		return invalid("page.surface")
 	}
 	identity := p.SchemaVersion >= BrandPageVisualIdentityVersion
 	if p.Logo != nil && (p.SchemaVersion != BrandPageGlobalStyleVersion || !p.Logo.valid()) {

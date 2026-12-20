@@ -34,7 +34,10 @@ test('owner edits and previews a brand page, publishes a snapshot, and handles r
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(studioPath);
-    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Студия бренда ' + brand.name, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Холст' })).toBeHidden();
     await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByRole('combobox', { name: 'Композиция блока «Обложка»' }).selectOption('split');
@@ -217,7 +220,10 @@ test('curated products follow the published snapshot and current public catalog'
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
-    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Студия бренда ' + brand.name, exact: true }),
+    ).toBeVisible();
     await addStudioBlock(page, 'collection');
     await expect(preview.getByText(/Выберите до трёх/)).toBeVisible();
     await page.getByLabel('Заголовок подборки').fill('Выбор марки');
@@ -359,6 +365,7 @@ test('collection rollout keeps the editor readable with writes disabled', async 
       await route.fulfill({ response, json: state });
     });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await page.getByRole('button', { name: 'Добавить блок', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Добавить: Текст', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Добавить: Подборка товаров' })).toHaveCount(0);

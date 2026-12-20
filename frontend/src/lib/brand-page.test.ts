@@ -8,6 +8,14 @@ import {
 } from './brand-page';
 
 describe('brand page configuration', () => {
+  it('keeps the storefront surface independent of legacy block versions', () => {
+    const page = defaultBrandPage();
+    expect(readBrandPageConfig(page)?.surface).toBeUndefined();
+    for (const surface of ['standard', 'liquid-glass'])
+      expect(readBrandPageConfig({ ...page, surface })?.surface).toBe(surface);
+    for (const surface of ['', null, false, 'glass', {}])
+      expect(readBrandPageConfig({ ...page, surface })).toBeUndefined();
+  });
   it('preserves block order and rejects unsupported sources, versions and duplicates', () => {
     const config = defaultBrandPage();
     config.blocks.reverse();
