@@ -31,6 +31,7 @@ for (const type of ['collection', 'shop-look']) {
         await login(page, owner);
         await page.setViewportSize({ width: 1440, height: 940 });
         await page.goto('/studio/brands/' + brand.id + '?tab=page');
+        await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const add = button('Добавить блок');
         const starter = button(

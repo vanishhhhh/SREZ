@@ -60,6 +60,7 @@ test('campaign video stays private until publish and loads only on play', async 
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 940 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await addStudioBlock(page, 'campaign-video');
     await chooseStudioPhoto(page, picker, a);
     expect(await save()).toEqual({ cover: a });

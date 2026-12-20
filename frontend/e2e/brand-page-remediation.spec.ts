@@ -39,6 +39,7 @@ test('pending uploads gate writes and late save responses preserve local edits',
     const path = `/api/brands/${brand.id}/page`;
     await login(page, owner);
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     const story = page.locator('[data-editor-block="story"]');
     await story.getByRole('button', { name: /Настроить блок/ }).click();
     const selectStory = async () => {
@@ -161,6 +162,7 @@ test('pending uploads gate writes and late save responses preserve local edits',
     picker = await startStudioUpload(page, selected, 80);
     await beforeSwitch.waiting;
     await page.goto(`/studio/brands/${next.id}?tab=page`);
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     afterSwitch.release();
     await expect(frame(page).locator('[data-brand-block="story"] .editorial-photo')).toHaveCount(0);
   } finally {
@@ -182,6 +184,7 @@ test('save and publish reconcile committed snapshots after response loss', async
     const endpoint = `/api/brands/${brand.id}/page`;
     await login(page, owner);
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await stylePanel(page);
     await page.getByRole('textbox', { name: 'Фон', exact: true }).fill('#def');
     for (const [operation, button, status] of [
@@ -244,6 +247,7 @@ test('a late conflict reload cannot apply a fresh revision to older local edits'
     const base = await snapshot();
     await login(page, owner);
     await page.goto(`/studio/brands/${brand.id}?tab=page`);
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await stylePanel(page);
     const background = page.getByRole('textbox', { name: 'Фон', exact: true });
     await background.fill('#d9d9d9');
@@ -315,6 +319,7 @@ test('session expiry keeps local Studio changes in the tab without overwriting a
     const background = page.getByRole('textbox', { name: 'Фон', exact: true });
     await login(page, owner);
     await page.goto(editorPath);
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
 
     async function expireDuringSave(local: string) {
       await stylePanel(page);
@@ -345,7 +350,9 @@ test('session expiry keeps local Studio changes in the tab without overwriting a
     }
 
     const initial = await manage();
-    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Студия бренда ' + brand.name, exact: true }),
+    ).toBeVisible();
     await addStudioBlock(page, 'collection');
     await page.getByLabel('Добавить товар', { exact: true }).selectOption(String(products[0].id));
     await expireDuringSave('#eceae4');

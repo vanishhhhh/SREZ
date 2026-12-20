@@ -43,7 +43,10 @@ test('owner assembles repeated editorial blocks with managed images and publishe
     await login(page, owner);
     await page.setViewportSize({ width: 1440, height: 920 });
     await page.goto(studioPath);
-    await expect(page.getByRole('heading', { name: brand.name, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Студия бренда ' + brand.name, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Корзина', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('link', { name: 'Избранное', exact: true }).locator('span'),
@@ -263,6 +266,7 @@ test('empty brand preview avoids empty columns and story can be omitted from V3'
     await login(page, owner);
     await page.setViewportSize({ width: 360, height: 900 });
     await page.goto('/studio/brands/' + brand.id + '?tab=page');
+    await page.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await page.getByRole('button', { name: 'Холст' }).click();
     const preview = page.frameLocator('iframe[title="Предпросмотр витрины"]');
     await expect(preview.getByText('Добавьте баннер в настройках бренда.')).toBeVisible();

@@ -128,6 +128,11 @@ test('workspace switches brands and shows the effective sections for all staff s
     await staffNav.getByRole('link', { name: 'Studio' }).click();
     const publish = staffPage.getByRole('button', { name: /^Опубликовать( оформление)?$/ });
     await expect(staffPage.locator('.dashboard-sidebar')).toHaveCount(0);
+    await expect(
+      staffPage.getByRole('heading', { name: 'С чего начнём?', exact: true }),
+    ).toBeVisible();
+    await expect(publish).toHaveCount(0);
+    await staffPage.getByRole('button', { name: 'Начать с пустой', exact: true }).click();
     await expect(staffPage.getByRole('button', { name: 'Холст', exact: true })).toBeVisible();
     await expect(publish).toHaveCount(0);
     await addStudioBlock(staffPage, 'text');
