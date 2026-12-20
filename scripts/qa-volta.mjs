@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -193,11 +193,10 @@ try {
     'Unsafe production config',
   );
   check(
-    production.services.app.environment.SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE === '3',
-    'Production Compose must default to V3 until the V4 rollout is approved',
+    production.services.app.environment.SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE === '5',
+    'Production Compose must default to V5 on Volta',
   );
   console.log('Production Compose topology validated');
-  appendFileSync(envFile, 'SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE=4\n');
   cleanup = true;
   run(
     'docker',
@@ -330,12 +329,12 @@ try {
   await request('/api/profile', 200, { headers: bearer });
   await request('/api/wishlists', 200, { headers: bearer });
   const createdBrand = await request('/api/brands', 201, {
-    body: { name: 'Volta V4 QA', slug: project },
+    body: { name: 'Volta V5 QA', slug: project },
     headers: bearer,
   });
   const pagePath = '/api/brands/' + (await createdBrand.json()).id + '/page';
   const editor = await (await request(pagePath + '/manage', 200, { headers: bearer })).json();
-  check(editor.max_write_version === 4, 'Production Compose must enable brand page V4 writes');
+  check(editor.max_write_version === 5, 'Production Compose must enable brand page V5 writes');
   const savedPage = await request(pagePath + '/draft', 200, {
     method: 'PUT',
     headers: bearer,
@@ -348,7 +347,21 @@ try {
       },
     },
   });
-  check((await savedPage.json()).draft.schema_version === 4, 'Brand page V4 draft was not saved');
+  const v4 = await savedPage.json();
+  check(v4.draft.schema_version === 4, 'Brand page V4 draft was not saved');
+  await request(pagePath + '/draft', 200, {
+    method: 'PUT',
+    headers: bearer,
+    body: {
+      revision: v4.revision,
+      config: { ...v4.draft, schema_version: 5, style: { spacing: 'compact' } },
+    },
+  });
+  const upgraded = await (await request(pagePath + '/manage', 200, { headers: bearer })).json();
+  check(
+    upgraded.draft.schema_version === 5 && upgraded.draft.style?.spacing === 'compact',
+    'Brand page V5 upgrade was not persisted',
+  );
   const session = { Cookie: cookie.split(';')[0] };
   await request('/api/auth/refresh', 403, { body: {}, headers: session });
   const csrf = async (headers) =>

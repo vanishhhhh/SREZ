@@ -30,13 +30,14 @@ try {
     return JSON.parse(run('docker',['compose',...args,'-f','compose.prod.yaml','config','--format','json'])).services;
   }
   const old = render(layers).app.environment;
+  assert.equal(old.SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE,'5');
   assert.equal(old.SREZ_CRM_PILOT_BRANDS,'2,3,4,5,6');
   assert.equal(old.SREZ_VALIDATE_KNOBS,'false');
   const sample = read('config/knobs.env.example');
   const custom = sample.replaceAll('=false','=true').replaceAll('BRANDS=','BRANDS=4,7')
     .replace('MAX_WRITE=3','MAX_WRITE=4').replace('ATTEMPTS=10','ATTEMPTS=11')
     .replace('LIMIT=10','LIMIT=12').replace('LIMIT=50','LIMIT=60');
-  for(const input of [sample,custom]){
+  for(const input of [sample,custom,custom.replace('MAX_WRITE=4','MAX_WRITE=5')]){
     const normalized = run('go',['run','./cmd/validate-knobs'],input);
     const services = render([...layers,file('validated',normalized)]);
     const expected = input.split('\n').filter(l=>l.startsWith('SREZ_'));
@@ -52,7 +53,7 @@ try {
     assert.equal(services.app.environment.ELASTIC_PASSWORD,undefined);
     assert.equal(services.frontend.environment.SREZ_JWT_KEY,undefined);
   }
-  console.log('Legacy defaults and both profiles passed (18 settings each)');
+  console.log('Production defaults and V3, V4, V5 profiles passed (18 settings each)');
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }

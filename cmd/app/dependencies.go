@@ -120,11 +120,15 @@ func buildManagement(db *sqlx.DB) (*usecase.Management, error) {
 		if err != nil || management.LimitBrandPageWrites(version) != nil {
 			return nil, fmt.Errorf("SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE must be between 1 and 5")
 		}
-		if version == entities.BrandPageGlobalStyleVersion &&
-			(os.Getenv("SREZ_BRAND_PAGE_V5_ISOLATED_QA") != "true" ||
-				os.Getenv("SREZ_AUTH_LOCAL_HTTP") != "true" ||
-				os.Getenv("SREZ_PUBLIC_ORIGIN") != "http://localhost:5175") {
-			return nil, fmt.Errorf("brand page V5 writes require isolated local QA")
+		if version == entities.BrandPageGlobalStyleVersion {
+			origin := os.Getenv("SREZ_PUBLIC_ORIGIN")
+			localHTTP := os.Getenv("SREZ_AUTH_LOCAL_HTTP")
+			volta := origin == "https://srez.store" && localHTTP == "false"
+			qa := origin == "http://localhost:5175" && localHTTP == "true" &&
+				os.Getenv("SREZ_BRAND_PAGE_V5_ISOLATED_QA") == "true"
+			if !volta && !qa {
+				return nil, fmt.Errorf("brand page V5 writes require Volta HTTPS or isolated local QA")
+			}
 		}
 	}
 	if os.Getenv("SREZ_BRAND_PAGE_VIDEO_WRITES") == "true" {

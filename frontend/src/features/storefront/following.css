@@ -148,6 +148,8 @@
   }
 }
 .storefront-actions-bar {
+  margin-top: calc(-1 * var(--site-header-height));
+  padding-top: var(--site-header-height);
   background: var(--brand-background);
   color: var(--brand-text);
 }
