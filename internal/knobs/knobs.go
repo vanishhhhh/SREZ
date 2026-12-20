@@ -64,7 +64,7 @@ func Normalize(r io.Reader, w io.Writer) error {
 
 func Validate(lookup func(string) (string, bool)) error {
 	v := map[string]string{}
-	limits := map[string]int{"SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE": 4, "SREZ_AUTH_ATTEMPTS": 100, "SREZ_EMAIL_IP_MINUTE_LIMIT": 10000, "SREZ_EMAIL_IP_HOUR_LIMIT": 10000}
+	limits := map[string]int{"SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE": 5, "SREZ_AUTH_ATTEMPTS": 100, "SREZ_EMAIL_IP_MINUTE_LIMIT": 10000, "SREZ_EMAIL_IP_HOUR_LIMIT": 10000}
 	nums := map[string]int{}
 	for _, name := range names {
 		val, ok := lookup(name)

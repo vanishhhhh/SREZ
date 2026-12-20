@@ -20,7 +20,7 @@ func TestNormalize(t *testing.T) {
 		t.Fatal("incomplete validated output")
 	}
 	for _, change := range [][2]string{
-		{"MAX_WRITE=3", "MAX_WRITE=5"}, {"ATTEMPTS=10", "ATTEMPTS=0"}, {"MODE=test", "MODE=live"},
+		{"MAX_WRITE=3", "MAX_WRITE=6"}, {"ATTEMPTS=10", "ATTEMPTS=0"}, {"MODE=test", "MODE=live"},
 		{"MINUTE_LIMIT=10", "MINUTE_LIMIT=51"}, {"_IMPORT_ENABLED=false", "_IMPORT_ENABLED=yes"},
 		{"CRM_PILOT_BRANDS=", "CRM_PILOT_BRANDS=1,1"}, {"CRM_PILOT_BRANDS=", "CRM_PILOT_BRANDS=1,$SECRET"},
 		{"CRM_ENABLED=false", "CRM_ENABLED=true"}, {"PAYMENTS_ENABLED=false", "PAYMENTS_ENABLED=true"},
