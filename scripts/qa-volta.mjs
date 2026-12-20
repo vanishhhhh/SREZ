@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const origin = 'https://srez.remz.biz';
+const origin = 'https://srez.store';
 const project = 'srez-volta-qa-' + randomBytes(6).toString('hex');
 const parent = join(root, 'tmp');
 mkdirSync(parent, { recursive: true });

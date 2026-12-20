@@ -46,8 +46,8 @@ services:
       SREZ_CHECKOUT_DELIVERY_MODE: strict
       DATABASE_URL: postgres://srez@db:5432/srez?sslmode=disable
       PGPASSWORD: ${POSTGRES_PASSWORD:?set the existing database role password}
-      SREZ_PUBLIC_ORIGIN: https://srez.remz.biz
-      SREZ_FRONTEND_BASE_URL: https://srez.remz.biz
+      SREZ_PUBLIC_ORIGIN: https://srez.store
+      SREZ_FRONTEND_BASE_URL: https://srez.store
       SREZ_DEMO_MODE: ${SREZ_DEMO_MODE:-false}
       SREZ_VALIDATE_KNOBS: "${SREZ_VALIDATE_KNOBS:-false}"
       SREZ_CRM_ENABLED: "${SREZ_CRM_ENABLED:-true}"
@@ -76,7 +76,7 @@ services:
       SREZ_PAYMENT_PROVIDER: yookassa
       SREZ_YOOKASSA_SHOP_ID: ${SREZ_YOOKASSA_SHOP_ID:-}
       SREZ_YOOKASSA_SECRET_KEY: ${SREZ_YOOKASSA_SECRET_KEY:-}
-      SREZ_YOOKASSA_RETURN_ORIGIN: https://srez.remz.biz
+      SREZ_YOOKASSA_RETURN_ORIGIN: https://srez.store
       SREZ_PAYMENT_OPERATOR_TOKEN: ${SREZ_PAYMENT_OPERATOR_TOKEN:-}
       SREZ_AUTH_LOCAL_HTTP: 'false'
       SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "${SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE:-3}"
