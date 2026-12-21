@@ -97,12 +97,13 @@ services:
       SREZ_ELASTICSEARCH_URL: http://elasticsearch:9200
       SREZ_ELASTICSEARCH_USERNAME: ${SREZ_ELASTICSEARCH_USERNAME:?set the Elasticsearch catalog user}
       SREZ_ELASTICSEARCH_PASSWORD: ${SREZ_ELASTICSEARCH_PASSWORD:?set the Elasticsearch catalog password}
-      SREZ_SMTP_HOST: ${SREZ_SMTP_HOST:?set the SMTP provider hostname}
-      SREZ_SMTP_PORT: ${SREZ_SMTP_PORT:?set the SMTP provider port}
-      SREZ_SMTP_TLS: ${SREZ_SMTP_TLS:?set starttls or tls}
-      SREZ_SMTP_USERNAME: ${SREZ_SMTP_USERNAME:-}
+      SREZ_SMTP_HOST: ${SREZ_SMTP_HOST:-smtp.resend.com}
+      SREZ_SMTP_PORT: ${SREZ_SMTP_PORT:-465}
+      SREZ_SMTP_TLS: ${SREZ_SMTP_TLS:-tls}
+      # Keep unauthenticated relays (including the Mailpit QA stack) anonymous.
+      SREZ_SMTP_USERNAME: ${SREZ_SMTP_USERNAME-${SREZ_SMTP_PASSWORD:+resend}}
       SREZ_SMTP_PASSWORD: ${SREZ_SMTP_PASSWORD:-}
-      SREZ_MAIL_FROM: ${SREZ_MAIL_FROM:?set the verified sender}
+      SREZ_MAIL_FROM: ${SREZ_MAIL_FROM:-noreply@srez.store}
     networks: [edge, data]
     depends_on:
       db:
