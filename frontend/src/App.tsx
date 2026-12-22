@@ -72,7 +72,13 @@ function RouteEffects() {
                                       : matchPath('/drops/:slug', pathname)
                                         ? 'Дроп'
                                         : 'Студия';
-    document.title = title + ' — SREZ';
+    const adminTitle = pathname.startsWith('/admin/orders')
+      ? 'Заказы'
+      : pathname.startsWith('/admin/brands')
+        ? 'Бренды'
+        : 'Обзор';
+    document.title =
+      (pathname.startsWith('/admin') ? adminTitle + ' · Администрирование' : title) + ' — SREZ';
 
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;
@@ -117,6 +123,52 @@ const router = createBrowserRouter([
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
       <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<Layout />}>
+        <Route
+          path="admin"
+          handle="workspace"
+          element={
+            <RequireAuth>
+              <Outlet />
+            </RequireAuth>
+          }
+        >
+          <Route
+            lazy={async () => ({
+              Component: (await import('./features/admin/Layout')).AdminLayout,
+            })}
+          >
+            <Route
+              index
+              lazy={async () => ({
+                Component: (await import('./features/admin/Overview')).Overview,
+              })}
+            />
+            <Route
+              path="orders"
+              lazy={async () => ({
+                Component: (await import('./features/admin/Registers')).Orders,
+              })}
+            />
+            <Route
+              path="orders/:id"
+              lazy={async () => ({
+                Component: (await import('./features/admin/Order')).OrderDetail,
+              })}
+            />
+            <Route
+              path="brands"
+              lazy={async () => ({
+                Component: (await import('./features/admin/Registers')).Brands,
+              })}
+            />
+            <Route
+              path="brands/:id"
+              lazy={async () => ({
+                Component: (await import('./features/admin/Registers')).BrandDetail,
+              })}
+            />
+          </Route>
+        </Route>
         <Route path="agreement" element={<AgreementPage />} />
         <Route handle="storefront">
           <Route index element={<HomePage />} />

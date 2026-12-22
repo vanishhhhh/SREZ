@@ -31,6 +31,24 @@ if (process.argv[2] === 'exclude') {
   console.log('^TestPostgres(' + Object.values(plan).flatMap(({ tests }) => tests).join('|') + ')$');
 } else {
   const name = process.argv[2];
+  // Focused regression run. This must not remove tests from the full suite.
+  plan['platform-fixtures'] = {
+    database: 'srez_payments_sandbox',
+    packages: ['./scripts/market02'],
+    tests: ['FixtureRoles'],
+    options: ['-tags=marketqa'],
+  };
+  plan['platform-admin'] = {
+    database: 'srez_payments_sandbox',
+    packages: ['./internal/handler', './internal/storage/postgresql'],
+    tests: [
+      'PlatformAdminHTTP', 'DashboardHTTP', 'HTTPProductVariantManagement', 'HTTPFulfillmentPrivacy',
+      'Dashboard', 'DashboardCheckoutLockIndependence', 'OrderFinanceEvidence', 'RefundOperatorAudit',
+      'BrandOrdersBackfillPreservesMissingHistoricalBrand', 'HTTPPromocodeCommerceMultiBrand',
+    ],
+    flags: { TEST_DISPOSABLE_ACTIVE_INVENTORY: '1' },
+    options: ['-timeout=480s'],
+  };
   // Extra tagged coverage. Keep the untagged regression tests in the full run.
   plan['crm-simulator'] = {
     database: 'srez_crm_fixture',

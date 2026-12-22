@@ -1,0 +1,43 @@
+# Last override for compose.qa.yaml + compose.payments-sandbox.yaml.
+name: srez-platform-provider-qa
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.245.90.0/24
+  outbound:
+    ipam:
+      config:
+        - subnet: 10.245.91.0/24
+services:
+  db:
+    ports: !reset []
+    command: ["postgres", "-c", "cluster_name=srez_platform_provider_qa"]
+  app:
+    ports: !reset []
+    networks: [default, outbound]
+    extra_hosts:
+      api.yookassa.ru: "${QA_PROVIDER_IP:?verified sandbox endpoint required}"
+    environment:
+      SREZ_AUTH_LOCAL_COOKIE_SCOPE: platform-provider-qa
+      SREZ_PLATFORM_ADMIN_ENABLED: "true"
+      SREZ_PUBLIC_ORIGIN: http://localhost:5187
+      SREZ_FRONTEND_BASE_URL: http://localhost:5187
+      SREZ_PAYMENTS_ENABLED: "true"
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "true"
+      SREZ_YOOKASSA_SHOP_ID: "${SREZ_YOOKASSA_SHOP_ID:?test shop required}"
+      SREZ_YOOKASSA_SECRET_KEY: "${SREZ_YOOKASSA_SECRET_KEY:?test key required}"
+      SREZ_YOOKASSA_RETURN_ORIGIN: http://localhost:5187
+      SREZ_PAYMENT_OPERATOR_TOKEN: ""
+      SREZ_CRM_ENABLED: "false"
+      SREZ_ADDRESS_SUGGESTIONS_ENABLED: "false"
+  frontend:
+    networks: [default, outbound]
+    ports: !override ["127.0.0.1:5187:8080"]
+    restart: "no"
+  seaweedfs:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+    restart: "no"

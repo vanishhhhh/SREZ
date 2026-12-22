@@ -6,9 +6,11 @@ export type Pricing = {
   name?: string;
 };
 export function rub(value: string | number) {
-  const n = BigInt(value);
+  const amount = BigInt(value);
+  const n = amount < 0n ? -amount : amount;
   const fraction = n % 100n;
   return (
+    (amount < 0n ? '−' : '') +
     (n / 100n).toLocaleString('ru-RU') +
     (fraction ? ',' + String(fraction).padStart(2, '0') : '') +
     ' ₽'

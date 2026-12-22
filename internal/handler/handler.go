@@ -21,6 +21,7 @@ type Handler struct {
 	brands             *usecase.Brands
 	products           *usecase.Products
 	management         *usecase.Management
+	platform           *usecase.PlatformAdmin
 	crm                *usecase.CRM
 	fileImports        fileImportStore
 	fileImportSlots    chan struct{}
@@ -95,6 +96,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.router.GET("/profile/statistics", x.bearer, h.profileStatistics)
 	h.router.PATCH("/profile", x.bearer, h.patchProfile)
 	h.paymentOperatorRoutes(x)
+	h.platformRoutes(x)
 	h.managementRoutes(x)
 	h.promocodeRoutes(x)
 	h.dropRoutes(x)

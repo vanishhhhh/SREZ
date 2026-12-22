@@ -11,9 +11,14 @@ import (
 	"srez/internal/usecase"
 )
 
-type Payments struct{ db *sqlx.DB }
+type Payments struct {
+	db     *sqlx.DB
+	origin string
+}
 
-func NewPayments(db *sqlx.DB) *Payments { return &Payments{db} }
+func NewPayments(db *sqlx.DB) *Payments             { return &Payments{db, "unknown"} }
+func NewYooKassaTestPayments(db *sqlx.DB) *Payments { return &Payments{db, "yookassa_test"} }
+func NewSimulatedPayments(db *sqlx.DB) *Payments    { return &Payments{db, "simulation"} }
 
 const attemptCols = "id,order_id,amount_kopecks,COALESCE(provider_id,'') AS provider_id,status,redirect_url,return_url,created_at,claim_generation"
 const refundCols = "r.id,r.payment_id,r.amount_kopecks,COALESCE(r.provider_id,'') AS provider_id,p.provider_id AS provider_payment_id,r.status,r.created_at,r.claim_generation"
@@ -77,8 +82,8 @@ func (s *Payments) Begin(ctx context.Context, user, id int64, key, returnURL str
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if err = tx.GetContext(ctx, &a, `INSERT INTO payment_attempts(id,order_id,amount_kopecks,status,return_url,next_check_at)
-    VALUES($1,$2,$3,'creating',$4,clock_timestamp()+interval '20 seconds') RETURNING `+attemptCols, key, id, order.Amount, returnURL); err != nil {
+		if err = tx.GetContext(ctx, &a, `INSERT INTO payment_attempts(id,order_id,amount_kopecks,status,return_url,next_check_at,origin)
+    VALUES($1,$2,$3,'creating',$4,clock_timestamp()+interval '20 seconds',$5) RETURNING `+attemptCols, key, id, order.Amount, returnURL, s.origin); err != nil {
 			return err
 		}
 		return recordPayment(ctx, tx, a.ID, nil, "create_requested")
