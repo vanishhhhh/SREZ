@@ -1,0 +1,39 @@
+# Last overlay, after integration and payments-sandbox. No API egress.
+name: srez-platform-admin-qa
+networks:
+  local:
+    ipam:
+      config:
+        - subnet: 10.245.87.0/24
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.245.85.0/24
+services:
+  db:
+    ports: !reset []
+  app:
+    ports: !reset []
+    environment:
+      SREZ_AUTH_LOCAL_COOKIE_SCOPE: platform-admin-qa
+      SREZ_PAYMENTS_ENABLED: "false"
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "false"
+      SREZ_YOOKASSA_SHOP_ID: ""
+      SREZ_YOOKASSA_SECRET_KEY: ""
+      SREZ_PAYMENT_OPERATOR_TOKEN: ""
+      SREZ_DADATA_API_KEY: ""
+      SREZ_ADDRESS_SUGGESTIONS_ENABLED: "false"
+      SREZ_CRM_ENABLED: "false"
+      SREZ_EMAIL_IP_MINUTE_LIMIT: "200"
+      SREZ_EMAIL_IP_HOUR_LIMIT: "1000"
+  seaweedfs:
+    networks: [default, local]
+    command: ["mini", "-dir=/data", "-ip=seaweedfs", "-ip.bind=0.0.0.0", "-s3.port=8333", "-s3.allowedOrigins=http://localhost:5185", "-bucket=srez-media"]
+  frontend:
+    networks: [default, local]
+    restart: "no"
+  mailpit:
+    networks: [default, local]
+    ports: !override ["127.0.0.1:18095:8025"]
+    restart: "no"

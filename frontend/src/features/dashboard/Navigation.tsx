@@ -107,17 +107,25 @@ export function BrandNavigation({
   sections,
   tab,
   brandPath,
+  platform = false,
 }: {
-  sections: ReturnType<typeof availableSections>;
+  sections: ReadonlyArray<{ id: string; label: string; group: string; icon: string }>;
   tab: string;
   brandPath: string;
+  platform?: boolean;
 }) {
   return (
-    <nav className="dashboard-nav dashboard-nav--brand" aria-label="Разделы кабинета">
+    <nav
+      className="dashboard-nav dashboard-nav--brand"
+      aria-label={platform ? 'Разделы администрирования' : 'Разделы кабинета'}
+    >
       {sections.map(({ id, label, group, icon }, index) => (
         <div key={id}>
           {group && group !== sections[index - 1]?.group && <span>{group}</span>}
-          <Link to={brandPath + '?tab=' + id} aria-current={id === tab ? 'page' : undefined}>
+          <Link
+            to={platform ? brandPath + (id ? '/' + id : '') : brandPath + '?tab=' + id}
+            aria-current={id === tab ? 'page' : undefined}
+          >
             <svg
               width="17"
               height="17"
@@ -155,6 +163,7 @@ export function sectionFor(tab: string | null, order?: string) {
   return order ? (tab === 'delivery' ? 'delivery' : 'orders') : (tab ?? 'overview');
 }
 export function WorkspaceHeader({
+  admin,
   username,
   displayName,
   avatar = '',
@@ -162,14 +171,24 @@ export function WorkspaceHeader({
   username: string;
   displayName?: string;
   avatar?: string;
+  admin?: { logout: () => void; busy: boolean };
 }) {
   const { menu, setMenu, menuButton, header, navigation } = useHeaderMenu<HTMLDivElement>();
   return (
-    <header className="workspace-header">
-      <Link className="workspace-wordmark" to="/studio" aria-label="SREZ Brand Workspace">
-        <strong>SREZ</strong>
-        <span>Brand Workspace</span>
+    <header className={admin ? 'workspace-header pa-header' : 'workspace-header'}>
+      <Link
+        className="workspace-wordmark"
+        to={admin ? '/admin' : '/studio'}
+        aria-label={admin ? 'СРЕЗ / Администрирование' : 'SREZ Brand Workspace'}
+      >
+        <strong>{admin ? 'СРЕЗ' : 'SREZ'}</strong>
+        <span>{admin ? 'Администрирование' : 'Brand Workspace'}</span>
       </Link>
+      {admin && (
+        <div className="pa-mode">
+          Тестовый режим<span> · деньги не переводятся</span>
+        </div>
+      )}
       <Link className="workspace-return" to="/catalog" aria-label="Назад к маркетплейсу">
         <Icon name="back" size={16} />
         <span>Назад к маркетплейсу</span>
@@ -199,10 +218,21 @@ export function WorkspaceHeader({
         </button>
         <nav id="workspace-account" ref={navigation} hidden={!menu} aria-label="Аккаунт">
           <Link to="/account">Мой профиль</Link>
-          <Link to="/orders">Мои заказы</Link>
-          <Link to="/favorites">Избранное</Link>
-          <Link to="/cart">Корзина</Link>
-          <Link to="/">Главная SREZ</Link>
+          {admin ? (
+            <>
+              <Link to="/">Главная СРЕЗ</Link>
+              <button type="button" disabled={admin.busy} onClick={admin.logout}>
+                Выйти из аккаунта
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/orders">Мои заказы</Link>
+              <Link to="/favorites">Избранное</Link>
+              <Link to="/cart">Корзина</Link>
+              <Link to="/">Главная SREZ</Link>
+            </>
+          )}
         </nav>
       </div>
     </header>

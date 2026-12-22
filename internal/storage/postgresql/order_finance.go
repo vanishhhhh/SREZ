@@ -27,7 +27,7 @@ const orderFinanceJoin = `
        COALESCE(sum(r.amount_kopecks) FILTER(WHERE r.status='succeeded' AND r.provider_id<>''),0) AS confirmed
      FROM payment_refunds r JOIN attempts p ON p.id=r.payment_id
    )
-   SELECT p.verified, r.present,
+   SELECT p.verified, r.present, r.confirmed,
      CASE
        WHEN r.uncertain OR r.confirmed>o.total_kopecks OR p.attempts>1 THEN 'manual_review'
        WHEN r.pending THEN 'refund_pending'

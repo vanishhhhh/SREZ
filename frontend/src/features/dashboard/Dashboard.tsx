@@ -69,6 +69,7 @@ export function Metrics({
 }
 
 type PeriodProps = {
+  moscow?: boolean;
   from: string;
   until: string;
   today?: string;
@@ -78,7 +79,7 @@ type PeriodProps = {
 export function PeriodPicker(props: PeriodProps) {
   return <PeriodForm key={props.from + props.until} {...props} />;
 }
-function PeriodForm({ from, until, today, onChange, reset }: PeriodProps) {
+function PeriodForm({ from, until, today, onChange, reset, moscow }: PeriodProps) {
   const [start, setStart] = useState(from);
   const [end, setEnd] = useState(inclusiveEnd(until));
 
@@ -132,7 +133,10 @@ function PeriodForm({ from, until, today, onChange, reset }: PeriodProps) {
       <Button type="submit">Применить</Button>
       <details className="period-help">
         <summary>Как считаются дни?</summary>
-        <p>Обе даты входят в период. Сутки отсчитываются по UTC.</p>
+        <p>
+          Обе даты входят в период. Сутки отсчитываются{' '}
+          {moscow ? 'по московскому времени' : 'по UTC'}.
+        </p>
       </details>
       {reset && (
         <Link className="text-link" to="?tab=overview">
@@ -218,12 +222,13 @@ function KPI({
 
 const metrics = ['Заказы', 'Оборот', 'Средний чек'] as const;
 type Metric = (typeof metrics)[number];
-type Series = (SalesDay | undefined)[];
-function point(row: SalesDay | undefined, metric: Metric) {
+type TrendDay = Pick<SalesDay, 'orders' | 'paid' | 'net_kopecks'>;
+type Series = (TrendDay | undefined)[];
+function point(row: TrendDay | undefined, metric: Metric) {
   if (metric === 'Средний чек') return row ? average(row) : undefined;
   return BigInt(metric === 'Заказы' ? (row?.orders ?? 0) : (row?.net_kopecks ?? 0));
 }
-function Trend({
+export function Trend({
   current,
   before,
   from,
@@ -263,7 +268,7 @@ function Trend({
     (previousFrom
       ? ' / ' + displayDay(shiftDay(previousFrom, i)) + ' · ' + format(previous[i])
       : '');
-  const empty = !current.some((row) => row?.orders)
+  const empty = !current.some((row) => row?.orders || (metric !== 'Заказы' && row?.paid))
     ? 'Нет заказов за период'
     : metric !== 'Заказы' && !current.some((row) => row?.paid)
       ? 'Нет оплаченных заказов'

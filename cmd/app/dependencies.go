@@ -89,6 +89,9 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	h.SetQR(brandsRepo, authCfg)
 	h.SetFollowing(brandsRepo)
 	h.SetManagement(management)
+	if os.Getenv("SREZ_PLATFORM_ADMIN_ENABLED") == "true" {
+		h.SetPlatformAdmin(usecase.NewPlatformAdmin(postgresql.NewPlatformAdmin(db)))
+	}
 	drops := usecase.NewDrops(management, postgresql.NewManagement(db))
 	h.SetDrops(drops)
 	crm := buildCRM(db, authCfg)

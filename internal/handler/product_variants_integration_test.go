@@ -92,6 +92,7 @@ func newPVMHTTP(t *testing.T) (*Handler, *sqlx.DB) {
 	brands := postgresql.NewBrands(db)
 	h := New(usecase.NewUsers(postgresql.NewUsers(db)), usecase.NewBrands(brands), usecase.NewProducts(postgresql.NewProducts(db), brands))
 	h.SetManagement(usecase.NewManagement(postgresql.NewManagement(db)))
+	h.SetPlatformAdmin(usecase.NewPlatformAdmin(postgresql.NewPlatformAdmin(db)))
 	h.SetDrops(usecase.NewDrops(h.management, postgresql.NewManagement(db)))
 	if err = h.EnableAuth(authWithTestInbox(t, h, db, security.NewPasswords(2), tokens), tokens, config.Auth{Origin: "http://127.0.0.1:8080", LocalHTTP: true, Attempts: 50}); err != nil {
 		t.Fatal(err)
@@ -103,6 +104,12 @@ func pvmAccount(t *testing.T, h *Handler, name string) (pvmHTTPClient, int64) {
 	guest := pvmHTTPClient{t: t, h: h}
 	guest.call("POST", "/auth/register", fmt.Sprintf(`{"email":"%s@example.com","username":"%s","display_name":"%s","password":"local PVM test password 123","agreement_accepted":true,"agreement_version":"2026-12-07"}`, name, name, name), 202)
 	verifyTestAccount(t, h, name+"@example.com", "local PVM test password 123")
+	return pvmLogin(t, h, name)
+}
+
+func pvmLogin(t *testing.T, h *Handler, name string) (pvmHTTPClient, int64) {
+	t.Helper()
+	guest := pvmHTTPClient{t: t, h: h}
 	login := pvmDecode[usecase.AuthResult](t, guest.call("POST", "/auth/login", fmt.Sprintf(`{"identifier":"%s","password":"local PVM test password 123"}`, name), 200))
 	client := pvmHTTPClient{t: t, h: h, token: login.AccessToken}
 	return client, pvmDecode[profileResponse](t, client.call("GET", "/profile", "", 200)).ID

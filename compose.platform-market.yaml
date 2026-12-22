@@ -1,0 +1,46 @@
+# Only used with compose.qa.yaml and compose.payments-sandbox.yaml.
+name: srez-platform-market-qa
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.245.88.0/24
+  local:
+    ipam:
+      config:
+        - subnet: 10.245.89.0/24
+services:
+  db:
+    ports: !reset []
+    command: ["postgres", "-c", "cluster_name=srez_platform_market_qa"]
+    volumes:
+      - ./scripts/market02/init.sql:/docker-entrypoint-initdb.d/market02.sql:ro
+  app:
+    ports: !reset []
+    environment:
+      DATABASE_URL: "postgres://srez:${POSTGRES_PASSWORD:?local only}@db:5432/srez_payments_sandbox?sslmode=disable&search_path=market02,public"
+      SREZ_AUTH_LOCAL_COOKIE_SCOPE: platform-market-qa
+      SREZ_PLATFORM_ADMIN_ENABLED: "true"
+      SREZ_PUBLIC_ORIGIN: http://localhost:5186
+      SREZ_FRONTEND_BASE_URL: http://localhost:5186
+      SREZ_PAYMENTS_ENABLED: "false"
+      SREZ_PAYMENTS_RECONCILIATION_ENABLED: "false"
+      SREZ_YOOKASSA_SHOP_ID: ""
+      SREZ_YOOKASSA_SECRET_KEY: ""
+      SREZ_YOOKASSA_RETURN_ORIGIN: http://localhost:5186
+      SREZ_PAYMENT_OPERATOR_TOKEN: ""
+      SREZ_CRM_ENABLED: "false"
+      SREZ_DADATA_API_KEY: ""
+      SREZ_ADDRESS_SUGGESTIONS_ENABLED: "false"
+  frontend:
+    networks: [default, local]
+    ports: !override ["127.0.0.1:5186:8080"]
+    restart: "no"
+  seaweedfs:
+    networks: [default, local]
+    command: ["mini", "-dir=/data", "-ip=seaweedfs", "-ip.bind=0.0.0.0", "-s3.port=8333", "-s3.allowedOrigins=http://localhost:5186", "-bucket=srez-media"]
+  mailpit:
+    networks: [default, local]
+    ports: !override ["127.0.0.1:18096:8025"]
+    restart: "no"

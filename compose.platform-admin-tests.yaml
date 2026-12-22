@@ -1,0 +1,15 @@
+# Use only with compose.tests.yaml and -p srez-mvp-tests-platformadmin.
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.245.86.0/24
+services:
+  db:
+    ports: !reset []
+  seaweedfs:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+    restart: "no"
