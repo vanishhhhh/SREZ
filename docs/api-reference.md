@@ -48,7 +48,7 @@ JWT только в JS памяти, refresh HttpOnly. No-store; sensitive ст�
 | GET /products/:id | —                                                                        | 200 Product с colors/images/variants; 404 hidden/draft/inactive brand              |
 | GET /projects     | —                                                                        | 200 фиксированный учебный список; legacy совместимость, frontend не использует     |
 
-Фильтры AND, size+color относятся к одной комбинации в наличии. Limit 1–100, default20; sort id_asc/price_asc/price_desc/newest/oldest. Карточка включает preview_image_url, brand_name/slug, is_available, available_colors/sizes и цвета с собственными размерами. Общий размер не заменяет проверку конкретного цвета. Нулевой stock отображается, купить нельзя.
+Фильтры AND, size+color относятся к одной комбинации в наличии. Limit 1–100, default20; sort id_asc/price_asc/price_desc/newest/oldest/recommended/relevance. По умолчанию API сохраняет id_asc или relevance при q. Каталог запрашивает recommended без текста. newest и oldest используют дату первой публикации. Подробности в [контракте каталога](catalog-api.md). Карточка включает preview_image_url, brand_name/slug, is_available, available_colors/sizes и цвета с собственными размерами. Общий размер не заменяет проверку конкретного цвета. Нулевой stock отображается, купить нельзя.
 
 ### Список брендов
 

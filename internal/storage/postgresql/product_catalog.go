@@ -18,8 +18,8 @@ var productSortSQL = map[string]string{
 	"id_asc":     "p.id ASC",
 	"price_asc":  "p.price_kopecks ASC, p.id ASC",
 	"price_desc": "p.price_kopecks DESC, p.id ASC",
-	"newest":     "p.created_at DESC, p.id DESC",
-	"oldest":     "p.created_at ASC, p.id ASC",
+	"newest":     "p.first_published_at DESC, p.id DESC",
+	"oldest":     "p.first_published_at ASC, p.id ASC",
 }
 
 func catalogSelection(q usecase.ProductQuery) (string, []any) {
@@ -97,10 +97,12 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 	if err != nil {
 		return nil, err
 	}
-	if len(q.ProductIDs) == 0 && q.FollowingUserID == 0 && p.index != nil && q.Search == "" && q.Sort != "relevance" {
+	// Publication history and ranking signals live only in PostgreSQL.
+	indexedSort := q.Sort == "id_asc" || q.Sort == "price_asc" || q.Sort == "price_desc"
+	if indexedSort && len(q.ProductIDs) == 0 && q.FollowingUserID == 0 && p.index != nil && q.Search == "" {
 		return p.browseIndexed(ctx, q)
 	}
-	if q.Search != "" {
+	if q.Search != "" || q.Sort == "recommended" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
@@ -112,7 +114,14 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 	defer tx.Rollback()
 	page := &usecase.ProductPage{Items: []usecase.ProductCard{}, Page: q.Page, Limit: q.Limit}
 	selection, args := catalogSelection(q)
-	if err = tx.GetContext(ctx, &page.Total, "SELECT count(*)"+selection, args...); err != nil {
+	if q.Sort == "recommended" {
+		// Set the transaction-local planner option in the existing count round trip.
+		var jit string
+		err = tx.QueryRowxContext(ctx, "SELECT count(*),set_config('jit','off',true)"+selection, args...).Scan(&page.Total, &jit)
+	} else {
+		err = tx.GetContext(ctx, &page.Total, "SELECT count(*)"+selection, args...)
+	}
+	if err != nil {
 		return nil, err
 	}
 	var rows []productCardRow
@@ -139,9 +148,17 @@ func (p *Products) BrowsePublic(ctx context.Context, query usecase.ProductQuery)
 			order = "(" + strings.Join(parts, " + ") + ") DESC, p.id ASC"
 		}
 	}
-	args = append(args, q.Limit, (q.Page-1)*int64(q.Limit))
-	statement := "SELECT " + productColumns + ", b.name AS brand_name, b.slug AS brand_slug" + selection +
-		" ORDER BY " + order + fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+	var statement string
+	if q.Sort == "recommended" {
+		statement, args, err = rankedCatalog(q, p.ranking, time.Time{}, false)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		args = append(args, q.Limit, (q.Page-1)*int64(q.Limit))
+		statement = "SELECT " + productColumns + ", b.name AS brand_name, b.slug AS brand_slug" + selection +
+			" ORDER BY " + order + fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+	}
 	if err = tx.SelectContext(ctx, &rows, statement, args...); err != nil {
 		return nil, err
 	}

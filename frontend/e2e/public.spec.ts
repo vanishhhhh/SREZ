@@ -182,6 +182,41 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await noOverflow(page);
     expect(errors).toEqual([]);
   });
+  test('recommendations are explicit on the wire and text search defaults to relevance', async ({
+    page,
+  }) => {
+    const sorting = page.getByLabel('Сортировка');
+    const response = page.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/products' && url.searchParams.get('sort') === 'recommended';
+    });
+    await page.goto('/catalog');
+    await expect(sorting).toHaveValue('recommended');
+    const result = await response;
+    expect(result.status()).toBe(200);
+    expect(await result.text()).not.toMatch(
+      /"(score|quality|freshness|discovery|penalty|image_digest)"\s*:/,
+    );
+    // Other live suites also create hoodies. Match these two by category and description.
+    const expectHoodies = async () => {
+      await expect(page.locator('.product-tile')).toHaveCount(2);
+      expect((await page.locator('.product-tile h3').allTextContents()).sort()).toEqual([
+        'Худи Контур',
+        'Худи Тишина',
+      ]);
+    };
+    await page.getByPlaceholder('Название, бренд или категория').fill('Худи города');
+    await expect(sorting).toHaveValue('relevance');
+    await expectHoodies();
+    await sorting.selectOption('recommended');
+    await expect(page).toHaveURL(/sort=recommended/);
+    await expectHoodies();
+    await sorting.selectOption('newest');
+    await expect(page).toHaveURL(/sort=newest/);
+    await page.goBack();
+    await expect(sorting).toHaveValue('recommended');
+  });
+
   test('all filters, exact kopecks, sorting, URL history and reset', async ({ page }) => {
     await page.goto('/catalog');
     await expect(page.locator('.product-tile')).toHaveCount(12);
@@ -198,7 +233,7 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await page.getByLabel('Сортировка').selectOption('price_asc');
     await expect(page).toHaveURL(/sort=price_asc/);
     await page.goBack();
-    await expect(page.getByLabel('Сортировка')).toHaveValue('newest');
+    await expect(page.getByLabel('Сортировка')).toHaveValue('recommended');
     await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
     await expect(page.getByLabel('Цена от')).toHaveValue('');
     await page.getByLabel('Цена от').fill('100');
@@ -411,6 +446,38 @@ test.describe('public loading, media and failure states', () => {
       page.getByRole('button', { name: 'Попробовать снова', exact: true }),
     ).toBeVisible();
   });
+  test('catalog 503 respects Retry-After and retries only on request', async ({ page }) => {
+    await page.route('**/api/brands', (route) => route.fulfill({ json: [] }));
+    let calls = 0;
+    await page.route('**/api/products?**', (route) => {
+      calls++;
+      if (calls <= 2) {
+        return route.fulfill({
+          status: 503,
+          headers: calls === 1 ? { 'Retry-After': '1' } : {},
+          json: { error: 'unavailable' },
+        });
+      }
+      return route.fulfill({
+        json: [],
+        headers: { 'X-Total-Count': '0', 'X-Page': '1', 'X-Limit': '12', 'X-Total-Pages': '0' },
+      });
+    });
+    await page.clock.install();
+    await page.goto('/catalog');
+    const retry = page.getByRole('button', { name: 'Попробовать снова', exact: true });
+    await expect(retry).toBeDisabled();
+    await page.clock.fastForward(5000);
+    await expect(retry).toBeEnabled();
+    expect(calls).toBe(1);
+    await retry.click();
+    await expect(page.getByText('Каталог временно недоступен. Попробуйте ещё раз.')).toBeVisible();
+    await page.clock.fastForward(60000);
+    expect(calls).toBe(2);
+    await retry.click();
+    await expect(page.getByRole('heading', { name: 'Пока ничего не нашлось' })).toBeVisible();
+    expect(calls).toBe(3);
+  });
   test('managed media uses /media, failed photo has a fallback and changing photo recovers', async ({
     page,
   }) => {
@@ -448,7 +515,16 @@ test.describe('public loading, media and failure states', () => {
       'data-media-src',
       '/media/assets/public-image/content',
     );
-    await page.getByRole('button', { name: 'Фото 2', exact: true }).click();
+    // The gallery initially renders a skeleton with the same data-media-src.
+    // Wait for the thumbnail contents before clicking a potentially moving target.
+    const main = page.locator('.product-gallery > .media');
+    const second = page.getByRole('button', { name: 'Фото 2', exact: true });
+    await expect(main.locator('img')).toBeVisible();
+    await second.scrollIntoViewIfNeeded();
+    await expect(second.locator('.media__fallback')).toContainText('Фото недоступно');
+    await second.click();
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await expect(main).toHaveAttribute('data-media-src', '/media/assets/broken/content');
     await expect(page.locator('.product-gallery > .media .media__fallback')).toContainText(
       'Фото недоступно',
     );

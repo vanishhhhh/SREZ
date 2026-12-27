@@ -77,7 +77,7 @@ func NormalizeProductQuery(q ProductQuery) (ProductQuery, error) {
 		}
 	}
 	switch q.Sort {
-	case "id_asc", "price_asc", "price_desc", "newest", "oldest", "relevance":
+	case "recommended", "id_asc", "price_asc", "price_desc", "newest", "oldest", "relevance":
 	default:
 		return invalid("sort")
 	}

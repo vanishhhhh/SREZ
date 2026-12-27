@@ -139,7 +139,7 @@ func TestSearchConcurrencyLimitIsSharedAndDoesNotBlockCatalog(t *testing.T) {
 	for i := 0; i < cap(h.searchSlots); i++ {
 		h.searchSlots <- struct{}{}
 	}
-	for _, path := range []string{"/products?q=hoodie", "/products/suggestions?q=hoodie"} {
+	for _, path := range []string{"/products?q=hoodie", "/products/suggestions?q=hoodie", "/products?sort=recommended"} {
 		response := catalogRequest(t, h, http.MethodGet, path, "")
 		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "1" {
 			t.Fatalf("%s: status=%d retry=%q", path, response.Code, response.Header().Get("Retry-After"))

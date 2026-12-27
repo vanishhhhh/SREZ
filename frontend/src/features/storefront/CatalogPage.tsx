@@ -11,6 +11,28 @@ import { Button, Empty, Icon, Field, Notice, PageTitle } from '../../components/
 import './catalog.css';
 import { ProductCollection, Pagination } from './shared';
 
+function CatalogBusy({ delay = 0, reload }: { delay?: number; reload: () => Promise<void> }) {
+  const [waiting, setWaiting] = useState(delay > 0);
+  useEffect(() => {
+    if (delay <= 0) return;
+    // The timer only enables a manual retry. Never poll a saturated catalog.
+    const timer = window.setTimeout(() => setWaiting(false), Math.min(delay, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+  return (
+    <div className="load-error">
+      <p role="status">
+        {waiting
+          ? 'Каталог временно перегружен. Подождите немного.'
+          : 'Каталог временно недоступен. Попробуйте ещё раз.'}
+      </p>
+      <Button variant="outline" disabled={waiting} onClick={reload}>
+        Попробовать снова
+      </Button>
+    </div>
+  );
+}
+
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get('q') || '';
@@ -125,7 +147,7 @@ export function CatalogPage() {
       }
       const query = new URLSearchParams(key);
       if (!query.has('limit')) query.set('limit', '12');
-      if (!query.has('sort') && !query.has('q')) query.set('sort', 'newest');
+      if (!query.has('sort') && !query.has('q')) query.set('sort', 'recommended');
       return api.products(query, signal);
     },
     [key, searchValue, composing],
@@ -333,10 +355,11 @@ export function CatalogPage() {
               </button>
               <select
                 aria-label="Сортировка"
-                value={params.get('sort') || (params.has('q') ? 'relevance' : 'newest')}
+                value={params.get('sort') || (params.has('q') ? 'relevance' : 'recommended')}
                 onChange={(e) => sort(e.target.value)}
               >
                 {params.has('q') && <option value="relevance">По релевантности</option>}
+                <option value="recommended">Рекомендуем</option>
                 <option value="newest">Сначала новые</option>
                 <option value="oldest">Сначала ранние</option>
                 <option value="price_asc">Цена по возрастанию</option>
@@ -374,6 +397,8 @@ export function CatalogPage() {
           )}
           {invalidDraft ? (
             <p role="status">{searchError}</p>
+          ) : feed.errorStatus === 503 ? (
+            <CatalogBusy delay={feed.retryAfterMs} reload={feed.reload} />
           ) : (
             <ProductCollection
               {...feed}

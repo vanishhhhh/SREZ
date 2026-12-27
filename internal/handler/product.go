@@ -22,7 +22,7 @@ func (h *Handler) GetProducts(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: "некорректные параметры каталога"})
 		return
 	}
-	if query.Search != "" {
+	if query.Search != "" || query.Sort == "recommended" {
 		if !h.acquireSearchSlot(c) {
 			return
 		}

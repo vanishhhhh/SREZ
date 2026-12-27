@@ -24,6 +24,7 @@ export function useFormDraft<T>(persisted: T, key: string) {
 export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
+  const [retryAfterMs, setRetryAfterMs] = useState<number>();
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const identity = JSON.stringify(deps);
@@ -43,6 +44,7 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
     setLoading(true);
     setError('');
     setErrorStatus(null);
+    setRetryAfterMs(undefined);
     try {
       const value = await current.current.loader(controller.signal);
       if (!controller.signal.aborted) {
@@ -52,6 +54,7 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(errorText(err));
+        setRetryAfterMs(err instanceof ApiError ? err.retryAfterMs : undefined);
         setErrorStatus(err instanceof ApiError ? err.status : null);
         setData(null);
         setLoadedFor(identity);
@@ -68,6 +71,7 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
   return {
     data: loadedFor === identity ? data : null,
     error: loadedFor === identity ? error : '',
+    retryAfterMs: loadedFor === identity ? retryAfterMs : undefined,
     errorStatus: loadedFor === identity ? errorStatus : null,
     loading: loading || loadedFor !== identity,
     reload,
