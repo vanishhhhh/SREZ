@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"srez/internal/usecase"
+	"strconv"
+	"strings"
+	"time"
 )
 
 func (b *Brands) SetFollow(ctx context.Context, user, brand int64, on bool, digest []byte) error {
@@ -44,7 +47,12 @@ func (b *Brands) SetFollow(ctx context.Context, user, brand int64, on bool, dige
 	return tx.Commit()
 }
 
-func (b *Brands) Directory(ctx context.Context, user, brand, offset int64, only bool) ([]usecase.FollowBrand, int64, int64, error) {
+func (b *Brands) Directory(ctx context.Context, user, brand, offset int64, only bool, search string) ([]usecase.FollowBrand, int64, int64, error) {
+	if search != "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+	}
 	tx, err := b.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, 0, 0, err
@@ -54,23 +62,47 @@ func (b *Brands) Directory(ctx context.Context, user, brand, offset int64, only 
 		AllCount int64
 		Mine     int64
 	}
+	// Keep the count and page on the same predicate and snapshot. The badge
+	// counts all active subscriptions, independent of the current search.
+	selection := ` FROM (SELECT ` + brandColumns + ` FROM brands WHERE status='active' AND ($2::bigint=0 OR id=$2)) b
+ LEFT JOIN brand_follows f ON f.brand_id=b.id AND f.user_id=$1
+ WHERE (NOT $3::boolean OR f.user_id IS NOT NULL)`
+	args := []any{user, brand, only}
+	order := ` ORDER BY `
+	if search != "" {
+		// The literal fragment can use brands_name_trgm. Check the folded
+		// phrase separately so repeated whitespace never changes the match.
+		fragment := ""
+		for _, word := range strings.Fields(search) {
+			if len(word) > len(fragment) {
+				fragment = word
+			}
+		}
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(fragment)
+		args = append(args, "%"+escaped+"%", search)
+		const folded = `btrim(regexp_replace(lower(b.name), '[[:space:]]+', ' ', 'g'))`
+		selection += ` AND lower(b.name) LIKE lower($4) ESCAPE '\'`
+
+		selection += ` AND (strpos($5::text,' ')=0 OR strpos(` + folded + `,lower($5))>0)`
+		order += `(` + folded + `=lower($5)) DESC, `
+	}
 	if brand == 0 {
-		err = tx.GetContext(ctx, &totals, `SELECT count(*) allcount,count(f.user_id) mine FROM brands b LEFT JOIN brand_follows f ON f.brand_id=b.id AND f.user_id=$1 WHERE b.status='active'`, user)
+		err = tx.GetContext(ctx, &totals, `SELECT count(*) allcount,
+ (SELECT count(*) FROM brand_follows mf JOIN brands mb ON mb.id=mf.brand_id
+ WHERE mf.user_id=$1 AND mb.status='active') mine`+selection, args...)
 		if err != nil {
 			return nil, 0, 0, err
 		}
 	}
+
 	var rows []struct {
 		brandRow
 		Following bool
 		Followers int64
 	}
+	order += `CASE WHEN $3 THEN f.created_at END DESC,b.id LIMIT 24 OFFSET $` + strconv.Itoa(len(args)+1)
 	err = tx.SelectContext(ctx, &rows, `SELECT b.*,f.user_id IS NOT NULL AS following,
- (SELECT count(*) FROM brand_follows WHERE brand_id=b.id) AS followers
- FROM (SELECT `+brandColumns+` FROM brands WHERE status='active' AND ($2::bigint=0 OR id=$2)) b
- LEFT JOIN brand_follows f ON f.brand_id=b.id AND f.user_id=$1
- WHERE NOT $3::boolean OR f.user_id IS NOT NULL
- ORDER BY CASE WHEN $3 THEN f.created_at END DESC,b.id LIMIT 24 OFFSET $4`, user, brand, only, offset)
+ (SELECT count(*) FROM brand_follows WHERE brand_id=b.id) AS followers`+selection+order, append(args, offset)...)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -82,8 +114,6 @@ func (b *Brands) Directory(ctx context.Context, user, brand, offset int64, only 
 		}
 		items = append(items, usecase.FollowBrand{Brand: *br, Following: r.Following, Followers: r.Followers})
 	}
-	if only {
-		totals.AllCount = totals.Mine
-	}
+
 	return items, totals.AllCount, totals.Mine, tx.Commit()
 }
