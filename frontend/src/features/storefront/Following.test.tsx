@@ -3,7 +3,7 @@ import { act } from 'react';
 import type { Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, afterEach, test, expect, vi } from 'vitest';
-import { BrandsPage } from './Following';
+import { BrandsPage, normalizeBrandSearch } from './Following';
 
 const { request, auth } = vi.hoisted(() => ({
   request: vi.fn(),
@@ -148,3 +148,11 @@ test('keeps literal search on the next page and restores unfiltered results for 
   expect(request.mock.calls[3][0]).toBe('/brand-directory?view=all&page=1');
   expect(container.textContent).toContain('First');
 });
+
+test.each([
+  ['\uFEFFМир\uFEFF', '\uFEFFМир\uFEFF'],
+  ['\u0085Мир\u00A0\u202FVale\u0085', 'Мир Vale'],
+  ['A\uFEFFB', 'A\uFEFFB'],
+  ['\u00A0\u202F\u0085', ''],
+  ['Мир\t %_', 'Мир %_'],
+])('brand whitespace %j', (raw, want) => expect(normalizeBrandSearch(raw)).toBe(want));

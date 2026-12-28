@@ -236,10 +236,13 @@ docker build --target build -t srez-mvp-go-check:local .
 node .\scripts\qa-go.mjs full
 node .\scripts\qa-go.mjs vet
 # Browser, только изолированный localhost:5175:
+# Включение требуется для live-тестов Discovery. По умолчанию сбор выключен.
+$env:SREZ_DISCOVERY_ANALYTICS_ENABLED = "true"
 $env:SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE = "5"
 $env:SREZ_CHECKOUT_DELIVERY_MODE = "compatibility"
 docker compose -p srez-mvp-qa -f compose.qa.yaml up -d --build --wait
 node .\scripts\qa-browser.mjs all
+Remove-Item Env:SREZ_DISCOVERY_ANALYTICS_ENABLED
 # Сервисная остановка не удаляет volumes:
 docker compose -p srez-mvp-qa -f compose.qa.yaml stop
 ```

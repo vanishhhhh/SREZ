@@ -13,6 +13,7 @@ import (
 )
 
 type Handler struct {
+	discovery          usecase.DiscoveryStore
 	drops              *usecase.Drops
 	qr                 *qrHTTP
 	following          usecase.Following
@@ -101,6 +102,7 @@ func (h *Handler) EnableAuth(a *usecase.Auth, t *security.Tokens, cfg config.Aut
 	h.crmRoutes(x)
 	h.fileImportRoutes(x)
 	h.shoppingRoutes(x)
+	h.discoveryRoutes(x)
 	h.qrRoutes(x)
 	h.followRoutes(x)
 	h.orderRoutes(x)

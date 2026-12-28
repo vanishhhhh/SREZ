@@ -9,9 +9,13 @@ import (
 	"srez/internal/usecase"
 )
 
-type Shopping struct{ db *sqlx.DB }
+type Shopping struct {
+	db        *sqlx.DB
+	discovery *Discovery
+}
 
-func NewShopping(db *sqlx.DB) *Shopping { return &Shopping{db} }
+func NewShopping(db *sqlx.DB) *Shopping                  { return &Shopping{db: db} }
+func (s *Shopping) WithDiscovery(d *Discovery) *Shopping { return &Shopping{db: s.db, discovery: d} }
 
 var _ usecase.ShoppingRepository = (*Shopping)(nil)
 
@@ -83,12 +87,22 @@ func (s *Shopping) AddFavorite(ctx context.Context, uid, productID int64) error 
 		if err != nil {
 			return err
 		}
-		_, err = t.tx.ExecContext(ctx, `INSERT INTO favorites(user_id,product_id) VALUES($1,$2) ON CONFLICT(user_id,product_id) DO NOTHING`, uid, productID)
+		res, err := t.tx.ExecContext(ctx, `INSERT INTO favorites(user_id,product_id) VALUES($1,$2) ON CONFLICT(user_id,product_id) DO NOTHING`, uid, productID)
+		if err == nil && t.trackDiscovery {
+			if n, e := res.RowsAffected(); e == nil && n == 1 {
+				t.action = discoveryAction{kind: "favorite_added", user: uid, product: productID}
+			}
+		}
 		return err
 	})
 }
 func (s *Shopping) RemoveFavorite(ctx context.Context, uid, productID int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM favorites WHERE user_id=$1 AND product_id=$2`, uid, productID)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM favorites WHERE user_id=$1 AND product_id=$2`, uid, productID)
+	if err == nil && s.discovery != nil {
+		if n, e := res.RowsAffected(); e == nil && n == 1 {
+			s.discovery.enqueue(discoveryAction{kind: "favorite_removed", user: uid, product: productID})
+		}
+	}
 	return err
 }
 
@@ -106,17 +120,25 @@ func (s *Shopping) WithinCart(ctx context.Context, uid int64, fn func(usecase.Ca
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(-$1::bigint)`, uid); err != nil {
 		return err
 	}
-	if err = fn(&cartTx{tx: tx, userID: uid}); err != nil {
+	cart := &cartTx{tx: tx, userID: uid, trackDiscovery: s.discovery != nil}
+	if err = fn(cart); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.discovery.enqueue(cart.action)
+	return nil
 }
 
 type cartTx struct {
-	paymentSandbox bool
-	promoSandbox   bool
-	tx             *sqlx.Tx
-	userID         int64
+	trackDiscovery               bool
+	lockedVariant, lockedProduct int64
+	action                       discoveryAction
+	paymentSandbox               bool
+	promoSandbox                 bool
+	tx                           *sqlx.Tx
+	userID                       int64
 }
 
 var _ usecase.CartTx = (*cartTx)(nil)
@@ -167,6 +189,7 @@ func (t *cartTx) LockVariant(ctx context.Context, variantID int64) (*usecase.Car
 	if err != nil {
 		return nil, err
 	}
+	t.lockedVariant, t.lockedProduct = variantID, row.ProductID
 	return row.product(), nil
 }
 func (t *cartTx) VariantQuantity(ctx context.Context, variant int64) (int64, error) {
@@ -180,13 +203,28 @@ func (t *cartTx) VariantQuantity(ctx context.Context, variant int64) (int64, err
 func (t *cartTx) Add(ctx context.Context, variant, quantity int64) error {
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO cart_items(user_id,product_variant_id,quantity) VALUES($1,$2,$3)
  ON CONFLICT(user_id,product_variant_id) DO UPDATE SET quantity=cart_items.quantity+excluded.quantity`, t.userID, variant, quantity)
+	if err == nil && t.trackDiscovery && variant == t.lockedVariant {
+		t.action = discoveryAction{kind: "cart_added", user: t.userID, product: t.lockedProduct}
+	}
 	return err
 }
 func (t *cartTx) Set(ctx context.Context, id, quantity int64) error {
 	return changedRow(t.tx.ExecContext(ctx, `UPDATE cart_items SET quantity=$3 WHERE id=$1 AND user_id=$2`, id, t.userID, quantity))
 }
 func (t *cartTx) Remove(ctx context.Context, id int64) error {
-	return changedRow(t.tx.ExecContext(ctx, `DELETE FROM cart_items WHERE id=$1 AND user_id=$2`, id, t.userID))
+	if !t.trackDiscovery {
+		return changedRow(t.tx.ExecContext(ctx, `DELETE FROM cart_items WHERE id=$1 AND user_id=$2`, id, t.userID))
+	}
+	var product sql.NullInt64
+	err := t.tx.GetContext(ctx, &product, `DELETE FROM cart_items WHERE id=$1 AND user_id=$2
+ RETURNING (SELECT c.product_id FROM product_variants v JOIN product_colors c ON c.id=v.product_color_id WHERE v.id=cart_items.product_variant_id)`, id, t.userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return usecase.ErrResourceHidden
+	}
+	if err == nil && product.Valid {
+		t.action = discoveryAction{kind: "cart_removed", user: t.userID, product: product.Int64}
+	}
+	return err
 }
 
 type cartProductRow struct {

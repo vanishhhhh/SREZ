@@ -1,3 +1,4 @@
+import { useCatalogTelemetry } from './discovery';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Empty, Icon, LoadError, ProductTile } from '../../components/ui';
@@ -94,6 +95,8 @@ export function ProductCollection({
   empty,
   catalog = false,
   gallery = catalog,
+  discoverySort,
+  discoverySearch,
   preview = false,
 }: {
   loading: boolean;
@@ -103,8 +106,11 @@ export function ProductCollection({
   empty?: ReactNode;
   catalog?: boolean;
   gallery?: boolean;
+  discoverySort?: string;
+  discoverySearch?: boolean;
   preview?: boolean;
 }) {
+  const grid = useCatalogTelemetry(loading || error ? null : data, discoverySort, discoverySearch);
   if (loading) return <ProductSkeletons count={catalog ? 6 : 4} catalog={catalog} />;
   if (error) return <LoadError message={error} retry={reload} />;
   if (!data?.items.length)
@@ -114,7 +120,7 @@ export function ProductCollection({
       )
     );
   return (
-    <div className={`product-grid ${catalog ? 'product-grid--catalog' : ''}`}>
+    <div ref={grid} className={`product-grid ${catalog ? 'product-grid--catalog' : ''}`}>
       {data.items.map((product) => (
         <ProductTile key={product.id} product={product} preview={preview} catalog={gallery} />
       ))}

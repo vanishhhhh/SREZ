@@ -97,6 +97,44 @@ export class SessionClient {
     ]);
     if (generation === this.generation) await this.restore();
   }
+  // An in-memory epoch, never a user identifier or part of the payload.
+  private discoveryEnabled = false;
+  private discoveryEpoch = 0;
+
+  configureDiscovery(headers: Headers) {
+    const enabled = headers.get('X-Discovery-Analytics') === 'true';
+    if (enabled === this.discoveryEnabled) return;
+    this.discoveryEnabled = enabled;
+    this.discoveryEpoch++;
+    this.emit(this.state);
+  }
+
+  discoveryScope = () => {
+    if (!this.discoveryEnabled) return;
+    if (this.state.status !== 'anonymous' && this.state.status !== 'authenticated') return;
+    return this.generation + '/' + this.discoveryEpoch;
+  };
+
+  // Observations must never trigger refresh, logout, or a request replay.
+  async sendDiscovery(events: readonly unknown[], signal?: AbortSignal) {
+    if (!this.discoveryEnabled || this.loggingOut || this.refreshFlight) return;
+    if (this.state.status !== 'anonymous' && this.state.status !== 'authenticated') return;
+    if (this.state.status === 'authenticated' && !this.access) return;
+    try {
+      await jsonRequest<void>('/discovery/events', {
+        method: 'POST',
+        body: { events },
+        signal,
+        headers:
+          this.state.status === 'authenticated' ? { Authorization: 'Bearer ' + this.access } : {},
+      });
+    } catch (error) {
+      // A tab may outlive a server restart with collection disabled.
+      if (error instanceof ApiError && error.status === 404) this.configureDiscovery(new Headers());
+      throw error;
+    }
+  }
+
   snapshot = () => this.state;
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -105,6 +143,8 @@ export class SessionClient {
     };
   };
   private emit(state: AuthState) {
+    if (this.state.status !== state.status || this.state.user?.id !== state.user?.id)
+      this.discoveryEpoch++;
     this.state = state;
     for (const fn of this.listeners) fn();
   }
@@ -378,6 +418,7 @@ export class SessionClient {
     if (this.logoutFlight) return this.logoutFlight;
     this.loggingOut = true;
     ++this.generation;
+    this.emit(this.state);
     const flight = this.sessionLock(async () => {
       try {
         const csrf = (await jsonRequest<{ csrf_token: string }>('/auth/csrf')).data;

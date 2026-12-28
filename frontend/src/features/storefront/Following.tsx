@@ -94,6 +94,11 @@ export function StoreFollow({ id }: { id: number }) {
   return <span role="status" aria-label="Загружаем подписку" className="spinner" />;
 }
 
+// Unicode White_Space matches Go strings.Fields. FEFF remains literal.
+export function normalizeBrandSearch(value: string) {
+  return value.replace(/\p{White_Space}+/gu, ' ').replace(/^ | $/g, '');
+}
+
 export function BrandsPage() {
   const [params, setParams] = useSearchParams();
   const only = params.get('view') === 'following';
@@ -101,7 +106,7 @@ export function BrandsPage() {
   const auth = useAuth();
   const input = useRef<HTMLInputElement>(null);
   const raw = params.get('q') ?? '';
-  const search = raw.trim().replace(/\s+/gu, ' ');
+  const search = normalizeBrandSearch(raw);
   const result = useDirectory('?view=' + (only ? 'following' : 'all') + '&page=' + page, search);
   const { error, loading, reload } = result;
   // Retain cards while typing, never across sessions, or tabs.

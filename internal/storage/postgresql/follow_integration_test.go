@@ -90,6 +90,10 @@ func TestPostgresDirectorySearch(t *testing.T) {
 		find(0, 0, literal, 1, 0, 1)
 	}
 	find(0, 0, "missing", 0, 0, 0)
+	exec(t, f.db, `UPDATE brands SET name='Мир  Vale' WHERE slug='exact-vale'`)
+	if find(0, 0, "мир vale", 26, 0, 24)[0].Brand.Slug() != "exact-vale" {
+		t.Fatal("Unicode whitespace broke exact match")
+	}
 	pvmCheck(t, repo.SetFollow(ctx, buyer, first[0].Brand.ID(), true, nil))
 	pvmCheck(t, repo.SetFollow(ctx, buyer, f.brand, true, nil))
 	pvmCheck(t, repo.SetFollow(ctx, f.owner, second[0].Brand.ID(), true, nil))

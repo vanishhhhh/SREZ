@@ -52,6 +52,9 @@ func (h *Handler) productPage(c *gin.Context, query usecase.ProductQuery) {
 	c.Header("X-Page", strconv.FormatInt(page.Page, 10))
 	c.Header("X-Limit", strconv.Itoa(page.Limit))
 	c.Header("X-Total-Pages", strconv.FormatInt(totalPages, 10))
+	if h.discovery != nil {
+		c.Header("X-Discovery-Analytics", "true")
+	}
 	c.JSON(http.StatusOK, response)
 }
 
@@ -69,6 +72,9 @@ func (h *Handler) GetProduct(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, errorResponse{Error: "не удалось загрузить товар"})
 		return
+	}
+	if h.discovery != nil {
+		c.Header("X-Discovery-Analytics", "true")
 	}
 	c.JSON(http.StatusOK, productDetailDTO(detail.Product, detail.Publication))
 }

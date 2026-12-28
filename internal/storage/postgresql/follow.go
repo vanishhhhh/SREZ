@@ -80,7 +80,8 @@ func (b *Brands) Directory(ctx context.Context, user, brand, offset int64, only 
 		}
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(fragment)
 		args = append(args, "%"+escaped+"%", search)
-		const folded = `btrim(regexp_replace(lower(b.name), '[[:space:]]+', ' ', 'g'))`
+		// Match strings.Fields even when the database locale excludes NBSP.
+		const folded = `btrim(regexp_replace(lower(b.name), U&'[\0009-\000D\0020\0085\00A0\1680\2000-\200A\2028\2029\202F\205F\3000]+', ' ', 'g'))`
 		selection += ` AND lower(b.name) LIKE lower($4) ESCAPE '\'`
 
 		selection += ` AND (strpos($5::text,' ')=0 OR strpos(` + folded + `,lower($5))>0)`

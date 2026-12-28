@@ -197,6 +197,13 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     expect(await result.text()).not.toMatch(
       /"(score|quality|freshness|discovery|penalty|image_digest)"\s*:/,
     );
+    const emptyQuery = page.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/products' && url.searchParams.get('sort') === 'recommended';
+    });
+    await page.goto('/catalog?q=&sort=');
+    expect((await emptyQuery).status()).toBe(200);
+    await expect(sorting).toHaveValue('recommended');
     // Other live suites also create hoodies. Match these two by category and description.
     const expectHoodies = async () => {
       await expect(page.locator('.product-tile')).toHaveCount(2);
@@ -205,7 +212,7 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
         'Худи Тишина',
       ]);
     };
-    await page.getByPlaceholder('Название, бренд или категория').fill('Худи города');
+    await page.getByPlaceholder('Название, бренд или категория').fill('Худи города крой');
     await expect(sorting).toHaveValue('relevance');
     await expectHoodies();
     await sorting.selectOption('recommended');
@@ -216,6 +223,108 @@ test.describe('public storefront against real Go and isolated PostgreSQL', () =>
     await page.goBack();
     await expect(sorting).toHaveValue('recommended');
   });
+
+  test('clearing relevance keeps filters and never requests relevance without text', async ({
+    page,
+  }) => {
+    const invalid: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (
+        url.pathname === '/api/products' &&
+        url.searchParams.get('sort') === 'relevance' &&
+        !url.searchParams.get('q')?.trim()
+      )
+        invalid.push(url.search);
+    });
+    const input = page.locator('#catalog-search');
+    const sort = page.getByLabel('Сортировка');
+    await page.goto('/catalog?q=hoodie&sort=relevance&category=hoodie');
+    await expect(sort).toHaveValue('relevance');
+    const recommended = page.waitForResponse((r) => {
+      const u = new URL(r.url());
+      return (
+        u.pathname === '/api/products' &&
+        !u.searchParams.has('q') &&
+        u.searchParams.get('sort') === 'recommended'
+      );
+    });
+    await input.fill('');
+    expect((await recommended).status()).toBe(200);
+    await expect(sort).toHaveValue('recommended');
+    expect(new URL(page.url()).searchParams.get('category')).toBe('hoodie');
+    expect(new URL(page.url()).searchParams.has('sort')).toBe(false);
+    await input.fill('hoodie');
+    await input.press('Enter');
+    await expect(sort).toHaveValue('relevance');
+    await page.goBack();
+    await expect(sort).toHaveValue('recommended');
+    await page.goForward();
+    await expect(sort).toHaveValue('relevance');
+    await sort.selectOption('price_asc');
+    await input.fill('');
+    await input.press('Enter');
+    await expect(page).not.toHaveURL(/[?&]q=/);
+    await expect(sort).toHaveValue('price_asc');
+    await page.goto('/catalog?sort=relevance&category=hoodie');
+    await expect(page).toHaveURL(/catalog\?category=hoodie$/);
+    await expect(sort).toHaveValue('recommended');
+    expect(invalid).toEqual([]);
+  });
+
+  type EventRow = {
+    event_type: string;
+    request_id: string;
+    product_id: number;
+    position: number;
+    sort: string;
+    source: string;
+  };
+  for (const width of [1440, 390]) {
+    test('Discovery catalog telemetry ' + width, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
+      const events: EventRow[] = [];
+      const statuses: number[] = [];
+      page.on('response', (response) => {
+        if (new URL(response.url()).pathname !== '/api/discovery/events') return;
+        statuses.push(response.status());
+        events.push(...response.request().postDataJSON().events);
+      });
+      await page.goto('/catalog');
+      const link = page.locator('.product-tile__link').first();
+      await expect(link).toBeVisible();
+      await link.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => events.some((e) => e.event_type === 'product_impression' && e.position === 1))
+        .toBe(true);
+      const first = events.find((e) => e.position === 1)!;
+      expect(first.sort).toBe('recommended');
+      expect(first.source).toBe('catalog');
+      await link.click();
+      await expect(page).toHaveURL(new RegExp('/products/' + first.product_id + '$'));
+      await expect
+        .poll(() =>
+          events
+            .filter((e) => e.product_id === first.product_id && e.request_id === first.request_id)
+            .map((e) => e.event_type),
+        )
+        .toEqual(['product_impression', 'product_click', 'product_view']);
+      await page.goBack();
+      await page.getByLabel('Сортировка').selectOption('newest');
+      await expect
+        .poll(() => events.some((e) => e.sort === 'newest' && e.request_id !== first.request_id))
+        .toBe(true);
+      await page.getByRole('button', { name: 'Далее', exact: true }).click();
+      await expect(page.getByRole('navigation', { name: 'Страницы каталога' })).toContainText(
+        '2 /',
+      );
+      await page.locator('.product-tile__link').first().scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => events.some((e) => e.position === 13 && e.sort === 'newest'))
+        .toBe(true);
+      expect(statuses.every((s) => s === 204)).toBe(true);
+    });
+  }
 
   test('all filters, exact kopecks, sorting, URL history and reset', async ({ page }) => {
     await page.goto('/catalog');
