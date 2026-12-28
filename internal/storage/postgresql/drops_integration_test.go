@@ -136,6 +136,11 @@ func TestDropLifecycle(t *testing.T) {
 		t.Fatal("expected second write failure")
 	}
 	exec(t, f.db, "DROP TRIGGER fail_publication ON products")
+	var stamped int
+	pvmCheck(t, f.db.Get(&stamped, "SELECT count(*) FROM products WHERE id=$1 AND first_published_at IS NOT NULL", f.product))
+	if stamped != 0 {
+		t.Fatal("rolled back release stamped publication")
+	}
 	check(0)
 	keys, err := repo.DueDrops(ctx, 0)
 	pvmCheck(t, err)
@@ -153,6 +158,10 @@ func TestDropLifecycle(t *testing.T) {
 	}
 	pvmCheck(t, svc.Release(ctx, key))
 	check(2)
+	pvmCheck(t, f.db.Get(&stamped, "SELECT count(*) FROM products p JOIN drop_products dp ON dp.product_id=p.id JOIN drops d ON d.id=dp.drop_id WHERE d.id=$1 AND p.first_published_at>=d.released_at", d.ID))
+	if stamped != 2 {
+		t.Fatal("release did not stamp both products")
+	}
 	_, err = shopping.ChangeCart(ctx, f.owner, f.variant, 1, true)
 	pvmCheck(t, err)
 	items, _, err := svc.List(ctx, f.owner, usecase.DropQuery{BrandID: f.brand, Status: "released", Limit: 10}, true)

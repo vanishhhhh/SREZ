@@ -11,9 +11,53 @@ import { Button, Empty, Icon, Field, Notice, PageTitle } from '../../components/
 import './catalog.css';
 import { ProductCollection, Pagination } from './shared';
 
+function CatalogBusy({ delay = 0, reload }: { delay?: number; reload: () => Promise<void> }) {
+  const [waiting, setWaiting] = useState(delay > 0);
+  useEffect(() => {
+    if (delay <= 0) return;
+    // The timer only enables a manual retry. Never poll a saturated catalog.
+    const timer = window.setTimeout(() => setWaiting(false), Math.min(delay, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+  return (
+    <div className="load-error">
+      <p role="status">
+        {waiting
+          ? 'Каталог временно перегружен. Подождите немного.'
+          : 'Каталог временно недоступен. Попробуйте ещё раз.'}
+      </p>
+      <Button variant="outline" disabled={waiting} onClick={reload}>
+        Попробовать снова
+      </Button>
+    </div>
+  );
+}
+
+function updateSearch(current: URLSearchParams, value: string) {
+  const next = new URLSearchParams(current);
+  if (value) next.set('q', value);
+  else {
+    next.delete('q');
+    if (next.get('sort') === 'relevance') next.delete('sort');
+  }
+  next.set('page', '1');
+  return next;
+}
+
 export function CatalogPage() {
-  const [params, setParams] = useSearchParams();
+  const [urlParams, setParams] = useSearchParams();
+  const params = new URLSearchParams(urlParams);
+  const staleRelevance = !params.get('q')?.trim() && params.get('sort') === 'relevance';
+  if (staleRelevance) {
+    params.delete('q');
+    params.delete('sort');
+  }
+  const key = params.toString();
+  useEffect(() => {
+    if (staleRelevance) setParams(key, { replace: true });
+  }, [key, staleRelevance, setParams]);
   const urlQuery = params.get('q') || '';
+  const selectedSort = params.get('sort') || (urlQuery ? 'relevance' : 'recommended');
   const [search, setSearch] = useState(urlQuery);
   const [composing, setComposing] = useState(false);
   const [suggestions, setSuggestions] = useState<
@@ -36,16 +80,7 @@ export function CatalogPage() {
   useEffect(() => {
     if (composing || searchValue === urlQuery || searchError) return;
     const timer = window.setTimeout(() => {
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          if (searchValue) next.set('q', searchValue);
-          else next.delete('q');
-          next.set('page', '1');
-          return next;
-        },
-        { replace: true },
-      );
+      setParams((current) => updateSearch(current, searchValue), { replace: true });
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchValue, searchError, urlQuery, composing, setParams]);
@@ -72,14 +107,9 @@ export function CatalogPage() {
   function submitSearch(event: FormEvent) {
     event.preventDefault();
     if (composing || searchError) return;
-    const next = new URLSearchParams(params);
-    if (searchValue) next.set('q', searchValue);
-    else next.delete('q');
-    next.set('page', '1');
-    setParams(next);
+    setParams(updateSearch(params, searchValue));
     setShowSuggestions(false);
   }
-  const key = params.toString();
   const [filters, setFilters] = useState<CatalogFilters>(() => filtersFrom(params));
   const [filterError, setFilterError] = useState('');
   const [open, setOpen] = useState(false);
@@ -125,7 +155,10 @@ export function CatalogPage() {
       }
       const query = new URLSearchParams(key);
       if (!query.has('limit')) query.set('limit', '12');
-      if (!query.has('sort') && !query.has('q')) query.set('sort', 'newest');
+      for (const name of ['q', 'sort']) {
+        if (query.getAll(name).length === 1 && query.get(name) === '') query.delete(name);
+      }
+      if (!query.has('sort') && !query.has('q')) query.set('sort', 'recommended');
       return api.products(query, signal);
     },
     [key, searchValue, composing],
@@ -333,10 +366,11 @@ export function CatalogPage() {
               </button>
               <select
                 aria-label="Сортировка"
-                value={params.get('sort') || (params.has('q') ? 'relevance' : 'newest')}
+                value={selectedSort}
                 onChange={(e) => sort(e.target.value)}
               >
-                {params.has('q') && <option value="relevance">По релевантности</option>}
+                {urlQuery && <option value="relevance">По релевантности</option>}
+                <option value="recommended">Рекомендуем</option>
                 <option value="newest">Сначала новые</option>
                 <option value="oldest">Сначала ранние</option>
                 <option value="price_asc">Цена по возрастанию</option>
@@ -374,9 +408,13 @@ export function CatalogPage() {
           )}
           {invalidDraft ? (
             <p role="status">{searchError}</p>
+          ) : feed.errorStatus === 503 ? (
+            <CatalogBusy delay={feed.retryAfterMs} reload={feed.reload} />
           ) : (
             <ProductCollection
               {...feed}
+              discoverySort={selectedSort}
+              discoverySearch={!!urlQuery}
               catalog
               empty={
                 <Empty

@@ -31,13 +31,22 @@ export const api = {
     readBrands(await session.request<unknown>('/brands', { signal })),
   brand: (slug: string, signal?: AbortSignal) =>
     session.request<unknown>('/brands/' + encodeURIComponent(slug), { signal }).then(readBrand),
-  product: (id: string, signal?: AbortSignal) =>
-    session.request<unknown>('/products/' + encodeURIComponent(id), { signal }).then(readProduct),
+  async product(id: string, signal?: AbortSignal) {
+    const { data, headers } = await session.requestWithHeaders<unknown>(
+      '/products/' + encodeURIComponent(id),
+      { signal },
+    );
+    signal?.throwIfAborted();
+    session.configureDiscovery(headers);
+    return readProduct(data);
+  },
   async products(params: URLSearchParams, signal?: AbortSignal): Promise<ProductPage> {
     const { data, headers } = await session.requestWithHeaders<ProductPage['items']>(
       '/products?' + params.toString(),
       { signal },
     );
+    signal?.throwIfAborted();
+    session.configureDiscovery(headers);
     return readProductPage(data, headers);
   },
   async productSuggestions(

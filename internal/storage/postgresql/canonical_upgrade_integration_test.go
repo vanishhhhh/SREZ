@@ -2,6 +2,7 @@ package postgresql_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"srez/internal/storage/postgresql"
@@ -62,7 +63,11 @@ VALUES(repeat('e',32),$1,'succeeded',10000,'legacy-capture','https://qa.example.
  'payment',(SELECT jsonb_agg(jsonb_build_array(id,order_id,status,provider_id) ORDER BY id) FROM payment_attempts)
  )::text`
 			var before, after string
-			pvmCheck(t, db.Get(&before, dumpSQL, media))
+			// Include the expected R2 backfill in the pre-upgrade snapshot. The
+			// post-upgrade snapshot still compares every actual column.
+			expectedSQL := strings.Replace(dumpSQL, "to_jsonb(p)", "to_jsonb(p)||jsonb_build_object('first_published_at',p.created_at,'catalog_words',CASE WHEN p.category='tshirt' THEN 3 ELSE 4 END,'catalog_material',true)", 1)
+			expectedSQL = strings.Replace(expectedSQL, "to_jsonb(m)", "to_jsonb(m)||jsonb_build_object('image_digest',NULL)", 1)
+			pvmCheck(t, db.Get(&before, expectedSQL, media))
 			migrate(t, db)
 			migrate(t, db)
 			assertCurrentMigrationJournal(t, db)

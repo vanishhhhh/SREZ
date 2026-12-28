@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -61,8 +62,9 @@ type MediaTarget struct {
 	ColorID      int64  `db:"color_id" json:"color_id,omitempty"`
 }
 type MediaAsset struct {
-	ID          int64 `db:"id" json:"id"`
-	InitiatedBy int64 `db:"initiated_by" json:"-"`
+	ImageDigest []byte `db:"-" json:"-"`
+	ID          int64  `db:"id" json:"id"`
+	InitiatedBy int64  `db:"initiated_by" json:"-"`
 	MediaTarget
 	Bucket      string     `db:"bucket" json:"-"`
 	ObjectKey   string     `db:"object_key" json:"-"`
@@ -391,6 +393,10 @@ func (m *Media) Upload(ctx context.Context, uid, id int64, mime string, length i
 		return nil, e
 	}
 	// No immediate DELETE on failure/ambiguous commit. The journal and GC decide.
+	if u.Asset.Purpose == "product_image" {
+		digest := sha256.Sum256(normalized)
+		u.Asset.ImageDigest = digest[:]
+	}
 	u.Asset.MIME = outputMIME
 	u.Asset.Size = int64(len(normalized))
 	sourceSize := int64(len(data))

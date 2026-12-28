@@ -139,7 +139,7 @@ func mediaChanged(r sql.Result, e error) error {
 	return nil
 }
 func (t *managementTx) ReadyMediaUpload(ctx context.Context, u *usecase.MediaUpload) error {
-	e := mediaChanged(t.tx.ExecContext(ctx, `UPDATE media_assets SET state='ready',mime=$2,size_bytes=$3,confirmed_at=now() WHERE id=$1 AND state='processing' AND expires_at>now()`, u.AssetID, u.Asset.MIME, u.Asset.Size))
+	e := mediaChanged(t.tx.ExecContext(ctx, `UPDATE media_assets SET state='ready',mime=$2,size_bytes=$3,confirmed_at=now(),image_digest=NULLIF($4::bytea,''::bytea) WHERE id=$1 AND state='processing' AND expires_at>now()`, u.AssetID, u.Asset.MIME, u.Asset.Size, u.Asset.ImageDigest))
 	if e != nil {
 		return e
 	}

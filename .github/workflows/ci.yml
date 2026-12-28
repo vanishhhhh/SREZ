@@ -138,6 +138,7 @@ jobs:
           token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Start isolated browser environment
         env:
+          SREZ_DISCOVERY_ANALYTICS_ENABLED: "true"
           SREZ_BRAND_PAGE_COLLECTION_WRITES: "true"
           SREZ_BRAND_PAGE_SCHEMA_MAX_WRITE: "5"
           SREZ_CHECKOUT_DELIVERY_MODE: compatibility

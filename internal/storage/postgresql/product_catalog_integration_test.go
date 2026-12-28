@@ -53,6 +53,7 @@ func checkCatalogFiltersAndCards(t *testing.T, index *catalogsearch.Index) {
 		q    usecase.ProductQuery
 		ids  []int64
 	}{
+		{"recommended brand", usecase.ProductQuery{BrandID: first.Product.BrandID(), Sort: "recommended"}, []int64{first.Product.ID()}},
 		{"category", usecase.ProductQuery{Category: "hoodie"}, []int64{second.Product.ID()}},
 		{"brand", usecase.ProductQuery{BrandID: first.Product.BrandID()}, []int64{first.Product.ID()}},
 		{"price inclusive", usecase.ProductQuery{MinPrice: &price, MaxPrice: &price}, []int64{first.Product.ID()}},
@@ -178,18 +179,20 @@ func TestPostgresCatalogUsesFixedQueryCount(t *testing.T) {
 	countedDB := sqlx.NewDb(sql.OpenDB(countedConnector{Connector: connector, queries: &queries}), "postgres")
 	t.Cleanup(func() { countedDB.Close() })
 	repo := postgresql.NewProducts(countedDB)
-	for _, limit := range []int{1, 100} {
-		queries.Store(0)
-		page, err := repo.BrowsePublic(context.Background(), usecase.ProductQuery{Limit: limit})
-		if err != nil || page.Total != 2 {
-			t.Fatalf("page: %#v %v", page, err)
-		}
-		if got := queries.Load(); got != 4 {
-			t.Fatalf("limit=%d: got %d queries, want 4", limit, got)
+	for _, sort := range []string{"", "recommended"} {
+		for _, limit := range []int{1, 100} {
+			queries.Store(0)
+			page, err := repo.BrowsePublic(context.Background(), usecase.ProductQuery{Limit: limit, Sort: sort})
+			if err != nil || page.Total != 2 {
+				t.Fatalf("page: %#v %v", page, err)
+			}
+			if got := queries.Load(); got != 4 {
+				t.Fatalf("limit=%d: got %d queries, want 4", limit, got)
+			}
 		}
 	}
-}
 
+}
 func TestPostgresFullTextSearch(t *testing.T) {
 	db := testDB(t)
 	migrate(t, db)

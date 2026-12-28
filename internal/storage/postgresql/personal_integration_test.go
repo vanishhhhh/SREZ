@@ -103,4 +103,11 @@ func TestPersonalImageLifecycle(t *testing.T) {
 	pvmCheck(t, err)
 	check(first, first)
 	check("", upload())
+	var matching int
+	pvmCheck(t, f.db.Get(&matching, `SELECT count(*) FROM (
+ SELECT image_digest FROM media_assets WHERE product_id=$1 AND purpose='product_image'
+ AND image_digest IS NOT NULL GROUP BY image_digest HAVING count(*)>=2) matches`, f.product))
+	if matching != 1 {
+		t.Fatal("identical normalized uploads must share a fingerprint")
+	}
 }

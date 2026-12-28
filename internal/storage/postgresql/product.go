@@ -14,14 +14,18 @@ import (
 )
 
 type Products struct {
-	db    *sqlx.DB
-	index *catalogsearch.Index
+	db      *sqlx.DB
+	index   *catalogsearch.Index
+	ranking usecase.RankingConfig
 }
 
-func NewProducts(db *sqlx.DB) *Products { return &Products{db: db} }
+func NewProducts(db *sqlx.DB) *Products {
+	return &Products{db: db, ranking: usecase.EditorialRanking()}
+}
 
-func (p *Products) WithCatalogIndex(index *catalogsearch.Index) *Products {
-	return &Products{db: p.db, index: index}
+func (p Products) WithCatalogIndex(index *catalogsearch.Index) *Products {
+	p.index = index
+	return &p
 }
 
 var _ usecase.ProductRepository = (*Products)(nil)

@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"github.com/gin-gonic/gin"
+	"net/url"
 	"srez/internal/usecase"
 	"strconv"
 )
@@ -30,7 +31,15 @@ func (h *Handler) directory(c *gin.Context) {
 	if _, ok := c.Get("auth_user_id"); ok {
 		user = actor(c)
 	}
-	page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 32)
+	params, err := url.ParseQuery(c.Request.URL.RawQuery)
+	if err != nil || len(params["q"]) > 1 || len(params["page"]) > 1 {
+		c.AbortWithStatus(400)
+		return
+	}
+	page := int64(1)
+	if params.Has("page") {
+		page, err = strconv.ParseInt(params.Get("page"), 10, 32)
+	}
 	if err != nil || page < 1 || page > 1000 {
 		c.AbortWithStatus(400)
 		return
@@ -42,7 +51,22 @@ func (h *Handler) directory(c *gin.Context) {
 			return
 		}
 	}
-	items, total, mine, err := h.following.Directory(c.Request.Context(), user, id, (page-1)*24, user != 0 && c.Query("view") == "following" && id == 0)
+	var search string
+	if id == 0 {
+		var ok bool
+		search, ok = usecase.NormalizeBrandSearch(params.Get("q"))
+		if !ok {
+			c.AbortWithStatus(400)
+			return
+		}
+	}
+	if search != "" {
+		if !h.acquireSearchSlot(c) {
+			return
+		}
+		defer h.releaseSearchSlot()
+	}
+	items, total, mine, err := h.following.Directory(c.Request.Context(), user, id, (page-1)*24, user != 0 && params.Get("view") == "following" && id == 0, search)
 	if err != nil {
 		c.AbortWithStatus(500)
 		return

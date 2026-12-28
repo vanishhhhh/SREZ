@@ -32,6 +32,10 @@ func run() error {
 			return fmt.Errorf("Bitrix24 export environment is missing")
 		}
 	}
+	analyticsEnabled, err := config.DiscoveryAnalyticsEnabled()
+	if err != nil {
+		return err
+	}
 	cfg := config.Must()
 	authCfg, err := config.LoadAuth()
 	if err != nil {
@@ -57,13 +61,25 @@ func run() error {
 	}
 	defer db.Close()
 
-	app, err := buildApplication(db, authCfg, mailCfg, tokens)
+	app, err := buildApplication(db, authCfg, mailCfg, tokens, analyticsEnabled)
 	if err != nil {
 		return err
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	app.startWorkers(ctx)
+	// In-flight shopping requests may enqueue until HTTP shutdown completes.
+	// Join the writer before closing its database pool.
+	discoveryCtx, stopDiscovery := context.WithCancel(context.Background())
+	discoveryDone := make(chan struct{})
+	go func() {
+		defer close(discoveryDone)
+		app.discovery.Run(discoveryCtx)
+	}()
+	defer func() {
+		stopDiscovery()
+		<-discoveryDone
+	}()
 	dropsDone := make(chan struct{})
 	go func() {
 		defer close(dropsDone)

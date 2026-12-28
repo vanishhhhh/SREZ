@@ -157,3 +157,68 @@ describe('memory-only browser session', () => {
     expect(client.snapshot().status).toBe('authenticated');
   });
 });
+
+it('does not send observations with a rotated bearer before identity confirmation', async () => {
+  let confirm!: (response: Response) => void;
+  let checking!: () => void;
+  const pending = new Promise<Response>((resolve) => (confirm = resolve));
+  const started = new Promise<void>((resolve) => (checking = resolve));
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/auth/login')) return json({ access_token: 'first', csrf_token: 'csrf' });
+    if (url.endsWith('/auth/csrf')) return json({ csrf_token: 'csrf' });
+    if (url.endsWith('/auth/refresh')) return json({ access_token: 'second', csrf_token: 'csrf' });
+    if (url.endsWith('/profile')) {
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer first') return json(profile);
+      checking();
+      return pending;
+    }
+    return json({}, 401);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const client = new SessionClient();
+  await client.login('owner', 'a password');
+  client.configureDiscovery(new Headers({ 'X-Discovery-Analytics': 'true' }));
+  const scope = client.discoveryScope();
+  expect(scope).toBeDefined();
+  const result = expect(client.request('/private', { auth: true })).rejects.toMatchObject({
+    status: 401,
+  });
+  await started;
+  await client.sendDiscovery([]);
+  confirm(json({ ...profile, id: 2 }));
+  await result;
+  expect(client.discoveryScope()).not.toBe(scope);
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/discovery/events'))).toBe(false);
+});
+
+it('requires explicit server opt-in and drops the old epoch on disable or 404', async () => {
+  const client = new SessionClient();
+  const fetcher = vi.fn(async () => json({}, 401));
+  vi.stubGlobal('fetch', fetcher);
+  await client.bootstrap();
+  fetcher.mockClear();
+  const on = new Headers({ 'X-Discovery-Analytics': 'true' });
+  for (const headers of [
+    new Headers(),
+    new Headers({ 'X-Discovery-Analytics': 'false' }),
+    new Headers({ 'X-Discovery-Analytics': '1' }),
+  ]) {
+    client.configureDiscovery(headers);
+    expect(client.discoveryScope()).toBeUndefined();
+    await client.sendDiscovery([]);
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  client.configureDiscovery(on);
+  const previous = client.discoveryScope();
+  expect(previous).toBeDefined();
+  client.configureDiscovery(new Headers());
+  await client.sendDiscovery([]);
+  expect(fetcher).not.toHaveBeenCalled();
+  client.configureDiscovery(on);
+  expect(client.discoveryScope()).not.toBe(previous);
+  fetcher.mockResolvedValueOnce(json({}, 404));
+  await expect(client.sendDiscovery([])).rejects.toMatchObject({ status: 404 });
+  expect(client.discoveryScope()).toBeUndefined();
+  await client.sendDiscovery([]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

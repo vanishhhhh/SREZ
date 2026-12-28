@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/Auth';
 import { session } from '../../lib/client';
 import { useLoad } from '../../lib/hooks';
 import { readBrand, readProductPage } from '../../lib/public-data';
 import type { Brand, ProductPage } from '../../lib/types';
-import { Button, LoadError, Media, Empty, PageTitle } from '../../components/ui';
+import { Button, Icon, LoadError, Media, Empty, PageTitle } from '../../components/ui';
 import { BrandSkeletons, ProductCollection } from './shared';
 import { BrandCover } from './BrandCover';
 import './following.css';
@@ -18,13 +18,19 @@ export function followers(n: number) {
   return n + ' ' + (form === 'one' ? 'подписчик' : form === 'few' ? 'подписчика' : 'подписчиков');
 }
 
-function useDirectory(query: string) {
+function useDirectory(query: string, search = '') {
   const auth = useAuth();
   const signed = auth.status === 'authenticated';
   return useLoad(
     async (signal) => {
+      if (search) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 250));
+        signal.throwIfAborted();
+      }
       const data = await session.request<Directory>(
-        (signed ? '/me/follows' : '/brand-directory') + query,
+        (signed ? '/me/follows' : '/brand-directory') +
+          query +
+          (search ? '&q=' + encodeURIComponent(search) : ''),
         { auth: signed, signal },
       );
       return {
@@ -32,7 +38,7 @@ function useDirectory(query: string) {
         items: data.items.map((item) => ({ ...item, brand: readBrand(item.brand) })),
       };
     },
-    [query, auth.status, auth.user?.id],
+    [query, search, auth.status, auth.user?.id],
   );
 }
 
@@ -88,13 +94,40 @@ export function StoreFollow({ id }: { id: number }) {
   return <span role="status" aria-label="Загружаем подписку" className="spinner" />;
 }
 
+// Unicode White_Space matches Go strings.Fields. FEFF remains literal.
+export function normalizeBrandSearch(value: string) {
+  return value.replace(/\p{White_Space}+/gu, ' ').replace(/^ | $/g, '');
+}
+
 export function BrandsPage() {
   const [params, setParams] = useSearchParams();
   const only = params.get('view') === 'following';
   const page = Math.max(1, Math.min(1000, Number.parseInt(params.get('page') || '1', 10) || 1));
   const auth = useAuth();
-  const result = useDirectory('?view=' + (only ? 'following' : 'all') + '&page=' + page);
-  const { data, error, loading, reload } = result;
+  const input = useRef<HTMLInputElement>(null);
+  const raw = params.get('q') ?? '';
+  const search = normalizeBrandSearch(raw);
+  const result = useDirectory('?view=' + (only ? 'following' : 'all') + '&page=' + page, search);
+  const { error, loading, reload } = result;
+  // Retain cards while typing, never across sessions, or tabs.
+  const scope = JSON.stringify([auth.status, auth.user?.id, only]);
+  const [previous, setPrevious] = useState<{ scope: string; data: Directory } | null>(null);
+  useLayoutEffect(() => {
+    if (result.data) setPrevious({ scope, data: result.data });
+    else if (!loading || previous?.scope !== scope) setPrevious(null);
+  }, [scope, result.data, loading, previous?.scope]);
+  const data = result.data ?? (loading && previous?.scope === scope ? previous.data : null);
+  function edit(value: string) {
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    if (value) next.set('q', value);
+    else next.delete('q');
+    setParams(next, { replace: true });
+  }
+  function clear() {
+    edit('');
+    input.current?.focus();
+  }
   function go(following: boolean, p = 1) {
     const next = new URLSearchParams(params);
     if (following) next.set('view', 'following');
@@ -107,13 +140,57 @@ export function BrandsPage() {
     <div className="container page brand-discovery">
       <div className="directory-heading">
         <PageTitle title="Бренды" />
-        <div className="follow-tabs">
-          <Button aria-pressed={!only} variant={only ? 'ghost' : 'solid'} onClick={() => go(false)}>
-            Все бренды
-          </Button>
-          <Button aria-pressed={only} variant={only ? 'solid' : 'ghost'} onClick={() => go(true)}>
-            Подписки ({data?.subscriptions ?? '…'})
-          </Button>
+        <div className="directory-tools">
+          <div className="directory-search" role="search">
+            {loading ? (
+              <span className="spinner" role="status" aria-label="Загружаем бренды" />
+            ) : (
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6" />
+              </svg>
+            )}
+            <input
+              ref={input}
+              type="search"
+              aria-label="Найти бренд"
+              placeholder="Найти бренд"
+              maxLength={100}
+              value={raw}
+              onInput={(event) => edit(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && raw && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  clear();
+                }
+              }}
+            />
+            {raw && (
+              <button type="button" aria-label="Очистить поиск" onClick={clear}>
+                <Icon name="close" size={16} />
+              </button>
+            )}
+          </div>
+          <div className="follow-tabs">
+            <Button
+              aria-pressed={!only}
+              variant={only ? 'ghost' : 'solid'}
+              onClick={() => go(false)}
+            >
+              Все бренды
+            </Button>
+            <Button aria-pressed={only} variant={only ? 'solid' : 'ghost'} onClick={() => go(true)}>
+              Подписки ({data?.subscriptions ?? '…'})
+            </Button>
+          </div>
         </div>
       </div>
       {loading && !data ? (
@@ -124,12 +201,27 @@ export function BrandsPage() {
         <Link
           className="button button--outline"
           to="/login"
-          state={{ from: '/brands?view=following' }}
+          state={{ from: '/brands?' + params.toString() }}
         >
           Войти, чтобы увидеть подписки
         </Link>
+      ) : loading && !data?.items.length ? (
+        <BrandSkeletons />
+      ) : search && !data?.items.length ? (
+        <div role="status">
+          <Empty
+            title={only ? 'В подписках ничего не найдено' : 'Бренды не найдены'}
+            action={
+              <Button variant="outline" onClick={clear}>
+                Сбросить поиск
+              </Button>
+            }
+          >
+            Попробуйте другое название
+          </Empty>
+        </div>
       ) : data?.items.length ? (
-        <div className="brand-directory">
+        <div className="brand-directory" aria-busy={loading}>
           {data.items.map((item) => {
             const { brand } = item;
             return (
@@ -159,7 +251,7 @@ export function BrandsPage() {
           Назад
         </Button>
       )}
-      {data && page < 1000 && page * 24 < data.total && (
+      {!loading && data && page < 1000 && page * 24 < data.total && (
         <Button onClick={() => go(only, page + 1)}>Далее</Button>
       )}
     </div>

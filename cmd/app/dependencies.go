@@ -24,6 +24,7 @@ import (
 )
 
 type application struct {
+	discovery   *postgresql.Discovery
 	drops       *usecase.Drops
 	handler     *handler.Handler
 	orders      *usecase.Orders
@@ -34,7 +35,7 @@ type application struct {
 	fileImports *postgresql.CRMImports
 }
 
-func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens) (application, error) {
+func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tokens *security.Tokens, analyticsEnabled bool) (application, error) {
 	productRepo, err := openProductRepository(db)
 	if err != nil {
 		return application{}, err
@@ -98,7 +99,14 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 		fileImports = postgresql.NewCRMImports(db)
 		h.SetFileImports(fileImports)
 	}
-	h.SetShopping(usecase.NewShopping(postgresql.NewShopping(db)))
+	discovery := postgresql.NewDiscovery(db, authCfg.LocalHTTP || demo || paymentService != nil || os.Getenv("SREZ_BITRIX24_SIMULATOR") == "true")
+	// Retention runs even when neither producer is wired.
+	shopping := postgresql.NewShopping(db)
+	if analyticsEnabled {
+		h.SetDiscovery(discovery)
+		shopping = shopping.WithDiscovery(discovery)
+	}
+	h.SetShopping(usecase.NewShopping(shopping))
 	h.SetOrders(orders)
 	h.SetReviews(usecase.NewReviews(postgresql.NewReviews(db)))
 	h.SetPayments(paymentService, operator)
@@ -107,7 +115,7 @@ func buildApplication(db *sqlx.DB, authCfg config.Auth, mailCfg config.Mail, tok
 	if err := h.EnableAuth(buildAuth(db, authCfg, mailCfg, tokens), tokens, authCfg); err != nil {
 		return application{}, fmt.Errorf("invalid trusted proxies")
 	}
-	return application{drops: drops, handler: h, orders: orders, media: media, payments: paymentService, crm: crm, exports: buildExportQueue(db, crm), fileImports: fileImports}, nil
+	return application{discovery: discovery, drops: drops, handler: h, orders: orders, media: media, payments: paymentService, crm: crm, exports: buildExportQueue(db, crm), fileImports: fileImports}, nil
 }
 
 func buildManagement(db *sqlx.DB) (*usecase.Management, error) {

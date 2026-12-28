@@ -1,3 +1,4 @@
+import { useProductView } from './discovery';
 import { useState } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -30,6 +31,7 @@ export function ProductPage() {
   return <ProductContent key={details.data.id} product={details.data} />;
 }
 function ProductContent({ product: p }: { product: ProductDetail }) {
+  useProductView(p.id);
   const auth = useAuth(),
     buyer = useBuyer(),
     action = useAction(),

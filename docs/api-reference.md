@@ -44,11 +44,20 @@ JWT только в JS памяти, refresh HttpOnly. No-store; sensitive ст�
 | GET /health       | —                                                                        | 200 {status:"ok"}; состояние процесса, не глубокая проверка БД                     |
 | GET /brands       | —                                                                        | 200 Brand[] только active                                                          |
 | GET /brands/:slug | —                                                                        | 200 Brand с contacts/appearance/изображениями и опциональным page; 404 inactive/unknown                |
+| POST /discovery/events | При выключенном сборе 404. При включённом требуются Origin и JSON, B необязателен. [Схема v1](discovery-analytics.md) | 204, до 20 клиентских событий и 8192 байт, 429/503 при перегрузке |
 | GET /products     | category,brand_id,size,color,min_price,max_price,sort,page,limit в query | 200 ProductCard[]; X-Total-Count/X-Page/X-Limit/X-Total-Pages; 400 неверный фильтр |
 | GET /products/:id | —                                                                        | 200 Product с colors/images/variants; 404 hidden/draft/inactive brand              |
 | GET /projects     | —                                                                        | 200 фиксированный учебный список; legacy совместимость, frontend не использует     |
 
-Фильтры AND, size+color относятся к одной комбинации в наличии. Limit 1–100, default20; sort id_asc/price_asc/price_desc/newest/oldest. Карточка включает preview_image_url, brand_name/slug, is_available, available_colors/sizes и цвета с собственными размерами. Общий размер не заменяет проверку конкретного цвета. Нулевой stock отображается, купить нельзя.
+Фильтры AND, size+color относятся к одной комбинации в наличии. Limit 1–100, default20; sort id_asc/price_asc/price_desc/newest/oldest/recommended/relevance. По умолчанию API сохраняет id_asc или relevance при q. Каталог запрашивает recommended без текста. newest и oldest используют дату первой публикации. Подробности в [контракте каталога](catalog-api.md). Карточка включает preview_image_url, brand_name/slug, is_available, available_colors/sizes и цвета с собственными размерами. Общий размер не заменяет проверку конкретного цвета. Нулевой stock отображается, купить нельзя.
+
+### Список брендов
+
+`GET /brand-directory` доступен гостям. `GET /me/follows` требует Bearer и принимает `view=all|following` (по умолчанию all). Только второй маршрут ограничивает выдачу подписками текущего пользователя при `view=following`. Оба возвращают только активные бренды.
+
+- `q` — необязательная буквальная подстрока имени без учёта регистра. До 100 символов до нормализации, без NUL. Пробелы Unicode White_Space по краям удаляются, внутренние серии заменяются одним ASCII-пробелом. Это включает U+0085, U+00A0 и U+202F. U+FEFF остаётся буквальным символом. Пустая строка снимает фильтр. Точное совпадение идёт первым, далее в подписках действует порядок по дате подписки от новых к старым, затем по ID бренда по возрастанию.
+- `page` — от 1 до 1000, по умолчанию 1, по 24 записи. Некорректное кодирование, повтор параметров `q` или `page` и недопустимые значения возвращают 400.
+- Ответ содержит `items` (brand, followers, для авторизованного маршрута также following), `total` после фильтрации и `subscriptions` по всем активным подпискам независимо от q (для гостя 0). Кэширование отключено. При исчерпании общего лимита параллельных поисков сервер возвращает 503 и Retry-After.
 
 ## Бренды и memberships
 

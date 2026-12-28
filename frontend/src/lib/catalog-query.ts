@@ -35,7 +35,6 @@ export function applyFilters(filters: CatalogFilters, current: URLSearchParams) 
   if (max !== null) next.set('max_price', String(max));
   if (current.has('q')) next.set('q', current.get('q')!);
   if (current.has('sort')) next.set('sort', current.get('sort')!);
-  else if (!current.has('q')) next.set('sort', 'newest');
   if (current.has('limit')) next.set('limit', current.get('limit')!);
   next.set('page', '1');
   return next;
