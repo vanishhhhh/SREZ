@@ -270,6 +270,8 @@
 .local-columns [data-photo-surface='liquid-glass'] img,
 .local-section[data-photo-surface='liquid-glass'] .local-picture,
 .shop-source[data-photo-surface='liquid-glass'] .look-photo {
+  overflow: hidden;
+  isolation: isolate;
   outline: 2px solid #ffffffa6;
   outline-offset: -3px;
   box-shadow: 0 6px 22px #241c1026;

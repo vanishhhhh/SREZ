@@ -155,6 +155,7 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
       await gallery.scrollIntoViewIfNeeded();
       await expect(gallery).toHaveAttribute('data-block-surface', 'liquid-glass');
       await expect(gallery.locator('.editorial-photo').first()).toHaveCSS('outline-style', 'solid');
+      await expect(gallery.locator('.editorial-photo').first()).toHaveCSS('overflow', 'hidden');
       await expect(gallery.locator('.editorial-photo').last()).toHaveCSS('outline-style', 'none');
       await expect(gallery.locator('img').first()).toHaveCSS('filter', 'none');
       await visitor.screenshot({ path: info.outputPath('mixed-' + width + '.png') });
