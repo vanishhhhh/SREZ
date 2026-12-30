@@ -3,10 +3,11 @@ package entities
 const BrandPageLook BrandPageBlockType = "shop-look"
 
 type BrandLook struct {
-	Photo *int64    `json:"photo,omitempty"`
-	Ratio string    `json:"ratio"`
-	Align string    `json:"align"`
-	Pins  []LookPin `json:"pins"`
+	PhotoSurface LocalSurface `json:"photo_surface,omitempty"`
+	Photo        *int64       `json:"photo,omitempty"`
+	Ratio        string       `json:"ratio"`
+	Align        string       `json:"align"`
+	Pins         []LookPin    `json:"pins"`
 }
 
 type LookPin struct {
@@ -24,7 +25,7 @@ func (l *BrandLook) ProductIDs() []int64 {
 }
 
 func (l *BrandLook) valid() bool {
-	if l == nil || !sectionID(l.Photo) || !pagePreset(l.Ratio, "4:5", "1:1", "3:2") || !pagePreset(l.Align, "top", "center", "bottom") || l.Pins == nil || !ValidSelectionIDs(l.ProductIDs()) {
+	if l == nil || !l.PhotoSurface.valid() || !sectionID(l.Photo) || !pagePreset(l.Ratio, "4:5", "1:1", "3:2") || !pagePreset(l.Align, "top", "center", "bottom") || l.Pins == nil || !ValidSelectionIDs(l.ProductIDs()) {
 		return false
 	}
 	for _, pin := range l.Pins {

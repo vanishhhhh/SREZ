@@ -1,3 +1,4 @@
+import { SurfaceControl } from './SurfaceControl';
 import { CompositionControls, LayoutCards, PhoneOrder } from './CompositionSettings';
 import { Button, Field } from '../../components/ui';
 import { brandPageBlocks, imageLimits, photoTextColumns } from '../../lib/brand-page';
@@ -194,6 +195,12 @@ export function EditorialSettings({
               />
               {image && (
                 <>
+                  <SurfaceControl
+                    label={'Стиль фото ' + (index + 1)}
+                    value={image.surface}
+                    disabled={saving}
+                    change={(surface) => setImage(index, { ...image, surface })}
+                  />
                   <div className="photo-actions">
                     {gallery && (
                       <>

@@ -1,3 +1,5 @@
+import { inheritedSurface } from '../../lib/brand-surface';
+import { SurfaceControl } from './SurfaceControl';
 import { StudioDialog } from './StudioDialog';
 import { PhoneLayoutControls } from './PhoneLayoutControls';
 import { PhoneOrder } from './CompositionSettings';
@@ -568,12 +570,12 @@ function BrandPageForm({
     const slots = photoSlots(item);
     let changed: BrandPageBlock;
     if (item.custom && slots[from] && slots[to]) {
-      const photos = slots.map((s) => s.photo);
+      const photos = slots.map(({ photo, photo_surface }) => ({ photo, photo_surface }));
       photos.splice(to, 0, ...photos.splice(from, 1));
       const custom = {
         ...item.custom,
         slots: item.custom.slots.map((slot) =>
-          slots.includes(slot) ? { ...slot, photo: photos[slots.indexOf(slot)] } : slot,
+          slots.includes(slot) ? { ...slot, ...photos[slots.indexOf(slot)] } : slot,
         ),
       };
       changed = { ...item, custom };
@@ -1556,6 +1558,7 @@ function BrandPageForm({
                         )}
                       {outfitBlock && ids.includes(outfitBlock.id) && outfit?.photo && (
                         <LookLayer
+                          surface={outfitBlock.surface}
                           doc={doc}
                           scale={scale}
                           look={outfit}
@@ -1700,6 +1703,15 @@ function BrandPageForm({
               −
             </Button>
           </div>
+          {!separate && !stylePanel && !editingLocal && block.type !== 'campaign-video' && (
+            <SurfaceControl
+              label="Стиль блока"
+              value={block.surface}
+              inherited={inheritedSurface(block, config.surface)}
+              disabled={writeLimited || action.busy}
+              change={(surface) => changeBlock({ ...block, surface })}
+            />
+          )}
           {separate ? (
             <div className="studio-inspector">
               {!ids.length ? (
@@ -1715,28 +1727,15 @@ function BrandPageForm({
             </div>
           ) : stylePanel ? (
             <div className="studio-inspector">
-              <fieldset className="editorial-image-settings">
-                <legend>Оформление витрины</legend>
-                <div className="studio-segments">
-                  {(['standard', 'liquid-glass'] as const).map((surface) => (
-                    <Button
-                      key={surface}
-                      variant="ghost"
-                      aria-pressed={(config.surface ?? 'standard') === surface}
-                      disabled={writeLimited || action.busy}
-                      onClick={() =>
-                        editConfig((current) => ({
-                          ...current,
-                          surface:
-                            surface === 'standard' && !saved.draft.surface ? undefined : surface,
-                        }))
-                      }
-                    >
-                      {surface === 'standard' ? 'Обычный' : 'Liquid Glass'}
-                    </Button>
-                  ))}
-                </div>
-              </fieldset>
+              <SurfaceControl
+                label="Стиль шапки"
+                inherited={config.surface ?? 'standard'}
+                value={config.header_surface}
+                disabled={writeLimited || action.busy}
+                change={(header_surface) =>
+                  editConfig((current) => ({ ...current, header_surface }))
+                }
+              />
               {globalStyle && (
                 <LogoIdentitySettings
                   name={brand.name}

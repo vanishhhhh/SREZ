@@ -35,6 +35,10 @@ func (m *Management) EditBrandPage(ctx context.Context, uid, id int64) (entities
 }
 
 func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64, draft entities.BrandPageConfig) (entities.BrandPageEditorState, error) {
+	return m.SaveBrandPageWithCapabilities(ctx, uid, id, revision, draft, false)
+}
+
+func (m *Management) SaveBrandPageWithCapabilities(ctx context.Context, uid, id, revision int64, draft entities.BrandPageConfig, localSurfaceWrites bool) (entities.BrandPageEditorState, error) {
 	if err := draft.Validate(); err != nil {
 		return entities.BrandPageEditorState{}, err
 	}
@@ -48,6 +52,9 @@ func (m *Management) SaveBrandPage(ctx context.Context, uid, id, revision int64,
 		// A client that predates separate layouts must not erase a retained structure.
 		if page.Draft.PhoneLayout != nil && draft.PhoneLayout == nil {
 			return ErrConflict
+		}
+		if !localSurfaceWrites && page.Draft.HasLocalSurfaces() {
+			return ErrBrandPageSurfaceRequired
 		}
 		// Old editors omit the field. Only an explicit standard selection can clear glass.
 		if page.Draft.Surface == "liquid-glass" && draft.Surface == "" {

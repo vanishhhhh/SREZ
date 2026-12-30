@@ -1,3 +1,4 @@
+import { inheritedSurface } from './brand-surface';
 import { describe, expect, it } from 'vitest';
 import {
   brandContrast,
@@ -183,4 +184,52 @@ it('accepts phone order only on photo-text compositions and keeps legacy layouts
       blocks: [...page.blocks, { ...pair, composition: { mobile_order: 'reverse' } }],
     }),
   ).toBeUndefined();
+});
+
+it('limits legacy glass to its original targets and keeps local overrides on mobile', () => {
+  const page = defaultBrandPage();
+  expect(page.blocks.map((block) => inheritedSurface(block, 'liquid-glass'))).toEqual([
+    'liquid-glass',
+    'standard',
+    'liquid-glass',
+    'liquid-glass',
+  ]);
+  expect(inheritedSurface({ type: 'hero', campaign: {} }, 'liquid-glass')).toBe('standard');
+  const gallery = {
+    id: 'photos',
+    type: 'horizontal-gallery',
+    layout: 'carousel',
+    surface: 'standard',
+    content: {
+      source: 'editorial',
+      images: [
+        { media_id: 1, surface: 'liquid-glass' },
+        { media_id: 1, surface: 'standard' },
+      ],
+    },
+  };
+  const mixed = {
+    ...page,
+    schema_version: 3,
+    header_surface: 'standard',
+    surface: 'liquid-glass',
+    blocks: [...page.blocks, gallery],
+    phone_layout: { mode: 'separate', block_ids: ['photos'] },
+  };
+  expect(readBrandPageConfig(mixed)).toEqual(mixed);
+  for (const bad of [null, '', 'glass', false]) {
+    expect(readBrandPageConfig({ ...mixed, header_surface: bad })).toBeUndefined();
+    expect(
+      readBrandPageConfig({ ...mixed, blocks: [...page.blocks, { ...gallery, surface: bad }] }),
+    ).toBeUndefined();
+    expect(
+      readBrandPageConfig({
+        ...mixed,
+        blocks: [
+          ...page.blocks,
+          { ...gallery, content: { ...gallery.content, images: [{ media_id: 1, surface: bad }] } },
+        ],
+      }),
+    ).toBeUndefined();
+  }
 });
