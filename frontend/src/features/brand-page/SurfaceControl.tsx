@@ -5,30 +5,45 @@ export function SurfaceControl({
   value,
   change,
   disabled,
-  inherited,
+  inherited = 'standard',
+  photo = false,
 }: {
   label: string;
   value?: Surface;
   change: (value?: Surface) => void;
   disabled?: boolean;
   inherited?: Surface;
+  photo?: boolean;
 }) {
+  const effective = value ?? inherited;
+  const source = photo ? 'От блока' : 'По умолчанию';
   return (
-    <label className="field">
-      <span>{label}</span>
-      <select
-        aria-label={label}
-        disabled={disabled}
-        value={value ?? ''}
-        onChange={(event) => change((event.target.value as Surface) || undefined)}
-      >
-        <option value="">
-          Наследовать
-          {inherited ? ' · ' + (inherited === 'standard' ? 'Обычный' : 'Liquid Glass') : ''}
-        </option>
-        <option value="standard">Обычный</option>
-        <option value="liquid-glass">Liquid Glass</option>
-      </select>
-    </label>
+    <div className="surface-choice" role="group" aria-label={label}>
+      <div className="surface-choice__title">
+        <span>{photo ? 'Рамка фото' : label}</span>
+        <button
+          type="button"
+          disabled={disabled || !value}
+          onClick={() => change(undefined)}
+          aria-label={value ? 'Сбросить' : source}
+          title={source + ' · ' + (inherited === 'standard' ? 'Обычное' : 'Liquid Glass')}
+        >
+          {value ? 'Сбросить' : source}
+        </button>
+      </div>
+      <div className="surface-choice__options">
+        {(['standard', 'liquid-glass'] as const).map((option) => (
+          <button
+            type="button"
+            key={option}
+            disabled={disabled}
+            aria-pressed={option === effective}
+            onClick={() => change(option)}
+          >
+            {option === 'standard' ? 'Обычное' : 'Liquid Glass'}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -1185,3 +1185,70 @@ button.studio-block-card:hover,
 .studio-properties .local-pick button {
   font-size: 13px;
 }
+
+.studio-properties .surface-choice {
+  min-width: 0;
+  margin: 0 0 10px;
+}
+.surface-choice__title,
+.surface-choice__options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.surface-choice__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.surface-choice button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  padding: 0 6px;
+}
+.surface-choice__title button {
+  color: #58594f;
+  font-size: 12px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.surface-choice button:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+.surface-choice__options {
+  padding: 3px;
+  background: #edeae2;
+  border: 1px solid var(--studio-edge);
+  border-radius: 14px;
+}
+.surface-choice__options button {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.surface-choice__options button[aria-pressed='true'] {
+  color: #fff;
+  background: #30362c;
+}
+.surface-choice__options button:disabled {
+  opacity: 0.65;
+}
+.surface-choice button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (pointer: fine) {
+  .surface-choice__title button {
+    min-height: 32px;
+  }
+  .surface-choice__options button {
+    min-height: 36px;
+  }
+}

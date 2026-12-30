@@ -1705,7 +1705,7 @@ function BrandPageForm({
           </div>
           {!separate && !stylePanel && !editingLocal && block.type !== 'campaign-video' && (
             <SurfaceControl
-              label="Стиль блока"
+              label="Оформление"
               value={block.surface}
               inherited={inheritedSurface(block, config.surface)}
               disabled={writeLimited || action.busy}
@@ -1728,7 +1728,7 @@ function BrandPageForm({
           ) : stylePanel ? (
             <div className="studio-inspector">
               <SurfaceControl
-                label="Стиль шапки"
+                label="Оформление шапки"
                 inherited={config.surface ?? 'standard'}
                 value={config.header_surface}
                 disabled={writeLimited || action.busy}
@@ -1882,6 +1882,7 @@ function BrandPageForm({
           ) : !editingLocal && block.look ? (
             <LookControls
               key={block.id + (unavailablePin ? '-unavailable' : '')}
+              blockSurface={block.surface}
               value={block.look}
               change={(next) => changeBlock({ ...block, look: next })}
               brandID={brand.id}
@@ -1893,6 +1894,7 @@ function BrandPageForm({
           ) : !editingLocal && block.custom ? (
             <SectionControls
               movePhoto={(from, to) => movePhoto(block.id, from, to)}
+              blockSurface={block.surface}
               value={block.custom}
               index={ids.indexOf(block.id)}
               count={ids.length - 1}

@@ -195,12 +195,6 @@ export function EditorialSettings({
               />
               {image && (
                 <>
-                  <SurfaceControl
-                    label={'Стиль фото ' + (index + 1)}
-                    value={image.surface}
-                    disabled={saving}
-                    change={(surface) => setImage(index, { ...image, surface })}
-                  />
                   <div className="photo-actions">
                     {gallery && (
                       <>
@@ -230,6 +224,14 @@ export function EditorialSettings({
                       Убрать
                     </Button>
                   </div>
+                  <SurfaceControl
+                    photo
+                    inherited={block.surface}
+                    label={'Стиль фото ' + (index + 1)}
+                    value={image.surface}
+                    disabled={saving}
+                    change={(surface) => setImage(index, { ...image, surface })}
+                  />
                   <details className="inspector-options">
                     <summary>Описание и кадрирование</summary>
                     <Field

@@ -42,6 +42,7 @@ export function starter(photo?: number): Section {
 }
 
 export function SectionControls({
+  blockSurface,
   value,
   change,
   brandID,
@@ -54,6 +55,7 @@ export function SectionControls({
   movePhoto,
   remove,
 }: {
+  blockSurface?: import('../../lib/brand-surface').Surface;
   value: Section;
   change: (value: Section) => void;
   brandID: number;
@@ -168,6 +170,8 @@ export function SectionControls({
                   />
                   {slot.photo && (
                     <SurfaceControl
+                      photo
+                      inherited={blockSurface}
                       label={'Стиль фото ' + slot.id}
                       value={slot.photo_surface}
                       change={(photo_surface) => update({ photo_surface })}
@@ -225,6 +229,8 @@ export function SectionControls({
       <div className="local-photo-picker">
         {photo && (
           <SurfaceControl
+            photo
+            inherited={blockSurface}
             label="Стиль фото"
             value={value.photo_surface}
             change={(photo_surface) => patch({ photo_surface })}

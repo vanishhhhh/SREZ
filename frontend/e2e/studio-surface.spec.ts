@@ -97,7 +97,7 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
       return response.json();
     };
 
-    const header = page.getByLabel('Стиль шапки', { exact: true });
+    const header = page.getByRole('group', { name: 'Оформление шапки', exact: true });
     const open = async () => {
       await button('Структура').click();
       await page
@@ -105,7 +105,7 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
         .getByRole('button', { name: /Настроить/ })
         .click();
     };
-    const photo = (i: number) => page.getByLabel('Стиль фото ' + i, { exact: true });
+    const photo = (i: number) => page.getByRole('group', { name: 'Стиль фото ' + i, exact: true });
     await guest(true);
     await expect(visitor.locator('.brand-hero')).toHaveAttribute(
       'data-block-surface',
@@ -116,22 +116,42 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
       'standard',
     );
     await stylePanel(page);
-    await header.selectOption('standard');
+    await header.getByRole('button', { name: 'Обычное' }).click();
     await open();
-    await page.getByLabel('Стиль блока', { exact: true }).selectOption('liquid-glass');
-    await photo(1).selectOption('standard');
+    await page
+      .getByRole('group', { name: 'Оформление', exact: true })
+      .getByRole('button', { name: 'Liquid Glass' })
+      .click();
+    await expect(photo(1).getByRole('button', { name: 'Liquid Glass' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(photo(1).getByRole('button', { name: 'От блока' })).toBeDisabled();
+    await photo(1).getByRole('button', { name: 'Обычное' }).click();
     const picker = page.getByRole('button', { name: /Библиотека фото 1,/ });
     await chooseStudioPhoto(page, picker, second);
-    await expect(photo(1)).toHaveValue('standard');
+    await expect(photo(1).getByRole('button', { name: 'Обычное' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await chooseStudioPhoto(page, picker, first);
     await page.getByLabel('Переместить фото 1 вперёд').click();
-    await expect(photo(2)).toHaveValue('standard');
+    await expect(photo(2).getByRole('button', { name: 'Обычное' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await button('Структура').click();
     await button('Отменить последнее действие').click();
     await open();
-    await expect(photo(1)).toHaveValue('standard');
+    await expect(photo(1).getByRole('button', { name: 'Обычное' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await page.getByLabel('Переместить фото 1 вперёд').click();
-    await expect(photo(2)).toHaveValue('standard');
+    await expect(photo(2).getByRole('button', { name: 'Обычное' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(preview.locator('.editorial-photo').nth(1)).toHaveAttribute(
       'data-photo-surface',
       'standard',
@@ -145,10 +165,15 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
     expect((await put(saved.revision, config)).status()).toBe(409);
     await page.reload();
     await open();
-    await expect(photo(2)).toHaveValue('standard');
+    await expect(photo(2).getByRole('button', { name: 'Обычное' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await guest(true);
     await write(true);
     await guest(false);
+    // guest() returns focus to Studio. Keep the storefront visible during layout and capture.
+    await visitor.bringToFront();
     for (const width of [1440, 390]) {
       await visitor.setViewportSize({ width, height: 844 });
       const gallery = visitor.locator('.brand-editorial--carousel');
@@ -160,10 +185,18 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
       await expect(gallery.locator('img').first()).toHaveCSS('filter', 'none');
       await visitor.screenshot({ path: info.outputPath('mixed-' + width + '.png') });
     }
-    await photo(2).selectOption('');
-    await page.getByLabel('Стиль блока', { exact: true }).selectOption('');
+    await page.bringToFront();
+    await photo(2).getByRole('button', { name: 'Сбросить' }).click();
+    await expect(photo(2).getByRole('button', { name: 'Liquid Glass' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page
+      .getByRole('group', { name: 'Оформление', exact: true })
+      .getByRole('button', { name: 'Сбросить' })
+      .click();
     await stylePanel(page);
-    await header.selectOption('');
+    await header.getByRole('button', { name: 'Сбросить' }).click();
     const reset = await write();
     expect(reset.draft.header_surface).toBeUndefined();
     expect(reset.draft.blocks.at(-1).surface).toBeUndefined();

@@ -17,6 +17,7 @@ import css from './shop-look.css?inline';
 type Change = (look: ShopLook) => void;
 export const lookIDs = (look?: ShopLook) => look?.pins.map((pin) => pin.product_id) ?? [];
 export function LookControls({
+  blockSurface,
   value,
   change,
   remove,
@@ -25,6 +26,7 @@ export function LookControls({
   onStart,
   onUpload,
 }: {
+  blockSurface?: import('../../lib/brand-surface').Surface;
   value: ShopLook;
   change: Change;
   remove: () => void;
@@ -88,6 +90,8 @@ export function LookControls({
             />
             {value.photo && (
               <SurfaceControl
+                photo
+                inherited={blockSurface}
                 label="Стиль фото образа"
                 value={value.photo_surface}
                 change={(photo_surface) => change({ ...value, photo_surface })}
