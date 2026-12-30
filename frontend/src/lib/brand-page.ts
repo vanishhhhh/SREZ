@@ -1,3 +1,4 @@
+import { type Surface, validSurface } from './brand-surface';
 import { validSection, type Section } from './custom-section';
 import { validBlockStyle, validGlobalStyle } from './brand-global-style';
 import type { BlockStyle, GlobalStyle } from './brand-global-style';
@@ -99,6 +100,7 @@ export const photoTextColumns = [
 ] as const;
 export type BrandPageCrop = { x: number; y: number };
 export type BrandPageImage = {
+  surface?: Surface;
   media_id: number;
   ratio?: string;
   alt?: string;
@@ -115,12 +117,14 @@ export type BrandComposition = {
   [K in keyof typeof compositionChoices]?: (typeof compositionChoices)[K][number];
 };
 export type ShopLook = {
+  photo_surface?: Surface;
   photo?: number;
   ratio: string;
   align: string;
   pins: (BrandPageCrop & { product_id: number })[];
 };
 export type BrandPageBlock = {
+  surface?: Surface;
   video?: { clip?: number; cover?: number };
   look?: ShopLook;
   custom?: Section;
@@ -148,7 +152,8 @@ export type BrandPageBlock = {
 export type PhoneLayout = { mode: 'shared' | 'separate'; block_ids: string[] };
 
 export type BrandPageConfig = {
-  surface?: 'standard' | 'liquid-glass';
+  surface?: Surface;
+  header_surface?: Surface;
   phone_layout?: PhoneLayout;
   logo?: BrandLogoIdentity;
   schema_version: 1 | 2 | 3 | 4 | 5;
@@ -226,6 +231,7 @@ export function imageLimits(block: BrandPageBlock): [number, number] {
 function validImage(v: unknown): v is BrandPageImage {
   return (
     object(v) &&
+    validSurface(v.surface) &&
     positiveID(v.media_id) &&
     plain(v.alt, 160) &&
     optionalPreset(v.ratio, ['square', 'portrait', 'landscape', 'wide']) &&
@@ -240,6 +246,8 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
     typeof v.id !== 'string' ||
     !/^[a-z][a-z0-9-]{0,39}$/.test(v.id) ||
     typeof v.type !== 'string' ||
+    !validSurface(v.surface) ||
+    (v.type === 'campaign-video' && v.surface !== undefined) ||
     !Object.hasOwn(brandPageBlocks, v.type) ||
     !object(v.content)
   )
@@ -268,8 +276,11 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       v.layout === 'look' &&
       c.source === 'look' &&
       Object.keys(c).length === 1 &&
-      Object.keys(v).every((key) => ['id', 'type', 'content', 'layout', 'look'].includes(key)) &&
+      Object.keys(v).every((key) =>
+        ['id', 'type', 'content', 'layout', 'look', 'surface'].includes(key),
+      ) &&
       object(l) &&
+      validSurface(l.photo_surface) &&
       (l.photo === undefined || positiveID(l.photo)) &&
       typeof l.ratio === 'string' &&
       ['4:5', '1:1', '3:2'].includes(l.ratio) &&
@@ -292,7 +303,9 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       c.source === 'custom' &&
       Object.keys(c).length === 1 &&
       validSection(v.custom) &&
-      Object.keys(v).every((key) => ['id', 'type', 'layout', 'content', 'custom'].includes(key))
+      Object.keys(v).every((key) =>
+        ['id', 'type', 'layout', 'content', 'custom', 'surface'].includes(key),
+      )
     );
   if (v.custom !== undefined) return false;
   if (c.product_ids !== undefined && v.type !== 'collection') return false;
@@ -441,7 +454,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     !Array.isArray(v.blocks)
   )
     return;
-  if (v.surface !== undefined && v.surface !== 'standard' && v.surface !== 'liquid-glass') return;
+  if (!validSurface(v.surface) || !validSurface(v.header_surface)) return;
   const version = v.schema_version;
   if (v.logo !== undefined && (version !== 5 || !validLogoIdentity(v.logo))) return;
   if (v.style !== undefined && (version !== 5 || !validGlobalStyle(v.style))) return;
@@ -466,6 +479,7 @@ export function readBrandPageConfig(v: unknown): BrandPageConfig | undefined {
     return;
   return {
     schema_version: version,
+    ...(v.header_surface && { header_surface: v.header_surface }),
     ...(v.surface && { surface: v.surface }),
     ...(v.phone_layout && { phone_layout: v.phone_layout }),
     ...(v.logo && { logo: v.logo }),

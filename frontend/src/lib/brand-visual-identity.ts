@@ -181,6 +181,7 @@ export function validCampaign(layout: unknown, v: unknown, v5 = false): v is Bra
 export function campaignFromLegacy(block: BrandPageBlock): BrandPageBlock {
   return {
     id: block.id,
+    ...(block.surface && { surface: block.surface }),
     type: 'hero',
     layout: block.layout === 'split' ? 'split-left' : 'full-width',
     content: { source: 'campaign', size: block.content.size },

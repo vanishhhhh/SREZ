@@ -157,9 +157,30 @@
 }
 
 /* The header lives outside the page container, including in the Studio iframe. */
+.brand-page-content
+  [data-block-surface='liquid-glass']
+  :is(
+    .brand-editorial__copy,
+    .composition-pair__copy,
+    .brand-editorial__heading,
+    .local-copy,
+    [data-slot] > p,
+    .look-items > h2
+  ),
+.brand-page-content
+  :is(.local-collection, .brand-editorial)[data-block-surface='liquid-glass']
+  > h2,
+.brand-page-content
+  .brand-editorial--image[data-block-surface='liquid-glass']
+  figcaption:not([data-photo-surface='standard']),
+.brand-page-content figcaption[data-photo-surface='liquid-glass'],
 .header.header--site[data-surface='liquid-glass'],
-.brand-page-content[data-surface='liquid-glass']
-  :is(.brand-page-products .section-heading, .brand-hero .text-link, .brand-contacts a) {
+.brand-page-content
+  :is(
+    .brand-page-products[data-block-surface='liquid-glass'] .section-heading,
+    .brand-hero[data-block-surface='liquid-glass'] .text-link,
+    [data-block-surface='liquid-glass'] .brand-contacts a
+  ) {
   --surface-fill: var(--identity-header-bg, var(--brand-background, #faf9f5));
   background-color: var(--surface-fill);
   background-image: linear-gradient(125deg, #ffffff40, transparent 38%, #ffffff12);
@@ -169,28 +190,151 @@
     0 6px 22px #241c1012;
   border-radius: 28px;
 }
-.brand-page-content[data-surface='liquid-glass'] .brand-page-products .section-heading {
+.brand-page-content .brand-page-products[data-block-surface='liquid-glass'] .section-heading {
   padding: clamp(12px, 2cqi, 24px);
   flex-wrap: wrap;
   gap: 12px;
 }
-.brand-page-content[data-surface='liquid-glass'] :is(.brand-hero .text-link, .brand-contacts a) {
+.brand-page-content
+  :is(
+    .brand-hero[data-block-surface='liquid-glass'] .text-link,
+    [data-block-surface='liquid-glass'] .brand-contacts a
+  ) {
   display: inline-flex;
   padding: 10px 16px;
 }
-.brand-page-content[data-surface='liquid-glass']
-  .brand-hero--full-width.brand-hero--image
+.brand-page-content
+  .brand-hero--full-width.brand-hero--image[data-block-surface='liquid-glass']
   .text-link {
   --surface-fill: #242423;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
+    .brand-page-content
+      [data-block-surface='liquid-glass']
+      :is(
+        .brand-editorial__copy,
+        .composition-pair__copy,
+        .brand-editorial__heading,
+        .local-copy,
+        [data-slot] > p,
+        .look-items > h2
+      ),
+    .brand-page-content
+      :is(.local-collection, .brand-editorial)[data-block-surface='liquid-glass']
+      > h2,
+    .brand-page-content
+      .brand-editorial--image[data-block-surface='liquid-glass']
+      figcaption:not([data-photo-surface='standard']),
+    .brand-page-content figcaption[data-photo-surface='liquid-glass'],
     .header.header--site[data-surface='liquid-glass'],
-    .brand-page-content[data-surface='liquid-glass']
-      :is(.brand-page-products .section-heading, .brand-hero .text-link, .brand-contacts a) {
+    .brand-page-content
+      :is(
+        .brand-page-products[data-block-surface='liquid-glass'] .section-heading,
+        .brand-hero[data-block-surface='liquid-glass'] .text-link,
+        [data-block-surface='liquid-glass'] .brand-contacts a
+      ) {
       background-color: color-mix(in srgb, var(--surface-fill) 76%, transparent);
       -webkit-backdrop-filter: blur(20px) saturate(150%);
       backdrop-filter: blur(20px) saturate(150%);
+    }
+  }
+}
+
+.brand-page-content
+  [data-block-surface='liquid-glass']
+  :is(
+    .brand-editorial__copy,
+    .composition-pair__copy,
+    .brand-editorial__heading,
+    .local-copy,
+    [data-slot] > p,
+    .look-items > h2
+  ),
+.brand-page-content
+  :is(.local-collection, .brand-editorial)[data-block-surface='liquid-glass']
+  > h2,
+.brand-page-content
+  .brand-editorial--image[data-block-surface='liquid-glass']
+  figcaption:not([data-photo-surface='standard']),
+.brand-page-content figcaption[data-photo-surface='liquid-glass'] {
+  padding: clamp(12px, 2cqi, 24px);
+  color: var(--brand-text, #242423);
+}
+
+/* Draw the glass rim on the frame. Never filter the pixels under it. */
+.brand-page-content
+  [data-block-surface='liquid-glass']
+  .editorial-photo:not([data-photo-surface='standard']),
+.brand-page-content .editorial-photo[data-photo-surface='liquid-glass'],
+.local-columns [data-photo-surface='liquid-glass'] img,
+.local-section[data-photo-surface='liquid-glass'] .local-picture,
+.shop-source[data-photo-surface='liquid-glass'] .look-photo {
+  overflow: hidden;
+  isolation: isolate;
+  outline: 2px solid #ffffffb8;
+  outline-offset: -3px;
+  box-shadow:
+    0 0 0 1px #26231821,
+    0 5px 16px #241c101c;
+  border-radius: 20px;
+}
+[data-block-surface='liquid-glass'] :is(.look-pin, .campaign-hero__cta) {
+  box-shadow:
+    inset 0 0 0 1px #ffffff90,
+    0 6px 22px #241c1026;
+  background-image: linear-gradient(135deg, #ffffff30, transparent 48%, #ffffff14);
+}
+
+/* These targets have no root-level legacy treatment. Use the brand's text / paper pair. */
+.brand-page-content
+  [data-block-surface='liquid-glass']
+  :is(
+    .brand-editorial__copy,
+    .composition-pair__copy,
+    .local-copy,
+    .look-items > h2,
+    [data-slot] > p
+  ),
+.brand-page-content
+  :is(.local-collection, .brand-editorial)[data-block-surface='liquid-glass']
+  > h2,
+.brand-page-content figcaption[data-photo-surface='liquid-glass'],
+.brand-page-content
+  .brand-editorial--image[data-block-surface='liquid-glass']
+  figcaption:not([data-photo-surface='standard']) {
+  --surface-fill: var(--brand-background, #faf9f5);
+  background-image: linear-gradient(135deg, #ffffff16, transparent 46%, #ffffff08);
+  border-radius: clamp(14px, 2cqi, 22px);
+  box-shadow:
+    inset 0 1px 1px #ffffff63,
+    inset 0 -1px 1px #241c101a,
+    0 5px 18px #241c1012;
+}
+.brand-page-content .local-collection[data-block-surface='liquid-glass'] > h2,
+.brand-page-content
+  .brand-editorial--image[data-block-surface='liquid-glass']
+  figcaption:not([data-photo-surface='standard']),
+.brand-page-content figcaption[data-photo-surface='liquid-glass'] {
+  width: fit-content;
+  max-width: 100%;
+}
+.brand-page-content
+  .brand-editorial--image[data-block-surface='liquid-glass']
+  figcaption:not([data-photo-surface='standard']),
+.brand-page-content figcaption[data-photo-surface='liquid-glass'] {
+  margin: 10px auto 0;
+  padding: 9px 16px;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    [data-block-surface='liquid-glass'] .look-pin {
+      -webkit-backdrop-filter: blur(9px);
+      backdrop-filter: blur(9px);
+      background-color: rgb(255 255 255 / 84%);
+    }
+    [data-block-surface='liquid-glass'] .look-pin[aria-pressed='true'] {
+      background-color: rgb(22 22 22 / 88%);
     }
   }
 }

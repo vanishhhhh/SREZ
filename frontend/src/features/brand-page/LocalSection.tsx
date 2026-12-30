@@ -1,3 +1,4 @@
+import { SurfaceControl } from './SurfaceControl';
 import {
   emptySection,
   settings,
@@ -41,6 +42,7 @@ export function starter(photo?: number): Section {
 }
 
 export function SectionControls({
+  blockSurface,
   value,
   change,
   brandID,
@@ -53,6 +55,7 @@ export function SectionControls({
   movePhoto,
   remove,
 }: {
+  blockSurface?: import('../../lib/brand-surface').Surface;
   value: Section;
   change: (value: Section) => void;
   brandID: number;
@@ -165,6 +168,15 @@ export function SectionControls({
                     disabled={false}
                     choose={(photo) => update({ photo })}
                   />
+                  {slot.photo && (
+                    <SurfaceControl
+                      photo
+                      inherited={blockSurface}
+                      label={'Стиль фото ' + slot.id}
+                      value={slot.photo_surface}
+                      change={(photo_surface) => update({ photo_surface })}
+                    />
+                  )}
                   {movePhoto && slot.photo && photos.length > 1 && (
                     <div>
                       {[-1, 1].map((by) => {
@@ -186,7 +198,10 @@ export function SectionControls({
                     </div>
                   )}
                   {slot.photo && (
-                    <Button variant="ghost" onClick={() => update({ photo: undefined })}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => update({ photo: undefined, photo_surface: undefined })}
+                    >
                       Убрать фото
                     </Button>
                   )}
@@ -212,6 +227,15 @@ export function SectionControls({
       {common}
       <h4 className="studio-setting-title">Фото секции</h4>
       <div className="local-photo-picker">
+        {photo && (
+          <SurfaceControl
+            photo
+            inherited={blockSurface}
+            label="Стиль фото"
+            value={value.photo_surface}
+            change={(photo_surface) => patch({ photo_surface })}
+          />
+        )}
         <StudioMediaPicker
           {...picker}
           brandID={brandID}
@@ -223,7 +247,10 @@ export function SectionControls({
         />
         {photo && (
           <>
-            <Button variant="ghost" onClick={() => patch({ photo: undefined })}>
+            <Button
+              variant="ghost"
+              onClick={() => patch({ photo: undefined, photo_surface: undefined })}
+            >
               Убрать фото
             </Button>
             {value.layout !== 'Во всю ширину' && (
@@ -361,6 +388,7 @@ export function SectionControls({
 }
 
 export function SectionPreview({
+  surface,
   device,
   value,
   brandID,
@@ -369,6 +397,7 @@ export function SectionPreview({
   blockID = sectionID,
   preview = true,
 }: {
+  surface?: import('../../lib/brand-surface').Surface;
   value: Section;
   brandID: number;
   products: ProductCard[];
@@ -389,6 +418,7 @@ export function SectionPreview({
     return (
       <section
         className="local-columns"
+        data-block-surface={surface}
         data-block-id={blockID}
         data-brand-block={blockID === sectionID ? undefined : 'custom-section'}
         data-preview-selected={selected || undefined}
@@ -404,6 +434,7 @@ export function SectionPreview({
           <div
             key={slot.id}
             data-slot={slot.id}
+            data-photo-surface={slot.image ? (slot.photo_surface ?? surface) : undefined}
             data-section-photo={preview && photos.includes(slot) ? photos.indexOf(slot) : undefined}
           >
             {slot.image && slot.photo ? (
@@ -430,6 +461,8 @@ export function SectionPreview({
   return (
     <section
       className="local-section"
+      data-block-surface={surface}
+      data-photo-surface={value.photo_surface ?? surface}
       data-block-id={blockID}
       data-brand-block={blockID === sectionID ? undefined : 'custom-section'}
       data-preview-selected={selected || undefined}
@@ -488,12 +521,14 @@ export function SectionPreview({
 }
 
 export function CustomSectionView({
+  surface,
   value,
   brandID,
   id,
   preview,
   selected,
 }: {
+  surface?: import('../../lib/brand-surface').Surface;
   value: Section;
   brandID: number;
   id: string;
@@ -515,6 +550,7 @@ export function CustomSectionView({
   const cards = useLoad((signal) => sectionProducts(brandID, signal, ids), [brandID, ids]);
   return (
     <SectionPreview
+      surface={surface}
       value={value}
       brandID={brandID}
       blockID={id}

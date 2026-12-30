@@ -65,6 +65,7 @@ func (s *pageSurface) UnmarshalJSON(data []byte) error {
 }
 
 type brandPageSaveConfig struct {
+	HeaderSurface entities.LocalSurface       `json:"header_surface,omitempty"`
 	Surface       pageSurface                 `json:"surface,omitempty"`
 	PhoneLayout   *entities.BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *entities.BrandLogoIdentity `json:"logo,omitempty"`
@@ -86,8 +87,9 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 		return
 	}
 	var request struct {
-		Revision *int64              `json:"revision"`
-		Config   brandPageSaveConfig `json:"config"`
+		LocalSurfaceWrites bool                `json:"local_surface_writes"`
+		Revision           *int64              `json:"revision"`
+		Config             brandPageSaveConfig `json:"config"`
 	}
 	if !decodeBrandPage(c, &request) || !brandPageRevision(c, request.Revision) {
 		return
@@ -98,6 +100,7 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 		return
 	}
 	config := entities.BrandPageConfig{
+		HeaderSurface: request.Config.HeaderSurface,
 		Surface:       string(request.Config.Surface),
 		PhoneLayout:   request.Config.PhoneLayout,
 		SchemaVersion: request.Config.SchemaVersion,
@@ -108,7 +111,7 @@ func (h *Handler) saveBrandPage(c *gin.Context) {
 		Blocks:        request.Config.Blocks,
 		Appearance:    entities.BrandAppearance{AccentColor: *a.Accent, BackgroundColor: *a.Background, TextColor: *a.Text},
 	}
-	state, err := h.management.SaveBrandPage(c.Request.Context(), actor(c), id, *request.Revision, config)
+	state, err := h.management.SaveBrandPageWithCapabilities(c.Request.Context(), actor(c), id, *request.Revision, config, request.LocalSurfaceWrites)
 	brandPageResult(c, state, err)
 }
 

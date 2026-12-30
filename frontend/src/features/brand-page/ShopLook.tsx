@@ -1,3 +1,5 @@
+import { SurfaceControl } from './SurfaceControl';
+import type { Surface } from '../../lib/brand-surface';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Field, Media } from '../../components/ui';
@@ -15,6 +17,7 @@ import css from './shop-look.css?inline';
 type Change = (look: ShopLook) => void;
 export const lookIDs = (look?: ShopLook) => look?.pins.map((pin) => pin.product_id) ?? [];
 export function LookControls({
+  blockSurface,
   value,
   change,
   remove,
@@ -23,6 +26,7 @@ export function LookControls({
   onStart,
   onUpload,
 }: {
+  blockSurface?: import('../../lib/brand-surface').Surface;
   value: ShopLook;
   change: Change;
   remove: () => void;
@@ -84,6 +88,15 @@ export function LookControls({
                 if (photo !== value.photo) change({ ...value, photo, pins: [] });
               }}
             />
+            {value.photo && (
+              <SurfaceControl
+                photo
+                inherited={blockSurface}
+                label="Стиль фото образа"
+                value={value.photo_surface}
+                change={(photo_surface) => change({ ...value, photo_surface })}
+              />
+            )}
             {!!value.pins.length && (
               <p className="field__hint">
                 Перетаскивайте метки или двигайте их стрелками. За краем кадра метки скрыты. При
@@ -127,6 +140,7 @@ function ordered({ look, products }: Display) {
 
 // The Studio layer sits outside the sandboxed iframe. Storefront pins sit on the image.
 export function LookLayer({
+  surface,
   doc,
   scale = 1,
   look,
@@ -135,6 +149,7 @@ export function LookLayer({
   select,
   selected,
 }: Display & {
+  surface?: Surface;
   doc?: Document;
   scale?: number;
   change?: Change;
@@ -213,7 +228,12 @@ export function LookLayer({
     });
   }
   return (
-    <div ref={ref} className="preview-pins shop-pins" data-edit={!!change}>
+    <div
+      ref={ref}
+      className="preview-pins shop-pins"
+      data-block-surface={surface}
+      data-edit={!!change}
+    >
       <style>{pinsCSS + css}</style>
       {items.map((item, i) => {
         const pin = look.pins.find((p) => p.product_id === item.id)!;
@@ -276,6 +296,7 @@ export function LookLayer({
 }
 
 export function ShopLookView({
+  surface,
   id,
   brandID,
   selectedPin,
@@ -284,6 +305,7 @@ export function ShopLookView({
   preview,
   selected,
 }: {
+  surface?: Surface;
   id: string;
   brandID: number;
   selectedPin?: number;
@@ -300,6 +322,7 @@ export function ShopLookView({
   return (
     <section
       className="container local-look shop-look"
+      data-block-surface={surface}
       data-brand-block="shop-look"
       data-block-id={id}
       data-preview-selected={selected || undefined}
@@ -308,7 +331,7 @@ export function ShopLookView({
     >
       <style>{lookCSS + css}</style>
       {look.photo ? (
-        <div className="shop-source">
+        <div className="shop-source" data-photo-surface={look.photo_surface ?? surface}>
           <Media
             authenticated={preview}
             eager
@@ -317,7 +340,13 @@ export function ShopLookView({
             alt="Фото образа"
           />
           {!preview && (
-            <LookLayer look={look} products={items} selected={chosen?.id} select={setActive} />
+            <LookLayer
+              surface={surface}
+              look={look}
+              products={items}
+              selected={chosen?.id}
+              select={setActive}
+            />
           )}
         </div>
       ) : (

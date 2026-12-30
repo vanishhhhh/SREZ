@@ -48,6 +48,7 @@ type CampaignVideo struct {
 }
 
 type BrandPageBlock struct {
+	Surface      LocalSurface       `json:"surface,omitempty"`
 	Video        *CampaignVideo     `json:"video,omitempty"`
 	Look         *BrandLook         `json:"look,omitempty"`
 	Custom       *CustomSection     `json:"custom,omitempty"`
@@ -64,6 +65,7 @@ type BrandPageBlock struct {
 }
 
 type BrandPageConfig struct {
+	HeaderSurface LocalSurface       `json:"header_surface,omitempty"`
 	Surface       string             `json:"surface,omitempty"`
 	PhoneLayout   *BrandPhoneLayout  `json:"phone_layout,omitempty"`
 	Logo          *BrandLogoIdentity `json:"logo,omitempty"`
@@ -91,7 +93,7 @@ func (p BrandPageConfig) Validate() error {
 	if p.SchemaVersion < BrandPageVersion || p.SchemaVersion > BrandPageGlobalStyleVersion {
 		return invalid("page.schema_version")
 	}
-	if !pagePreset(p.Surface, "", "standard", "liquid-glass") {
+	if !p.HeaderSurface.valid() || !pagePreset(p.Surface, "", "standard", "liquid-glass") {
 		return invalid("page.surface")
 	}
 	identity := p.SchemaVersion >= BrandPageVisualIdentityVersion

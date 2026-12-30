@@ -1,3 +1,4 @@
+import { inheritedSurface } from '../../lib/brand-surface';
 import { CampaignPlayer } from './LocalVideo';
 import { ShopLookView } from './ShopLook';
 import type { ProductCard } from '../../lib/types';
@@ -149,6 +150,7 @@ export function BrandPageRenderer({
         const index = preview && previewSlots ? blocks.indexOf(block) : position;
         const tokens = resolveBlockStyle(config, block);
         const attributes = {
+          'data-block-surface': block.surface ?? inheritedSurface(block, config.surface),
           ...compositionAttributes(block, preview ? selectedID : undefined, tokens),
           ...((tokens.button || tokens.mobileButton) && {
             style: storefrontButtonColors(block, config, palette),
@@ -171,6 +173,7 @@ export function BrandPageRenderer({
             return (
               block.look && (
                 <ShopLookView
+                  surface={block.surface}
                   key={block.id}
                   id={block.id}
                   look={block.look}
@@ -186,6 +189,7 @@ export function BrandPageRenderer({
             return (
               block.custom && (
                 <CustomSectionView
+                  surface={block.surface}
                   key={block.id}
                   id={block.id}
                   value={block.custom}

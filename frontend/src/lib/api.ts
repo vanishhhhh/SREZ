@@ -69,9 +69,12 @@ export const api = {
   brandPageEditor: (id: number, signal?: AbortSignal) =>
     privateGet<unknown>(`/brands/${id}/page/manage`, signal).then(brandPageEditor),
   saveBrandPage: (id: number, revision: number, config: BrandPageConfig, signal?: AbortSignal) =>
-    write<unknown>('PUT', `/brands/${id}/page/draft`, { revision, config }, signal).then(
-      brandPageEditor,
-    ),
+    write<unknown>(
+      'PUT',
+      `/brands/${id}/page/draft`,
+      { revision, config, local_surface_writes: true },
+      signal,
+    ).then(brandPageEditor),
   publishBrandPage: (id: number, revision: number, signal?: AbortSignal) =>
     write<unknown>('POST', `/brands/${id}/page/publish`, { revision }, signal).then(
       brandPageEditor,

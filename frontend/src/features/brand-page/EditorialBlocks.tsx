@@ -29,6 +29,7 @@ export function EditorialPhoto({
   return (
     <div
       className="editorial-photo"
+      data-photo-surface={image.surface}
       data-ratio={image.ratio || undefined}
       style={style}
       data-studio-photo={preview ? index : undefined}
@@ -95,7 +96,11 @@ export function EditorialBlock({
       return (
         <figure className="brand-editorial brand-editorial--image" {...attributes}>
           {photos}
-          {content.text && <figcaption>{content.text}</figcaption>}
+          {content.text && (
+            <figcaption data-photo-surface={content.images?.[0]?.surface}>
+              {content.text}
+            </figcaption>
+          )}
         </figure>
       );
     case 'photo-text':

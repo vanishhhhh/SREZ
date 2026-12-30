@@ -1,6 +1,13 @@
+import { type Surface, validSurface } from './brand-surface';
 export type Kind = 'heading' | 'text' | 'button' | 'product';
 export type Part = { id: number; kind: Kind; value: string; productID?: number };
-export type Slot = { id: number; image: boolean; text: string; photo?: number };
+export type Slot = {
+  id: number;
+  image: boolean;
+  text: string;
+  photo?: number;
+  photo_surface?: Surface;
+};
 export const orders = ['123', '132', '213', '231', '312', '321'];
 export const settings = {
   layout: ['50/50', '70/30', 'Во всю ширину', 'Три колонки'],
@@ -12,6 +19,7 @@ export const settings = {
 export function emptySection(photo?: number) {
   return {
     photo,
+    photo_surface: undefined as Surface | undefined,
     slots: [1, 2, 3].map((id): Slot => ({ id, image: false, text: '' })),
     phoneOrder: orders[0],
     right: false,
@@ -38,6 +46,7 @@ export function validSection(value: unknown): value is Section {
     orders.includes(s.phoneOrder) &&
     typeof s.right === 'boolean' &&
     typeof s.overlay === 'boolean' &&
+    validSurface(s.photo_surface) &&
     (s.photo === undefined || id(s.photo)) &&
     Array.isArray(s.slots) &&
     s.slots.length === 3 &&
@@ -46,6 +55,7 @@ export function validSection(value: unknown): value is Section {
         slot?.id === i + 1 &&
         typeof slot.image === 'boolean' &&
         text(slot.text, 240) &&
+        validSurface(slot.photo_surface) &&
         (slot.photo === undefined || id(slot.photo)),
     ) &&
     Array.isArray(s.parts) &&

@@ -21,6 +21,7 @@ type BrandPageCrop struct {
 }
 
 type BrandPageImage struct {
+	Surface    LocalSurface   `json:"surface,omitempty"`
 	MediaID    int64          `json:"media_id"`
 	Ratio      string         `json:"ratio"`
 	Alt        string         `json:"alt,omitempty"`
@@ -105,12 +106,15 @@ func (c *BrandPageCrop) valid() bool {
 }
 
 func (i BrandPageImage) valid() bool {
-	return i.MediaID > 0 && i.MediaID <= MaxBrandPageRevision &&
+	return i.Surface.valid() && i.MediaID > 0 && i.MediaID <= MaxBrandPageRevision &&
 		pagePreset(i.Ratio, "", "square", "portrait", "landscape", "wide") &&
 		i.Crop.valid() && i.MobileCrop.valid() && pageText(i.Alt, 160)
 }
 
 func (b BrandPageBlock) validForVersion(version int) bool {
+	if !b.Surface.valid() || (b.Type == BrandPageVideo && b.Surface != "") {
+		return false
+	}
 	if b.Content.ProductIDs != nil && b.Type != BrandPageCollection {
 		return false
 	}
