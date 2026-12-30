@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { emptySection } from '../src/lib/custom-section';
 import { account, login, requireMVP, seedCatalog } from './mvp-fixtures';
 import { chooseStudioPhoto, stylePanel } from './studio-fixtures';
 import { uploadFixture } from './media-fixture';
@@ -207,5 +208,141 @@ test('legacy storefront, draft glass, publication and explicit reset', async ({
     expect((await put((await read()).revision, config)).status()).toBe(200);
   } finally {
     await visitor.close();
+  }
+});
+
+test('look and custom section keep independent block and photo surfaces through publication', async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  requireMVP(baseURL);
+  const owner = await account(request, 'surfaces');
+  const { brand, headers, products } = await seedCatalog(request, owner, 1);
+  const { media_id: photo } = await uploadFixture(
+    request,
+    owner.token,
+    { purpose: 'brand_editorial_image', brand_id: brand.id },
+    87,
+  );
+  const path = '/api/brands/' + brand.id + '/page';
+  const initial = await (await request.get(path + '/manage', { headers })).json();
+  const config = {
+    ...initial.draft,
+    schema_version: 3,
+    phone_layout: { mode: 'separate', block_ids: ['panel', 'outfit', 'hero', 'products'] },
+    blocks: [
+      ...initial.draft.blocks,
+      {
+        id: 'outfit',
+        type: 'shop-look',
+        layout: 'look',
+        content: { source: 'look' },
+        look: {
+          photo,
+          ratio: '4:5',
+          align: 'center',
+          pins: [{ product_id: products[0].id, x: 0.5, y: 0.5 }],
+        },
+      },
+      {
+        id: 'panel',
+        type: 'custom-section',
+        layout: 'section',
+        content: { source: 'custom' },
+        custom: {
+          ...emptySection(photo),
+          parts: [{ id: 1, kind: 'heading', value: 'Новая серия' }],
+        },
+      },
+    ],
+  };
+  const legacySave = (revision: number) =>
+    request.put(path + '/draft', { headers, data: { revision, config } });
+  const seed = await legacySave(initial.revision);
+  expect(seed.status()).toBe(200);
+  const baseline = await request.post(path + '/publish', {
+    headers,
+    data: { revision: (await seed.json()).revision },
+  });
+  expect(baseline.status()).toBe(200);
+  await login(page, owner);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/studio/brands/' + brand.id + '?tab=page');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const choice = (name: string, label: string) =>
+    page
+      .getByRole('group', { name, exact: true })
+      .getByRole('button', { name: label, exact: true });
+  const check = async (edit: boolean) => {
+    for (const [id, label] of [
+      ['outfit', 'Стиль фото образа'],
+      ['panel', 'Стиль фото'],
+    ]) {
+      await button('Структура').click();
+      await page
+        .locator('[data-editor-id=' + id + ']')
+        .getByRole('button', { name: /Настроить/ })
+        .click();
+      const glass = choice('Оформление', 'Liquid Glass');
+      const standard = choice(label, 'Обычное');
+      if (edit) {
+        await glass.click();
+        await standard.click();
+      }
+      await expect(glass).toHaveAttribute('aria-pressed', 'true');
+      await expect(standard).toHaveAttribute('aria-pressed', 'true');
+    }
+  };
+  await check(true);
+  const write = async (publish = false) => {
+    const response = page.waitForResponse((r) =>
+      r.url().endsWith(path + (publish ? '/publish' : '/draft')),
+    );
+    await button(publish ? 'Опубликовать оформление' : 'Сохранить черновик').click();
+    const result = await response;
+    expect(result.status()).toBe(200);
+    return result.json();
+  };
+  const saved = await write();
+  expect(saved.draft.phone_layout).toEqual(config.phone_layout);
+  expect((await legacySave(saved.revision)).status()).toBe(409);
+  await page.reload();
+  await check(false);
+  const guest = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+  try {
+    const url = '/brands/' + brand.slug;
+    const blocks = guest.locator(
+      '[data-brand-block="shop-look"],[data-brand-block="custom-section"]',
+    );
+    await guest.goto(url);
+    await expect(blocks).toHaveCount(2);
+    await expect(guest.locator('[data-block-surface="liquid-glass"]')).toHaveCount(0);
+    await page.bringToFront();
+    await write(true);
+    await guest.reload();
+    for (const width of [1440, 390]) {
+      await guest.setViewportSize({ width, height: 844 });
+      await expect(blocks.first()).toHaveAttribute(
+        'data-brand-block',
+        width === 390 ? 'custom-section' : 'shop-look',
+      );
+      for (const block of [blocks.first(), blocks.nth(1)]) {
+        await expect(block).toHaveAttribute('data-block-surface', 'liquid-glass');
+      }
+      await expect(guest.locator('.shop-look .shop-source')).toHaveAttribute(
+        'data-photo-surface',
+        'standard',
+      );
+      await expect(guest.locator('.local-section')).toHaveAttribute(
+        'data-photo-surface',
+        'standard',
+      );
+      await expect(guest.locator('.shop-look .look-pin')).toBeVisible();
+      await expect(guest.locator('.local-copy h2')).toHaveText('Новая серия');
+    }
+  } finally {
+    await guest.close();
   }
 });

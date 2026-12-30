@@ -1,3 +1,4 @@
+import { emptySection } from './custom-section';
 import { inheritedSurface } from './brand-surface';
 import { describe, expect, it } from 'vitest';
 import {
@@ -232,4 +233,53 @@ it('limits legacy glass to its original targets and keeps local overrides on mob
       }),
     ).toBeUndefined();
   }
+});
+
+describe('local block surfaces in Studio snapshots', () => {
+  const page = defaultBrandPage();
+  const snapshot = (block: object) => ({
+    ...page,
+    schema_version: 3,
+    blocks: [...page.blocks, { id: 'feature', ...block }],
+  });
+  describe.each([
+    {
+      type: 'shop-look',
+      layout: 'look',
+      content: { source: 'look' },
+      look: { ratio: '4:5', align: 'center', pins: [], photo: 1, photo_surface: 'standard' },
+    },
+    {
+      type: 'custom-section',
+      layout: 'section',
+      content: { source: 'custom' },
+      custom: { ...emptySection(1), photo_surface: 'standard' },
+    },
+  ])('$type', (block) => {
+    it.each([undefined, 'standard', 'liquid-glass'])(
+      'reads %s in drafts and publications',
+      (surface) => {
+        const draft = snapshot(surface === undefined ? block : { ...block, surface });
+        expect(readBrandPageConfig(draft)).toEqual(draft);
+        expect(
+          readBrandPageEditor({ revision: 2, published_revision: 1, draft, published: draft }),
+        ).toMatchObject({ draft, published: draft });
+      },
+    );
+    it('rejects invalid surfaces and unrelated keys', () => {
+      for (const surface of [null, '', 'glass', false, {}])
+        expect(readBrandPageConfig(snapshot({ ...block, surface }))).toBeUndefined();
+      expect(readBrandPageConfig(snapshot({ ...block, unexpected: true }))).toBeUndefined();
+    });
+  });
+  it('still excludes video from surface overrides', () => {
+    const video = {
+      type: 'campaign-video',
+      layout: 'video',
+      content: { source: 'video' },
+      video: {},
+    };
+    expect(readBrandPageConfig(snapshot(video))).toBeDefined();
+    expect(readBrandPageConfig(snapshot({ ...video, surface: 'liquid-glass' }))).toBeUndefined();
+  });
 });

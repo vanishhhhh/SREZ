@@ -276,7 +276,9 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       v.layout === 'look' &&
       c.source === 'look' &&
       Object.keys(c).length === 1 &&
-      Object.keys(v).every((key) => ['id', 'type', 'content', 'layout', 'look'].includes(key)) &&
+      Object.keys(v).every((key) =>
+        ['id', 'type', 'content', 'layout', 'look', 'surface'].includes(key),
+      ) &&
       object(l) &&
       validSurface(l.photo_surface) &&
       (l.photo === undefined || positiveID(l.photo)) &&
@@ -301,7 +303,9 @@ function validBlock(v: unknown, version: BrandPageConfig['schema_version']): v i
       c.source === 'custom' &&
       Object.keys(c).length === 1 &&
       validSection(v.custom) &&
-      Object.keys(v).every((key) => ['id', 'type', 'layout', 'content', 'custom'].includes(key))
+      Object.keys(v).every((key) =>
+        ['id', 'type', 'layout', 'content', 'custom', 'surface'].includes(key),
+      )
     );
   if (v.custom !== undefined) return false;
   if (c.product_ids !== undefined && v.type !== 'collection') return false;
